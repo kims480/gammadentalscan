@@ -25,6 +25,9 @@ class HomeController extends Controller
     {
         return view('home');
     }
+
+
+    //
     public function google()
     {
         session_start();

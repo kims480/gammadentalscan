@@ -22,11 +22,11 @@ class Doctors extends Model
         "photo",
         "interstedToRecvMails",
         "interstedToRecvNot",
-        'user_id', "whatsapp","points", 'created_at','updated_at'
+        'user_id', "whatsapp", "points", 'created_at', 'updated_at'
     ];
     //
     protected $fillable = [
-        "active", "name", "name_ar", 'user_id', "whatsapp","points",
+        "active", "name", "name_ar", 'user_id', "whatsapp", "points",
         "photo",
         "interstedToRecvMails",
         "interstedToRecvNot"
@@ -73,5 +73,4 @@ class Doctors extends Model
     {
         return $this->belongsTo('App\Models\User', 'user_id');
     }
-
 }

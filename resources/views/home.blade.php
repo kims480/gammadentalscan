@@ -1,7 +1,7 @@
-@extends('layouts.app')
+@extends('layouts.home')
 
 @section('content')
-<AppB>
+    <AppB>
 
-</AppB>
+    </AppB>
 @endsection

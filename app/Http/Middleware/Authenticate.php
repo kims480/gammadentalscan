@@ -15,11 +15,10 @@ class Authenticate extends Middleware
      */
     protected function redirectTo($request)
     {
-        if (! $request->expectsJson()) {
+        if ($request->expectsJson()) {
             return route('App_Home');
-        }else{
+        } else {
             return route('web_Home');
-
         }
     }
     /**
@@ -34,8 +33,8 @@ class Authenticate extends Middleware
      */
     public function handle($request, Closure $next, ...$guards)
     {
-        if($jwt=$request->cookie('cookie-token')){
-           $request->headers->set('Authorization', 'Bearer '.$jwt);
+        if ($jwt = $request->cookie('cookie-token')) {
+            $request->headers->set('Authorization', 'Bearer ' . $jwt);
         }
         /* if($jwt=$request->){
             $request->headers->set('Authorization', 'Bearer '.$jwt);

@@ -80,7 +80,8 @@ return [
     |
     */
 
-    'locale' => 'en',
+    'locale' => 'en', //  \rousources\lang\en.json
+    'dir' => 'ltr', // <html dir="config('app.dir')">
 
     /*
     |--------------------------------------------------------------------------

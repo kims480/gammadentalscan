@@ -1,6 +1,6 @@
 // import BootstrapVue from "bootstrap-vue";
 // import vuePerfectScrollbar from "vue-perfect-scrollbar";
-import VueTour from "vue-tour";
+// import VueTour from "vue-tour";
 // import SmartTable from "vuejs-smart-table";
 import VueTagsInput from "@johmun/vue-tags-input";
 import VueTheMask from "vue-the-mask";
@@ -17,7 +17,7 @@ import FlagIcon from "vue-flag-icon";
 import "../plugins/echarts";
 import "../plugins/apexChart.js";
 import "../plugins/sweetalert2.js";
-import DateRangePicker from "vue2-daterange-picker";
+// import DateRangePicker from "vue2-daterange-picker";
 
 // import "v2-datepicker/lib/index.css"; // v2 need to improt css
 // import V2Datepicker from "v2-datepicker";
@@ -62,11 +62,11 @@ export default {
                     /* webpackChunkName: 'doctor-Layout' */ "@/layouts/doctor"
                 )
         );
-        Vue.component(
-            "xyz-layout",
-            // The `import` function returns a Promise.
-            () => import(/* webpackChunkName: 'xyz-Layout' */ "@/layouts/xyz")
-        );
+        // Vue.component(
+        //     "xyz-layout",
+        //     // The `import` function returns a Promise.
+        //     () => import(/* webpackChunkName: 'xyz-Layout' */ "@/layouts/xyz")
+        // );
 
         // Vue.component(
         //     "compact-sidebar",
@@ -153,7 +153,7 @@ export default {
             }
         );
         // console.log(Toasted.global)
-        Vue.use(VueTour);
+        // Vue.use(VueTour);
         Vue.use(VueLazyload, {
             observer: true,
             // optional

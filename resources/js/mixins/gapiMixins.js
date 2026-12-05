@@ -51,7 +51,7 @@ export default {
             showLoadingTxt: "Loading Google Drive files...",
             dataLevel: "",
             dataId: 0,
-            access_token: "",
+            access_token: null,
             notSignedIn: false
         };
     },
@@ -68,6 +68,14 @@ export default {
         onreadystatechange: () => {
             return this.readyState === "complete" ?? this.onload;
         },
+        setAccessToken() {
+            this.access_token = gapi.auth2
+                ? gapi.auth2
+                      .getAuthInstance()
+                      .currentUser.get()
+                      .getAuthResponse().access_token
+                : null;
+        },
         //authorize apps
         async initClient() {
             console.log("initClient");
@@ -82,11 +90,13 @@ export default {
                         "signed in",
                         window.gapi.auth2.getAuthInstance().isSignedIn.get()
                     );
+
                     this.driveBox = window.gapi.auth2
                         .getAuthInstance()
                         .isSignedIn.get();
                     this.notSignedIn = !this.driveBox;
                     if (this.driveBox) {
+                        this.setAccessToken();
                         this.startSearch();
                         // Listen for sign-in state changes.
                         gapi.auth2

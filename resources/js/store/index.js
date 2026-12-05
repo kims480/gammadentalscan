@@ -103,6 +103,10 @@ export default new Vuex.Store({
             localStorage.setItem("lang", lang);
             commit("CHANGE_LANG", lang);
         },
+        setLang({ commit }, lang = "en") {
+            localStorage.setItem("lang", lang);
+            commit("CHANGE_LANG", lang);
+        },
         setOverlay({ commit }) {
             localStorage.setItem("overlay", true);
             commit("SET_OVERLAY");

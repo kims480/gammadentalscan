@@ -17,9 +17,9 @@ use Illuminate\Validation\ValidationException;
 */
 
 Route::get('/', 'AppController@index')->name('App_Home');
-// // Route::get('/app', 'AppController@index')->name('App_Main'); //middleware('auth')->
-Route::get('/signin', 'AppController@index')->name('App_Login');
-Route::get('/register', 'AppController@index')->name('App_Register');;
+// Route::get('/app', 'AppController@index')->name('App_Main'); //middleware('auth')->
+// Route::get('/signin', 'AppController@index')->name('App_Login');
+// Route::get('/register', 'AppController@index')->name('App_Register');;
 
 
 

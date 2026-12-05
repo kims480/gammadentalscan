@@ -1,27 +1,22 @@
 import Vue from "vue";
 import VueRouter from "vue-router";
+import GammaDentalScan from "./plugins/GammaDentalScan.kit";
+import store from "./store/index";
+import vuetify from "@/plugins/vuetify"; // path to vuetify export
+import router from "./router.js";
+import GammaDental from "./AppB.vue";
+import Breadcumb from "./components/breadcumb";
+import i18n from "./locales/index";
 import VueHtmlToPaper from "vue-html-to-paper";
 import VueHtml2Canvas from "vue-html2canvas";
 
-// import Vuex from "vuex";
-import vuetify from "@/plugins/vuetify"; // path to vuetify export
-import router from "./router.js";
 // import App from "./components/App.vue";
-import GammaDental from "./components/AppB.vue";
-import GammaDentalScan from "./plugins/GammaDentalScan.kit";
 // import "babel-polyfill";
 // import es6Promise from "es6-promise";
 // es6Promise.polyfill();
-import store from "./store/index";
-import Breadcumb from "./components/breadcumb";
-
 // import i18n from "./lang/lang";
-import i18n from "./locales/index";
-import DateRangePicker from "vue2-daterange-picker";
-import "nprogress/nprogress.css";
-
+// import DateRangePicker from "vue2-daterange-picker";
 //you need to import the CSS manually (in case you want to override it)
-
 //defined as global component
 Vue.component(
     "VueFontawesome",

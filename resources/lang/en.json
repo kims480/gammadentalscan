@@ -1,0 +1,10 @@
+{
+    "Name": "User Name",
+    "Email": "Email Address",
+    "Phone": "Phone",
+    "Password": "Password",
+    "Confirm_Password": "Confirm Password",
+    "Active": "Active",
+    "roles": "Roles",
+    "Permissions": "Permissions"
+}
