@@ -39,7 +39,7 @@ const printOptions = {
     specs: ["fullscreen=yes", "titlebar=yes", "scrollbars=yes"],
     styles: [
         // "https://gamma-dental-scan.dev/public/css/app.css",
-        "https://gamma-dental-scan.com/public/css/print.css"
+        `${window.location.origin}/css/print.css`
     ]
 };
 Vue.use(VueHtmlToPaper, printOptions);
