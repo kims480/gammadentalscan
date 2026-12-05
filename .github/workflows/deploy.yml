@@ -37,6 +37,10 @@ jobs:
 
       - name: Build assets
         run: npm run production
+        env:
+          MIX_APP_API_BASEURL: https://gamma-dental-scan.dandywaves.com
+          MIX_APP_DASHBOARD_URL: https://gamma-dental-scan.dandywaves.com/dashboard
+          MIX_GDRIVE_FOLDER_ID: 1maih4_-9TreGvb7yDtxXE0sGm1eQXFBN
 
       - name: Upload to FTP
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
