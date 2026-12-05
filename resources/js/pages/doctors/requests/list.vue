@@ -141,32 +141,12 @@
         </v-col>
 
         <v-col cols="12" sm="12" class="py-0" md="12">
-          <v-dialog
+          <request-view-dialog
             v-model="requestView"
-            transition="dialog-bottom-transition"
-            max-width="900"
-          >
-            <template v-slot:default="dialog">
-              <v-card>
-                <v-toolbar color="success" dense dark>
-                  <v-row>
-                    <div class="display-6">Request Details</div>
-                    <v-btn text class="justify-end" @click="requestView = false"
-                      >Close</v-btn
-                    >
-                  </v-row>
-                </v-toolbar>
-                <v-card-text>
-                  <div class="text-center">
-                    <ViewRequest :requestData="requestData" />
-                  </div>
-                </v-card-text>
-                <v-card-actions class="justify-end">
-                  <v-btn text @click="requestView = false">Close</v-btn>
-                </v-card-actions>
-              </v-card>
-            </template>
-          </v-dialog>
+            :request-id="viewId"
+            :preview="viewItem"
+            @status-changed="onStatusChanged"
+          />
         </v-col>
       </v-row>
     </v-card-text>
@@ -174,12 +154,12 @@
 </template>
 
 <script>
-import ViewRequest from "./view.vue";
+import RequestViewDialog from "@/components/requests/view/RequestViewDialog.vue";
 import formatDateTimeMixin from "@/mixins/formatDateTimeMixin.js";
 import tableResizeMixin from "@/mixins/tableResizeMixin.js";
 export default {
   components: {
-    ViewRequest,
+    RequestViewDialog,
   },
   data() {
     return {
@@ -210,7 +190,8 @@ export default {
           value: "actions",
         },
       ],
-      requestData: {},
+      viewId: null,
+      viewItem: null,
       requestView: false,
       desserts: [],
     };
@@ -237,16 +218,15 @@ export default {
         })
         .catch((err) => {});
     },
+    // opens the shared request view (it loads the full request itself)
     getRequestById(id) {
-      this.$store
-        .dispatch("scanRequest/getRequestById", id)
-        .then((res) => {
-          this.requestData = res.request[0];
-          this.requestView = true;
-        })
-        .catch((err) => {
-          console.log(err);
-        });
+      this.viewItem = this.desserts.find((r) => r.id == id) || null;
+      this.viewId = id;
+      this.requestView = true;
+    },
+    onStatusChanged(ev) {
+      const row = this.desserts.find((r) => r.id == ev.id);
+      if (row) row.status = ev.status;
     },
 
     editItem(item) {

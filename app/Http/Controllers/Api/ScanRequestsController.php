@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Patient;
 use App\Models\ScanRequests;
+use App\Models\ScanResults;
 use App\Models\ScanStatus;
 use App\Models\User;
 use Illuminate\Http\Client\Request as ClientRequest;
@@ -90,26 +91,30 @@ class ScanRequestsController extends Controller
     {
         //
         // $scanRequest = ScanRequests::get();
+        $viewColumns = [
+            'id', 'rq_num', 'status', 'created_at', 'updated_at', 'patient_id', 'refered_by', 'scan_name',
+            'purpose', 'two_d_imaging', 'three_d_imaging', 'photography', 'three_d_printing', 'report_type'
+        ];
+        $relations = [
+            'user' => function ($q) {
+                $q->select('id', 'name', 'email', 'phone');
+            },
+            'patient' => function ($q) {
+                $q->select('id', 'name_en', 'name_ar', 'telephone', 'whatsapp', 'email');
+            }
+        ];
         if ($request->user()->hasRole('SUPER_ADMIN') || $request->user()->hasRole('DEVELOPER') || $request->user()->hasRole('ADMIN')) {
 
-            $scanRequests = ScanRequests::select('id', 'rq_num', 'status', 'created_at', 'updated_at', 'patient_id', 'refered_by', 'scan_name')->whereId($id)->orWhere('rq_num', $id)->with([
-                'user' => function ($q) {
-                    $q->select('id', 'name');
-                },
-                'patient' => function ($q) {
-                    $q->select('id', 'name_en', 'name_ar');
-                }
-            ])->orderBy('id', 'desc')->get();
+            $scanRequests = ScanRequests::select($viewColumns)->where(function ($q) use ($id) {
+                $q->where('id', $id)->orWhere('rq_num', $id);
+            })->with($relations)->orderBy('id', 'desc')->get();
         } elseif ($request->user()->hasRole('DOCTOR') && !($request->user()->hasRole('SUPER_ADMIN') || $request->user()->hasRole('DEVELOPER'))) {
-            $scanRequests = ScanRequests::select('id', 'rq_num', 'status', 'created_at', 'updated_at', 'patient_id', 'refered_by', 'scan_name')
-                ->where('refered_by', Auth::user()->id)->whereId($id)->orWhere('rq_num', $id)->with([
-                    'user' => function ($q) {
-                        $q->select('id', 'name');
-                    },
-                    'patient' => function ($q) {
-                        $q->select('id', 'name_en', 'name_ar');
-                    }
-                ])->orderBy('id', 'desc')->get();
+            // a doctor only ever sees the requests he referred
+            $scanRequests = ScanRequests::select($viewColumns)
+                ->where('refered_by', Auth::user()->id)
+                ->where(function ($q) use ($id) {
+                    $q->where('id', $id)->orWhere('rq_num', $id);
+                })->with($relations)->orderBy('id', 'desc')->get();
         } else {
             return response()->json([
                 'success' => false,
@@ -137,19 +142,126 @@ class ScanRequestsController extends Controller
                 // 'requiredPhoto'=>$value['report_type'],
                 'created_at' => $value['created_at'],
                 'updated_at' => $value['updated_at'],
+                // ---- added for the redesigned request view (additions only) ----
+                'purposesFinal' => $value['purpose'],
+                'getOtherPurpose' => $value['scan_name'],
+                'twoDImaging' => $value['two_d_imaging'],
+                'ThreeDPrinting' => $value['three_d_printing'],
+                'threeDImaging' => $value['three_d_imaging'],
+                'Photography' => $value['photography'],
+                'requiredPhoto' => $value['report_type'],
+                'patient_details' => $value->patient ? [
+                    'id' => $value->patient->id,
+                    'name_en' => $value->patient->name_en,
+                    'name_ar' => $value->patient->name_ar,
+                    'phone' => $value->patient->telephone ?: $value->patient->whatsapp,
+                    'email' => $value->patient->email,
+                ] : null,
+                'doctor_details' => $value->user ? [
+                    'id' => $value->user->id,
+                    'name' => $value->user->name,
+                    'phone' => $value->user->phone,
+                    'email' => $value->user->email,
+                ] : null,
+                'history' => $this->requestHistory($value),
+                'results' => $this->requestResults($value['id']),
             ];
         });
+        $viewer = $request->user();
         return response()->json(
             [
                 'data' => $requestList->all(),
                 'extra' => $scanRequests,
                 'success' => true,
+                'viewer' => [
+                    'id' => $viewer->id,
+                    'name' => $viewer->name,
+                    'roles' => $viewer->getRoleNames()->values(),
+                ],
                 //  'patient_name'=>$scanRequest['patient']->name_en
                 //  'kk'=>$scanRequest
                 'message' => 'Requests Collected Sucessfully'
             ],
             HttpFoundationResponse::HTTP_ACCEPTED
         );
+    }
+
+    /**
+     * Status history of a request (read only), oldest first: [{id, text, by, at}].
+     * The initial "Dispatched" step is not stored in scan_status, so it is
+     * derived from the request itself.
+     */
+    private function requestHistory($scanRequest)
+    {
+        $texts = [1 => 'Dispatched', 2 => 'Accepted', 3 => 'On-Process', 4 => 'Done', 5 => 'Delivered', 9 => 'Rejected', 10 => 'Canceled'];
+        $rows = ScanStatus::where('scan_request_id', $scanRequest['id'])
+            ->with(['user' => function ($q) {
+                $q->select('id', 'name');
+            }])->get();
+
+        $history = [];
+        foreach ($rows as $row) {
+            $actionId = (int) $row->getRawOriginal('Action_id');
+            if (!isset($texts[$actionId])) {
+                continue;
+            }
+            $at = $row->getRawOriginal('updated_at') ?: $row->getRawOriginal('created_at');
+            $history[] = [
+                'id' => $actionId,
+                'text' => $texts[$actionId],
+                'by' => $row->user ? $row->user->name : null,
+                'at' => $at ? \Carbon\Carbon::parse($at)->toIso8601String() : null,
+            ];
+        }
+        $hasDispatched = false;
+        foreach ($history as $h) {
+            if ($h['id'] === 1) {
+                $hasDispatched = true;
+            }
+        }
+        if (!$hasDispatched) {
+            $created = $scanRequest->getRawOriginal('created_at');
+            array_unshift($history, [
+                'id' => 1,
+                'text' => 'Dispatched',
+                'by' => $scanRequest->user ? $scanRequest->user->name : null,
+                'at' => $created ? \Carbon\Carbon::parse($created)->toIso8601String() : null,
+            ]);
+        }
+        usort($history, function ($a, $b) {
+            return strcmp((string) $a['at'], (string) $b['at']);
+        });
+        return $history;
+    }
+
+    /**
+     * Result files uploaded for a request (read only).
+     */
+    private function requestResults($requestId)
+    {
+        return ScanResults::where('request_id', $requestId)
+            ->with([
+                'scanCateg' => function ($q) {
+                    $q->select('id', 'categ_name');
+                },
+                'users' => function ($q) {
+                    $q->select('id', 'name');
+                },
+            ])->orderBy('id', 'desc')->get()->map(function ($r) {
+                return [
+                    'id' => $r->id,
+                    'file_id' => $r->file_id,
+                    'file_name' => $r->file_name,
+                    'file_ext' => $r->file_ext,
+                    'category' => $r->scanCateg ? $r->scanCateg->categ_name : null,
+                    'uploaded_by' => $r->users ? $r->users->name : null,
+                    'comment' => $r->comment,
+                    'uploaded_at' => $r->created_at ? $r->created_at->toIso8601String() : null,
+                    'drive_link' => 'https://drive.google.com/file/d/' . $r->file_id . '/view',
+                    'view_link' => $r->view_link,
+                    'download_link' => $r->download_link,
+                ];
+            })->values();
     }
     /**
      * Display a single item of list of the resource.

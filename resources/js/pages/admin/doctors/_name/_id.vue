@@ -1,13 +1,17 @@
 <template>
-  <div>
-{{ $route.params }}
-{{ $route.query }}
+  <div class="main-content">
+    <doctor-profile :id="id" />
   </div>
 </template>
 
 <script>
-export default {};
+import DoctorProfile from "@/components/doctor/DoctorProfile.vue";
+export default {
+  components: { DoctorProfile },
+  computed: {
+    id() {
+      return this.$route.params.id;
+    }
+  }
+};
 </script>
-
-<style lang="scss" scoped>
-</style>

@@ -68,6 +68,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/notifications/all', 'Api\\NotificationsController@all');
     // ---- Profile + notifications (end) ----
 
+    // ---- Doctor profile (begin) ----
+    Route::get('/doctors/{id}/profile', 'Api\\DoctorsController@profile')->where('id', '[0-9]+')->name('doctors.profile');
+    // ---- Doctor profile (end) ----
+
     Route::apiResources([
 
         'notifications' => 'Api\\NotificationsController',

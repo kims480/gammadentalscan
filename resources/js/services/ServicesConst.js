@@ -3,6 +3,7 @@ import { mapGetters } from "vuex";
 import axios from "axios";
 import nProgress from "nprogress";
 import store from "@/store/index";
+import { friendlyError } from "@/utils/friendlyError";
 const myBaseURL =
     process.env.MIX_APP_API_BASEURL ?? "https://gamma-dental-scan.com"; //
 const myBaseURLPort = "/"; //process.env.MIX_APP_API_PORT ??
@@ -27,21 +28,7 @@ const notifyError = error => {
         // 401/419: session handled elsewhere; 422: callers show field errors
         if (status === 401 || status === 419 || status === 422) return;
         if (error && error.config && error.config.silent) return;
-        let msg = "Something went wrong, please try again";
-        if (!error.response) {
-            msg =
-                error.code === "ECONNABORTED"
-                    ? "The request timed out, please try again"
-                    : "Network error, please check your connection";
-        } else if (status === 403) {
-            msg = "You are not authorized to do this";
-        } else if (status === 404) {
-            msg = "Not found";
-        } else if (status >= 500) {
-            msg = "Server error, please try again later";
-        } else if (error.response.data && error.response.data.message) {
-            msg = String(error.response.data.message);
-        }
+        const msg = friendlyError(error);
         const now = Date.now();
         if (lastErrorNotify.msg === msg && now - lastErrorNotify.at < 3000) {
             return;

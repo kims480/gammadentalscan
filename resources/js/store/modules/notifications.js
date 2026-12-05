@@ -1,3 +1,4 @@
+import { friendlyError } from "@/utils/friendlyError";
 export const namespaced = true;
 export const state = {
     notifications: {},
@@ -53,9 +54,10 @@ export const actions = {
         }, 1000 * 2);
     },
     pushErrorNotify({ commit }, notifications) {
+        const friendly = friendlyError(notifications);
         const data = {
-            error: notifications,
-            message: notifications,
+            error: friendly,
+            message: friendly,
             type: "error",
             show: true,
             showToast: true

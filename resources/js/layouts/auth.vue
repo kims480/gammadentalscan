@@ -1,5 +1,5 @@
 <template>
-  <v-main class="green lighten-5">
+  <v-main class="gs-auth-main">
     <transition name="page" mode="out-in">
       <router-view />
     </transition>
@@ -31,3 +31,13 @@ export default {
   },
 };
 </script>
+
+<style lang="scss">
+.gs-auth-main {
+  background: #f4f8f4;
+}
+.gs-auth-main > .v-main__wrap {
+  display: flex;
+  flex-direction: column;
+}
+</style>

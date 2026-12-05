@@ -18,6 +18,9 @@ export default {
     getDoctors() {
         return ServicesConst.myApiClient.get("/doctors");
       },
+    getDoctorProfile(id) {
+        return ServicesConst.myApiClient.get("/doctors/" + id + "/profile");
+      },
     createDoctor(doctor) {
         return ServicesConst.myApiClient.post("/doctors", doctor);
       },
