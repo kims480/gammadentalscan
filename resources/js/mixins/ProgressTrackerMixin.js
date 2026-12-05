@@ -1,4 +1,5 @@
-import { ProgressTracker, StepItem } from "vue-bulma-progress-tracker";
+import ProgressTracker from "@/components/progress-tracker/Tracker.vue";
+import StepItem from "@/components/progress-tracker/StepItem.vue";
 export default {
     components: {
         ProgressTracker,
