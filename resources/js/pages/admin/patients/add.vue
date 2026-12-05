@@ -494,6 +494,12 @@ export default {
           .then((res) => {
             console.log(res);
             this.submitStatus = "OK";
+            if (this.embedded) {
+              // hosted in a dialog (e.g. the New Request form): hand the new
+              // patient back to the host instead of navigating away.
+              this.$emit("updated", Object.assign({}, this.myForm));
+              return;
+            }
             this.myForm = Object.assign({}, this.defaultForm);
 
             this.$router.push({ name: "patients" });

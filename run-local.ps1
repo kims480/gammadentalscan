@@ -63,8 +63,15 @@ if ($DbName) {
     $env:DB_DATABASE = $DbName
     $env:GDS_PDO_HOST = $envMap['DB_HOST']; $env:GDS_PDO_PORT = $envMap['DB_PORT']
     $env:GDS_PDO_USER = $envMap['DB_USERNAME']; $env:GDS_PDO_PASS = $envMap['DB_PASSWORD']; $env:GDS_PDO_DB = $DbName
-    $create = '$p=new PDO("mysql:host=".getenv("GDS_PDO_HOST").";port=".getenv("GDS_PDO_PORT"),getenv("GDS_PDO_USER"),getenv("GDS_PDO_PASS")); $p->exec("CREATE DATABASE IF NOT EXISTS `".getenv("GDS_PDO_DB")."` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"); echo "database ready: ".getenv("GDS_PDO_DB");'
-    & $php -r $create
+    $createFile = Join-Path $env:TEMP 'gds_createdb.php'
+    Set-Content -Path $createFile -Encoding ASCII -Value @'
+<?php
+$p = new PDO('mysql:host=' . getenv('GDS_PDO_HOST') . ';port=' . getenv('GDS_PDO_PORT'), getenv('GDS_PDO_USER'), getenv('GDS_PDO_PASS'));
+$p->exec('CREATE DATABASE IF NOT EXISTS `' . getenv('GDS_PDO_DB') . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+echo 'database ready: ' . getenv('GDS_PDO_DB');
+'@
+    & $php $createFile
+    Remove-Item $createFile -ErrorAction SilentlyContinue
     Write-Host ''
 }
 

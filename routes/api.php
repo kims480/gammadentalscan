@@ -25,6 +25,9 @@ Route::post('/forgot',   ['App\\Http\\Controllers\\Api\\PasswordController', 'fo
 Route::post('/reset',   ['App\\Http\\Controllers\\Api\\PasswordController', 'reset']);
 // Route::post('/user',   ['App\\Http\\Controllers\\Api\\Auth\\LoginController','user']); // this not work without middleware
 Route::middleware('auth:sanctum')->group(function () {
+    // ---- Dashboard (begin) ----
+    Route::get('/dashboard', ['App\\Http\\Controllers\\Api\\DashboardController', 'index']);
+    // ---- Dashboard (end) ----
     Route::get('/user',   ['App\\Http\\Controllers\\Api\\Auth\\LoginController', 'user']); // this not work without middleware
     Route::post('/logout',   ['App\\Http\\Controllers\\Api\\Auth\\LoginController', 'logout']);
     Route::get('/get-users', 'Api\\UserController@getUsers');
