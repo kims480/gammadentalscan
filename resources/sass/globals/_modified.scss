@@ -774,3 +774,128 @@ div.master-tab {
     justify-items: center;
     height: 100%;
 }
+
+/* ===================== Shell UX: header, burger, sidebar ===================== */
+// no underline on hover for any nav / sidebar / top bar link
+#main-header a,
+#main-header a:hover,
+#main-header a:focus,
+.side-content-wrap a,
+.side-content-wrap a:hover,
+.side-content-wrap a:focus,
+.menu-icon-grid a,
+.menu-icon-grid a:hover {
+    text-decoration: none !important;
+}
+
+// header content spans the full width so the burger sits in the corner
+#main-header #page-container.page-container {
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    padding: 0 4px;
+    flex-wrap: nowrap;
+    flex: 1 1 auto;
+}
+// smaller burger: top-left (top-right in RTL because the flex row mirrors)
+#humburger-menu {
+    width: 48px;
+    height: 48px;
+    margin: 0;
+    border-radius: 8px;
+    flex: 0 0 auto;
+}
+#humburger-menu:hover {
+    background: rgba(255, 255, 255, 0.14);
+}
+#humburger-menu > .btn-burger,
+#humburger-menu > .btn-burger::after,
+#humburger-menu > .btn-burger::before {
+    width: 22px;
+    height: 2px;
+}
+#humburger-menu > .btn-burger::after {
+    transform: translateY(7px);
+}
+#humburger-menu > .btn-burger::before {
+    transform: translateY(-7px);
+}
+#humburger-menu.open > .btn-burger {
+    transform: none;
+    background: transparent;
+}
+#humburger-menu.open > .btn-burger::before {
+    transform: rotate(45deg);
+}
+#humburger-menu.open > .btn-burger::after {
+    transform: rotate(-45deg);
+}
+
+// sidebar look
+.layout-sidebar-large .sidebar-left {
+    background: #ffffff;
+    border-right: 1px solid rgba(19, 128, 18, 0.12);
+    .navigation-left .nav-item {
+        border-bottom: 0;
+        margin: 2px 6px;
+        width: auto;
+        border-radius: 8px;
+        transition: background 0.18s ease, color 0.18s ease;
+        .nav-item-hold {
+            border-radius: 8px;
+            text-decoration: none;
+            transition: color 0.18s ease, transform 0.18s ease;
+            .nav-icon {
+                transition: transform 0.18s ease;
+            }
+        }
+        &:hover {
+            background: rgba(19, 128, 18, 0.08);
+            .nav-item-hold {
+                color: #138012;
+            }
+            .nav-icon {
+                transform: scale(1.1);
+            }
+        }
+        &.active {
+            background: rgba(19, 128, 18, 0.14);
+            box-shadow: inset 3px 0 0 #138012;
+            .nav-item-hold {
+                color: #1b5e20;
+                font-weight: 600;
+            }
+        }
+        &.active .triangle {
+            display: none;
+        }
+    }
+}
+.layout-sidebar-large .sidebar-left-secondary .childNav li.nav-item a {
+    text-decoration: none;
+    border-radius: 6px;
+    margin: 0 6px;
+    &:hover {
+        background: rgba(19, 128, 18, 0.08);
+        color: #138012;
+    }
+    &.router-link-active,
+    &.router-link-exact-active {
+        background: rgba(19, 128, 18, 0.14);
+        color: #1b5e20;
+        font-weight: 600;
+    }
+}
+[dir="rtl"] .layout-sidebar-large .sidebar-left {
+    border-right: 0;
+    border-left: 1px solid rgba(19, 128, 18, 0.12);
+    .navigation-left .nav-item.active {
+        box-shadow: inset -3px 0 0 #138012;
+    }
+}
+@media (max-width: 576px) {
+    #humburger-menu {
+        width: 44px;
+        height: 44px;
+    }
+}

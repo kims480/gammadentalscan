@@ -22,6 +22,7 @@ import app from "@/store/modules/app/";
 import { isNull } from "lodash";
 // Load Vuex
 Vue.use(Vuex);
+let overlayTimer = null;
 
 // Create store
 export default new Vuex.Store({
@@ -60,7 +61,8 @@ export default new Vuex.Store({
         roles: localStorage.getItem("permissions"),
         token: localStorage.getItem("token"),
         lng: localStorage.getItem("lang") ?? "en",
-        isOverlay: localStorage.getItem("overlay") ?? false
+        isOverlay: false,
+        overlayCount: 0
     },
     mutations: {
         setUser(state, data) {
@@ -81,9 +83,15 @@ export default new Vuex.Store({
             state.lng = lang;
         },
         SET_OVERLAY(state) {
+            state.overlayCount++;
             state.isOverlay = true;
         },
         REMOVE_OVERLAY(state) {
+            state.overlayCount = Math.max(0, state.overlayCount - 1);
+            state.isOverlay = state.overlayCount > 0;
+        },
+        RESET_OVERLAY(state) {
+            state.overlayCount = 0;
             state.isOverlay = false;
         }
     },
@@ -108,12 +116,18 @@ export default new Vuex.Store({
             commit("CHANGE_LANG", lang);
         },
         setOverlay({ commit }) {
-            localStorage.setItem("overlay", true);
             commit("SET_OVERLAY");
+            // safety net: never leave the overlay up for more than 30s
+            clearTimeout(overlayTimer);
+            overlayTimer = setTimeout(() => commit("RESET_OVERLAY"), 30000);
         },
-        removeOverlay({ commit }) {
-            localStorage.setItem("overlay", false);
+        removeOverlay({ commit, state }) {
             commit("REMOVE_OVERLAY");
+            if (!state.isOverlay) clearTimeout(overlayTimer);
+        },
+        resetOverlay({ commit }) {
+            clearTimeout(overlayTimer);
+            commit("RESET_OVERLAY");
         }
     },
     getters: {

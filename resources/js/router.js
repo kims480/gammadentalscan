@@ -143,6 +143,15 @@ const routes = [
         name: "admin-user-profile"
     },
     {
+        path: "/profile",
+        component: () =>
+            import(
+                /* webpackChunkName: 'profile' */ "@/pages/profile/index.vue"
+            ),
+        meta: { guard: "auth", layout: "large-sidebar" },
+        name: "profile"
+    },
+    {
         path: "/user/profile",
         component: () =>
             import(
@@ -197,7 +206,7 @@ const routes = [
             import(
                 /* webpackChunkName: 'admin-patients' */ "@/pages/admin/patients/index.vue"
             ),
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
         name: "patients"
     },
     {
@@ -206,27 +215,28 @@ const routes = [
             import(
                 /* webpackChunkName: 'admin-patients' */ "@/pages/admin/patients/add.vue"
             ),
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
         name: "add-patient"
     },
     {
         path: "/admin/patient/:name/:id",
         component: () =>
             import(
-                /* webpackChunkName: 'admin-patients' */ "@/pages/admin/patients/add.vue"
+                /* webpackChunkName: 'admin-patients' */ "@/pages/admin/patients/profile.vue"
             ),
         name: "edit-patient",
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
         props: true
     },
     {
         path: "/admin/patients/:name/:id",
         component: () =>
             import(
-                /* webpackChunkName: 'admin-patients' */ "@/pages/admin/patients/_name/_id"
+                /* webpackChunkName: 'admin-patients' */ "@/pages/admin/patients/profile.vue"
             ),
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
-        name: "admin-patients"
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
+        name: "admin-patients",
+        props: true
     },
 
     /* Requests Routes */
@@ -236,7 +246,7 @@ const routes = [
             import(
                 /* webpackChunkName: 'admin-requests' */ "@/pages/admin/requests/index.vue"
             ),
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
         name: "request-new"
     },
     {
@@ -245,7 +255,7 @@ const routes = [
             import(
                 /* webpackChunkName: 'admin-requests' */ "@/pages/admin/requests/_id/index.vue"
             ),
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
         name: "request-view",
         props: true
     },
@@ -255,7 +265,7 @@ const routes = [
             import(
                 /* webpackChunkName: 'admin-requests' */ "@/pages/admin/requests/list.vue"
             ),
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
         name: "request-list",
         props: true
     },
@@ -265,7 +275,7 @@ const routes = [
             import(
                 /* webpackChunkName: 'admin-request-print' */ "@/pages/admin/requests/print.vue"
             ),
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
         name: "request-print",
         props: true
     },
@@ -278,7 +288,7 @@ const routes = [
             import(
                 /* webpackChunkName: 'admin-notification' */ "@/pages/admin/notification/index.vue"
             ),
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        meta: { guard: "auth", layout: "large-sidebar" },
         name: "notification"
     },
     {
@@ -287,7 +297,7 @@ const routes = [
             import(
                 /* webpackChunkName: 'admin-messages' */ "@/pages/admin/messages/index.vue"
             ),
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
         name: "messages"
     },
     {
@@ -323,7 +333,7 @@ const routes = [
             import(
                 /* webpackChunkName: 'admin-storage' */ "@/pages/admin/storage/index.vue"
             ),
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
         name: "storage"
     },
     {
@@ -332,7 +342,7 @@ const routes = [
             import(
                 /* webpackChunkName: 'admin-gdrive' */ "@/pages/admin/storage/gdrive.vue"
             ),
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
         name: "gdrive"
     },
     {
@@ -368,6 +378,15 @@ const routes = [
             layout: require("@/pages/doctors/index").default.layout
         },
         children: [
+            {
+                path: "notifications",
+                component: () =>
+                    import(
+                        /* webpackChunkName: 'admin-notification' */ "@/pages/admin/notification/index.vue"
+                    ),
+                meta: { guard: ["SUPER_ADMIN", "DOCTOR", "DEVELOPER"] },
+                name: "doctor-notifications"
+            },
             {
                 path: "new-case",
                 component: () =>
@@ -435,7 +454,7 @@ const routes = [
                 path: "patient/:name/:id",
                 component: () =>
                     import(
-                        /* webpackChunkName: 'Doctors-Portal' */ "@/pages/admin/patients/add.vue"
+                        /* webpackChunkName: 'Doctors-Portal' */ "@/pages/admin/patients/profile.vue"
                     ),
                 name: "doctor-edit-patient",
                 meta: { guard: ["SUPER_ADMIN", "DOCTOR", "DEVELOPER"] },
@@ -474,7 +493,7 @@ router.beforeEach(function(to, from, next) {
     } else if (middleware === "auth") {
         if (store.getters["isAuth"]) {
             console.log("auth success:" + store.getters["isAuth"]);
-            if (!store.getters["isOverlay"]) next();
+            next();
         } else {
             next({ name: "sign-in" });
             console.log("auth false:" + store.getters["isAuth"]);

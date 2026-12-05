@@ -35,8 +35,8 @@
           >-->
           <router-link
             :to="{
-              path: '/admin/patients/' + item.name_en,
-              params: { id: item.id, name: item.name_en, patient: item },
+              name: 'doctor-edit-patient',
+              params: { id: item.id, name: (item.name_en || 'patient').replace(/ /g, '-') },
             }"
             >{{ item.name_ar }}</router-link
           >

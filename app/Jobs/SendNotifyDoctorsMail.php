@@ -2,33 +2,40 @@
 
 namespace App\Jobs;
 
+use App\Mail\NotifyDoctorsMail;
+use App\Mail\UpdateRequestMail;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
-use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
 
 class SendNotifyDoctorsMail implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable;
 
-    /**
-     * Create a new job instance.
-     *
-     * @return void
-     */
-    public function __construct()
+    public $tries = 1;
+    private $email;
+    private $name;
+    private $data;
+
+    public function __construct($email, $name, array $data)
     {
-        //
+        $this->email = $email;
+        $this->name = $name;
+        $this->data = $data;
     }
 
-    /**
-     * Execute the job.
-     *
-     * @return void
-     */
     public function handle()
     {
-        //
+        try {
+            $mailable = $this->data['event'] === 'new'
+                ? new NotifyDoctorsMail($this->name, $this->data)
+                : new UpdateRequestMail($this->name, $this->data);
+            Mail::to($this->email, $this->name)->send($mailable);
+        } catch (\Throwable $e) {
+            Log::warning('SendNotifyDoctorsMail failed for ' . $this->email . ': ' . $e->getMessage());
+        }
     }
 }

@@ -8,7 +8,7 @@
       <!-- <notifications></notifications> -->
       <v-main
         :class="{
-          'sidenav-open': isSideNavOpen,
+          'sidenav-open': isSideNavOpen && !hoverOpened,
         }"
         class="main-content-wrap green lighten-5"
       >
@@ -39,25 +39,58 @@
         style="z-index: 100"
       >
         <template v-slot:activator>
-          <v-btn v-model="fab" color="blue darken-2" dark fab>
-            <v-icon v-if="fab"> mdi-close </v-icon>
-            <v-icon v-else> mdi-account-circle </v-icon>
-          </v-btn>
+          <v-tooltip left>
+            <template v-slot:activator="{ on, attrs }">
+              <v-btn
+                v-model="fab"
+                color="blue darken-2"
+                dark
+                fab
+                v-bind="attrs"
+                v-on="on"
+                aria-label="Quick actions"
+              >
+                <v-icon v-if="fab"> mdi-close </v-icon>
+                <v-icon v-else> mdi-account-circle </v-icon>
+              </v-btn>
+            </template>
+            <span>{{ fab ? "Close" : "Quick actions" }}</span>
+          </v-tooltip>
         </template>
-        <v-btn
-          fab
-          v-for="(fabItem, i) in fabItems"
-          :key="i"
-          dark
-          small
-          :color="fabItem.color"
-          @click="$router.push({ name: fabItem.target })"
-        >
-          <v-icon>{{ fabItem.icon }}</v-icon>
-        </v-btn>
-        <v-btn fab dark small color="blue" @click="changeLocale()">
-          <v-icon>mdi-google-translate</v-icon>
-        </v-btn>
+        <v-tooltip left v-for="(fabItem, i) in fabItems" :key="i">
+          <template v-slot:activator="{ on, attrs }">
+            <v-btn
+              fab
+              dark
+              small
+              :color="fabItem.color"
+              v-bind="attrs"
+              v-on="on"
+              :aria-label="fabItem.tooltip"
+              @click="$router.push({ name: fabItem.target })"
+            >
+              <v-icon>{{ fabItem.icon }}</v-icon>
+            </v-btn>
+          </template>
+          <span>{{ fabItem.tooltip }}</span>
+        </v-tooltip>
+        <v-tooltip left>
+          <template v-slot:activator="{ on, attrs }">
+            <v-btn
+              fab
+              dark
+              small
+              color="blue"
+              v-bind="attrs"
+              v-on="on"
+              aria-label="Translate / change language"
+              @click="changeLocale()"
+            >
+              <v-icon>mdi-google-translate</v-icon>
+            </v-btn>
+          </template>
+          <span>Translate / change language</span>
+        </v-tooltip>
       </v-speed-dial>
       <div class="text-center">
         <v-bottom-sheet v-model="sheet" inset>
@@ -90,6 +123,7 @@ import appFooter from "@/layouts/common/footerVtfy";
 import { mapGetters } from "vuex";
 import LogoMain from "@/components/LogoMainLoading";
 import Separator from "@/components/separator.vue";
+import { hoverState } from "@/layouts/sidebarHover";
 // import LogoMain from "../../components/LogoMain.vue";
 // import Layout from "./../layouts/default";
 export default {
@@ -151,12 +185,14 @@ export default {
     fabItems: [
       {
         text: "Home",
+        tooltip: "Home",
         icon: "mdi-home",
         target: "doctor-home",
         color: "green",
       },
       {
         text: "Patients",
+        tooltip: "Patients",
         icon: "mdi-shield-account",
         target: "doctor-patients",
         color: "indigo",
@@ -164,6 +200,7 @@ export default {
       },
       {
         text: "Requests",
+        tooltip: "Requests",
         icon: "mdi-file-document-edit",
         target: "doctor-request-list",
         sub: ["New", "List"],
@@ -171,12 +208,14 @@ export default {
       },
       {
         text: "New patient",
+        tooltip: "New patient",
         icon: "mdi-account-plus",
         target: "doctor-add-patient",
         color: "green",
       },
       {
         text: "New Request",
+        tooltip: "New request",
         icon: "mdi-file-plus",
         target: "doctor-request-new",
         color: "green",
@@ -246,6 +285,9 @@ export default {
     // isLoggedIn() {
     //   return false;
     // },
+    hoverOpened() {
+      return hoverState.hoverOpened;
+    },
     isSideNavOpen() {
       //   return this.$store.getters["largeSidebarM/getSideBarToggleProperties"]
       return this.getSideBarToggleProperties.isSideNavOpen;

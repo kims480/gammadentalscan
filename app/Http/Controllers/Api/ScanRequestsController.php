@@ -15,6 +15,12 @@ use Symfony\Component\HttpFoundation\Response as HttpFoundationResponse;
 
 class ScanRequestsController extends Controller
 {
+    public function __construct()
+    {
+        // the plain USER role must not create requests
+        $this->middleware('role:SUPER_ADMIN|DEVELOPER|ADMIN|DOCTOR')->only(['dispatchRequest', 'store']);
+    }
+
     /**
      * Display a listing of the resource.
      *
@@ -199,6 +205,8 @@ class ScanRequestsController extends Controller
             ]
         );
         $scanStatus->save();
+
+        \App\Services\ScanRequestNotifier::statusChanged($scanRequests, $request->user());
 
         return response()->json(
             [
@@ -445,6 +453,8 @@ class ScanRequestsController extends Controller
             'status' => "Dispatched",
             'rq_num' => $this->genRq()
         ]);
+        if ($scanRequest)
+            \App\Services\ScanRequestNotifier::newRequest($scanRequest, $request->user());
         if ($scanRequest)
             return response()->json(['Message' => 'Request Dispatched Successfully'], HttpFoundationResponse::HTTP_CREATED);
 

@@ -68,7 +68,7 @@
                 .nav-item-hold {
                     display: block;
                     width: 100%;
-                    padding: 26px 0;
+                    padding: 12px 0;
                     color: $foreground;
                     &:focus,
                     &:active {
@@ -76,16 +76,17 @@
                     }
                     .nav-icon,
                     .feather {
-                        font-size: 32px;
-                        height: 32px;
-                        width: 32px;
+                        font-size: 22px;
+                        height: 22px;
+                        width: 22px;
                         display: block;
-                        margin: 0 auto 6px;
+                        margin: 0 auto 3px;
                     }
                     .nav-text {
-                        font-size: 13px;
+                        font-size: 11px;
+                        line-height: 1.2;
                         display: block;
-                        font-weight: 400;
+                        font-weight: 500;
                     }
                     a {
                         color: $heading;
@@ -129,9 +130,9 @@
                     text-transform: capitalize;
                     display: flex;
                     align-items: center;
-                    font-size: 13px;
+                    font-size: 12px;
                     cursor: pointer;
-                    padding: 12px 24px;
+                    padding: 9px 18px;
                     transition: 0.15s all ease-in;
 
                     &:hover {

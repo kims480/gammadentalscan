@@ -24,6 +24,8 @@ class ScanResultsController extends Controller
     public function __construct()
     {
         # code...
+        
+        $this->middleware('role:SUPER_ADMIN|DEVELOPER|ADMIN|DOCTOR');
         //$this->auth = $auth;
         // $this->$id = $id;
     }
@@ -34,7 +36,12 @@ class ScanResultsController extends Controller
      */
     public function index()
     {
-        $scanFiles = ScanResults::all();
+        $scanFiles = ScanResults::query();
+        if (! Auth::user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN'])) {
+            // doctors only see results of the requests they referred
+            $scanFiles->whereIn('request_id', \App\Models\ScanRequests::where('refered_by', Auth::user()->id)->pluck('id'));
+        }
+        $scanFiles = $scanFiles->get();
         return response()->json(['message' => 'Request Dispatched successfully', 'success' => true, 'data' => $scanFiles], HttpFoundationResponse::HTTP_CREATED);
     }
 

@@ -2,8 +2,13 @@
   <header id="main-header" class="topnav navbar-expand-lg main-header">
     <v-row id="page-container" class="page-container">
       <div
-        @click="sideBarToggle"
+        @click="onBurgerClick"
+        @mouseenter="onBurgerEnter"
+        @mouseleave="onBurgerLeave"
         id="humburger-menu"
+        role="button"
+        title="Menu"
+        aria-label="Menu"
         :class="isSideNavOpen ? 'open' : ''"
       >
         <div class="btn-burger"></div>
@@ -45,13 +50,15 @@
         <template v-if="isAuth">
           <i
             class="i-Full-Screen header-icon d-none d-sm-inline-block"
+            title="Full screen"
+            aria-label="Full screen"
             @click="handleFullScreen"
           ></i>
           <!-- <i class="i-Full-Screen header-icon d-none d-sm-inline-block" data-fullscreen></i> -->
           <!-- Grid menu Dropdown -->
           <v-menu offset-y>
             <template v-slot:activator="{ on, attrs }">
-              <v-btn color="#e0ffff" v-bind="attrs" v-on="on" icon>
+              <v-btn color="#e0ffff" v-bind="attrs" v-on="on" icon title="Apps" aria-label="Apps">
                 <v-avatar size="36">
                   <v-icon dark>mdi-package-variant</v-icon>
                 </v-avatar>
@@ -101,99 +108,8 @@
             </div>
           </v-menu>
 
-          <!-- Notificaiton -->
-          <v-menu offset-y>
-            <template v-slot:activator="{ on, attrs }">
-              <v-btn color="#e0ffff" v-bind="attrs" v-on="on" icon>
-                <v-badge color="primary" dark :content="3" :value="3" overlap>
-                  <v-icon>mdi-bell</v-icon>
-                </v-badge>
-              </v-btn>
-            </template>
-            <vue-perfect-scrollbar
-              :settings="{
-                suppressScrollX: true,
-                wheelPropagation: false,
-              }"
-              :class="{ open: isSideNavOpen }"
-              ref="myData"
-              class="dropdown-menu-right rtl-ps-none notification-dropdown ps scroll"
-              aria-labelledby="dropdown-1__BV_toggle_"
-            >
-              <!-- <div class="dropdown-menu-right rtl-ps-none notification-dropdown"> -->
-              <div class="dropdown-item d-flex">
-                <div class="notification-icon">
-                  <i class="i-Speach-Bubble-6 text-primary mr-1"></i>
-                </div>
-                <div class="notification-details flex-grow-1">
-                  <p class="m-0 d-flex align-items-center">
-                    <span>New message</span>
-                    <!-- <span class="badge badge-pill badge-primary ml-1 mr-1">new</span> -->
-                    <span class="flex-grow-1"></span>
-                    <span class="text-small text-muted ml-auto"
-                      >10 sec ago</span
-                    >
-                  </p>
-                  <p class="text-small text-muted m-0">
-                    Lorem ipsum dolor sit amet.
-                  </p>
-                </div>
-              </div>
-              <div class="dropdown-item d-flex">
-                <div class="notification-icon">
-                  <i class="i-Receipt-3 text-success mr-1"></i>
-                </div>
-                <div class="notification-details flex-grow-1">
-                  <p class="m-0 d-flex align-items-center">
-                    <span>Lorem, ipsum dolor.</span>
-                    <!-- <span class="badge badge-pill badge-success ml-1 mr-1">new</span> -->
-                    <span class="flex-grow-1"></span>
-                    <span class="text-small text-muted ml-auto">2 hrs ago</span>
-                  </p>
-                  <p class="text-small text-muted m-0">
-                    Lorem ipsum dolor sit amet.
-                  </p>
-                </div>
-              </div>
-              <div class="dropdown-item d-flex">
-                <div class="notification-icon">
-                  <i class="i-Empty-Box text-danger mr-1"></i>
-                </div>
-                <div class="notification-details flex-grow-1">
-                  <p class="m-0 d-flex align-items-center">
-                    <span>Lorem, ipsum dolor.</span>
-                    <!-- <span class="badge badge-pill badge-danger ml-1 mr-1">3</span> -->
-                    <span class="flex-grow-1"></span>
-                    <span class="text-small text-muted ml-auto"
-                      >10 hrs ago</span
-                    >
-                  </p>
-                  <p class="text-small text-muted m-0">
-                    Lorem ipsum dolor sit amet.
-                  </p>
-                </div>
-              </div>
-              <div class="dropdown-item d-flex">
-                <div class="notification-icon">
-                  <i class="i-Data-Power text-success mr-1"></i>
-                </div>
-                <div class="notification-details flex-grow-1">
-                  <p class="m-0 d-flex align-items-center">
-                    <span>Server Up!</span>
-                    <!-- <span class="badge badge-pill badge-success ml-1 mr-1">3</span> -->
-                    <span class="flex-grow-1"></span>
-                    <span class="text-small text-muted ml-auto"
-                      >14 hours ago</span
-                    >
-                  </p>
-                  <p class="text-small text-muted m-0">
-                    Server rebooted successfully
-                  </p>
-                </div>
-              </div>
-              <!-- </div> -->
-            </vue-perfect-scrollbar>
-          </v-menu>
+          <!-- Notifications -->
+          <NotificationMenu />
         </template>
         <!-- Notificaiton End -->
 
@@ -201,7 +117,7 @@
         <template v-if="isAuth /* $auth.loggedIn */">
           <v-menu class="user" offset-y>
             <template v-slot:activator="{ on, attrs }">
-              <v-btn color="teal" v-bind="attrs" v-on="on" icon>
+              <v-btn color="teal" v-bind="attrs" v-on="on" icon title="Account" aria-label="Account">
                 <v-avatar size="36">
                   <img
                     src="@/assets/images/faces/20.jpg"
@@ -223,6 +139,9 @@
                   ><i class="i-Email mr-1"></i
                   >{{ loggedUser.email }}</v-list-item-title
                 >
+              </v-list-item>
+              <v-list-item to="/profile">
+                <v-list-item-title><v-icon small class="mr-1">mdi-account-circle-outline</v-icon> Profile</v-list-item-title>
               </v-list-item>
               <v-list-item>
                 <v-list-item-title
@@ -251,9 +170,11 @@
 
 <script>
 import LogoMain from "@/components/LogoMain";
+import NotificationMenu from "@/components/NotificationMenu";
 import Util from "@/utils";
 import { mapGetters, mapActions } from "vuex";
 import Sidebar from "./../largeSidebar/Sidebar";
+import { hoverOpen, scheduleClose, pin } from "@/layouts/sidebarHover";
 import Search from "@/components/Search";
 import { isMobile } from "mobile-device-detect";
 import { PerfectScrollbar as VuePerfectScrollbar } from "vue2-perfect-scrollbar";
@@ -337,6 +258,7 @@ export default {
     Sidebar,
     Search,
     VuePerfectScrollbar,
+    NotificationMenu,
     "logo-main": LogoMain,
   },
   methods: {
@@ -364,6 +286,17 @@ export default {
       this.getSideBarToggleProperties.isSearchOpen = !this.isSearchOpen;
     },
 
+    onBurgerEnter() {
+      hoverOpen(isMobile);
+    },
+    onBurgerLeave() {
+      scheduleClose();
+    },
+    onBurgerClick() {
+      // a click on a hover-opened sidebar pins it open instead of closing it
+      if (pin()) return;
+      this.sideBarToggle();
+    },
     sideBarToggle(el) {
       if (
         this.getSideBarToggleProperties.isSideNavOpen &&

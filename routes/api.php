@@ -47,6 +47,24 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/accept-request/{id}', 'Api\\ScanRequestsController@updateRequestStatus')->name('accept.request.id');
     Route::post('/scanresult/{id}', 'Api\\ScanRequestsController@scanResult')->name('scan.result.id');
 
+    // ---- Patient documents / profile (begin) ----
+    Route::get('/patient/{id}/profile', 'Api\PatientDocumentController@profile')->whereNumber('id')->name('patient.profile');
+    Route::get('/patient/{id}/documents', 'Api\PatientDocumentController@index')->whereNumber('id')->name('patient.documents.index');
+    Route::post('/patient/{id}/documents', 'Api\PatientDocumentController@store')->whereNumber('id')->name('patient.documents.store');
+    Route::delete('/patient-documents/{id}', 'Api\PatientDocumentController@destroy')->whereNumber('id')->name('patient.documents.destroy');
+    Route::get('/patient-documents/{id}/file', 'Api\PatientDocumentController@file')->whereNumber('id')->name('patient.documents.file');
+    // ---- Patient documents / profile (end) ----
+
+    // ---- Profile + notifications (begin) ----
+    Route::get('/profile', 'Api\\ProfileController@show')->name('profile.show');
+    Route::put('/profile', 'Api\\ProfileController@update')->name('profile.update');
+    Route::put('/profile/password', 'Api\\ProfileController@password')->name('profile.password');
+    Route::post('/notifications/mark-all-read', 'Api\\NotificationsController@markAllRead');
+    Route::post('/notifications/bulk', 'Api\\NotificationsController@bulk');
+    Route::post('/notifications/delete-read', 'Api\\NotificationsController@deleteRead');
+    Route::get('/notifications/all', 'Api\\NotificationsController@all');
+    // ---- Profile + notifications (end) ----
+
     Route::apiResources([
 
         'notifications' => 'Api\\NotificationsController',

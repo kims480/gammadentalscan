@@ -80,6 +80,11 @@ class Patient extends Model
         return $this->belongsTo('App\Models\User', 'refered_by');
     }
 
+    public function documents()
+    {
+        return $this->hasMany('App\Models\PatientDocument', 'patient_id', 'id');
+    }
+
     public function scanrequests()
     {
         return $this->hasMany('App\Models\ScanRequest', 'patient_id', 'id');

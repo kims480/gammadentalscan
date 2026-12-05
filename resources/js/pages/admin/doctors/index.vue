@@ -5,6 +5,7 @@
                 Doctors list
                 <!-- {{$reverseText('pageTitle')}} -->
                 <v-spacer></v-spacer>
+                <AddDoctor v-if="canManage" @created="loadDoctors" />
                 <v-text-field
                     v-model="search"
                     append-icon="mdi-magnify"
@@ -58,21 +59,23 @@
                     {{ item.name_ar }}
                 </template>
                 <template v-slot:item.created="{ item }">
-                    {{ new Date(item.created_at).toDateString() }}
+                    {{ formatDate(item.created_at) }}
                 </template>
 
                 <template v-slot:item.action="{ item }">
                     <div class="action">
-                        <Edit class="btn-action" :user="item" />
-                        <span class="btn-action"></span>
-                        <v-btn
-                            small
-                            rounded
-                            class="btn-action"
-                            color="error"
-                            @click="delUser(item)"
-                            ><i class="i-Folder-Trash icon-font"></i
-                        ></v-btn>
+                        <template v-if="canManage">
+                            <Edit :user="item" @updated="loadDoctors" />
+                            <v-icon
+                                class="mr-2"
+                                color="error"
+                                title="Delete doctor"
+                                aria-label="Delete doctor"
+                                @click="delUser(item)"
+                            >
+                                mdi-account-remove
+                            </v-icon>
+                        </template>
                     </div>
                 </template>
             </v-data-table>
@@ -83,11 +86,14 @@
 <script>
 import breadcumb from "@/components/breadcumb";
 import Edit from "./edit";
+import AddDoctor from "./add";
+import DoctorServices from "@/services/DoctorServices";
 // import { mapActions } from "vuex";
 export default {
     components: {
         breadcumb,
-        Edit
+        Edit,
+        AddDoctor
     },
 
     data: () => ({
@@ -135,15 +141,61 @@ export default {
             this.$swal.fire("edit : " + user.id + " // " + user.name);
             console.dir(this.selected);
         },
+        formatDate(value) {
+            if (!value) return "";
+            const d = new Date(value);
+            return isNaN(d.getTime()) ? "" : d.toDateString();
+        },
+        loadDoctors() {
+            this.loading = true;
+            return this.$store
+                .dispatch("doctor/getDoctors")
+                .then(res => {
+                    this.fetchUsers(res.data.doctors);
+                    this.loading = false;
+                })
+                .catch(err => {
+                    this.loading = false;
+                    console.log(err);
+                });
+        },
         delUser(user) {
-            alert(user.id + " // " + user.name);
+            this.$swal
+                .fire({
+                    title: "Delete doctor?",
+                    text: user.name + " will be deactivated and removed from the list.",
+                    icon: "warning",
+                    showCancelButton: true,
+                    confirmButtonColor: "#d33",
+                    confirmButtonText: "Yes, delete"
+                })
+                .then(result => {
+                    if (!result.isConfirmed && !result.value) return;
+                    DoctorServices.deleteDoctor(user.id)
+                        .then(() => {
+                            this.desserts = this.desserts.filter(
+                                d => d.id !== user.id
+                            );
+                            this.$toasted
+                                .success("Doctor deleted", {
+                                    position: "top-center"
+                                })
+                                .goAway(3000);
+                        })
+                        .catch(err => {
+                            const m =
+                                err.response && err.response.status === 403
+                                    ? "You are not authorized to delete doctors"
+                                    : "Could not delete the doctor";
+                            this.$swal.fire("Error", m, "error");
+                        });
+                });
         },
         goUser(user) {
             //this.$router.push("/admin/users/" + user.id);
         }
     },
     created() {
-        this.$toasted.global.Not_Authorized();
         // this.$toast.show("Loading table in...");
         this.$store
             .dispatch("doctor/getDoctors")
@@ -166,16 +218,21 @@ export default {
                 console.log(err);
             });
     },
-    computed: {}
+    computed: {
+        canManage() {
+            return this.$store.getters["checkPermission"]([
+                "SUPER_ADMIN",
+                "DEVELOPER"
+            ]);
+        }
+    }
 };
 </script>
 
 <style lang="scss" scoped>
 .action {
     display: flex;
-}
-.btn-action {
-    flex: 1;
+    align-items: center;
 }
 .username {
     color: rgb(73, 32, 255);

@@ -40,22 +40,41 @@
         style="z-index: 100"
       >
         <template v-slot:activator>
-          <v-btn v-model="fab" color="blue darken-2" dark fab>
-            <v-icon v-if="fab"> mdi-close </v-icon>
-            <v-icon v-else> mdi-account-circle </v-icon>
-          </v-btn>
+          <v-tooltip left>
+            <template v-slot:activator="{ on, attrs }">
+              <v-btn
+                v-model="fab"
+                color="blue darken-2"
+                dark
+                fab
+                v-bind="attrs"
+                v-on="on"
+                aria-label="Quick actions"
+              >
+                <v-icon v-if="fab"> mdi-close </v-icon>
+                <v-icon v-else> mdi-account-circle </v-icon>
+              </v-btn>
+            </template>
+            <span>{{ fab ? "Close" : "Quick actions" }}</span>
+          </v-tooltip>
         </template>
-        <v-btn
-          fab
-          v-for="(fabItem, i) in fabItems"
-          :key="i"
-          dark
-          small
-          :color="fabItem.color"
-          @click="$router.push({ name: fabItem.target })"
-        >
-          <v-icon>{{ fabItem.icon }}</v-icon>
-        </v-btn>
+        <v-tooltip left v-for="(fabItem, i) in fabItems" :key="i">
+          <template v-slot:activator="{ on, attrs }">
+            <v-btn
+              fab
+              dark
+              small
+              :color="fabItem.color"
+              v-bind="attrs"
+              v-on="on"
+              :aria-label="fabItem.tooltip"
+              @click="$router.push({ name: fabItem.target })"
+            >
+              <v-icon>{{ fabItem.icon }}</v-icon>
+            </v-btn>
+          </template>
+          <span>{{ fabItem.tooltip }}</span>
+        </v-tooltip>
       </v-speed-dial>
       <div class="text-center">
         <v-bottom-sheet v-model="sheet" inset>

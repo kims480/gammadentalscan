@@ -40,6 +40,8 @@ class UserController extends Controller
         # code...
         //$this->auth = $auth;
         $this->middleware('auth:sanctum', ['except' => ['login', 'signin', 'signup']]);
+        // directory/role data is for the admin team only
+        $this->middleware('role:SUPER_ADMIN|DEVELOPER|ADMIN')->only(['index', 'getUsers', 'getUserRolesById', 'getUserPermissionsById', 'getAllRoles', 'getAllPermissions', 'getAllRolesPremissions']);
     }
     public function index()
     {

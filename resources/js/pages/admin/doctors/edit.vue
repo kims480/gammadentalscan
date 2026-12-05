@@ -1,106 +1,133 @@
 <template>
-  <v-row justify="center">
-    <v-dialog v-model="dialog" persistent  max-width="600px">
-      <template v-slot:activator="{ on, attrs }">
-        <v-btn color="success" dark small rounded v-bind="attrs" v-on="on">
-          <i class="i-File-Edit icon-font"></i>
-        </v-btn>
-      </template>
-      <v-card class="dialog-edit">
-        <v-card-title>
-          <span class="headline">Doctor Profile {{ user.id }}</span>
-        </v-card-title>
-        <v-card-text>
-          <v-container>
-            <v-row>
-              <v-col cols="12" sm="6" md="4">
-                <v-text-field label="Legal first name*" required></v-text-field>
-              </v-col>
-              <v-col cols="12" sm="6" md="4">
-                <v-text-field
-                  label="Legal middle name"
-                  hint="example of helper text only on focus"
-                ></v-text-field>
-              </v-col>
-              <v-col cols="12" sm="6" md="4">
-                <v-text-field
-                  label="Legal last name*"
-                  hint="example of persistent helper text"
-                  persistent-hint
-                  required
-                ></v-text-field>
-              </v-col>
-              <v-col cols="12">
-                <v-text-field
-                  label="Email*"
-                  :value="userEmail"
-                  v-model="email"
-                  required
-                ></v-text-field>
-              </v-col>
-              <v-col cols="12">
-                <v-text-field
-                  label="Password*"
-                  type="password"
-                  required
-                ></v-text-field>
-              </v-col>
-              <v-col cols="12" sm="6">
-                <v-select
-                  :items="['0-17', '18-29', '30-54', '54+']"
-                  label="Age*"
-                  required
-                ></v-select>
-              </v-col>
-              <v-col cols="12" sm="6">
-                <v-autocomplete
-                  :items="[
-                    'Skiing',
-                    'Ice hockey',
-                    'Soccer',
-                    'Basketball',
-                    'Hockey',
-                    'Reading',
-                    'Writing',
-                    'Coding',
-                    'Basejump'
-                  ]"
-                  label="Interests"
-                  multiple
-                ></v-autocomplete>
-              </v-col>
-            </v-row>
-          </v-container>
-          <small>*indicates required field</small>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer></v-spacer>
-          <v-btn color="blue darken-1" text @click="dialog = false"
-            >Close</v-btn
-          >
-          <v-btn color="blue darken-1" text @click="dialog = false">Save</v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
-  </v-row>
+  <v-dialog v-model="dialog" persistent max-width="560px">
+    <template v-slot:activator="{ on, attrs }">
+      <v-icon
+        class="mr-2"
+        color="success"
+        v-bind="attrs"
+        v-on="on"
+        title="Edit doctor"
+        aria-label="Edit doctor"
+        @click="reset"
+      >
+        mdi-account-edit
+      </v-icon>
+    </template>
+    <v-card class="dialog-edit">
+      <v-card-title>
+        <span class="headline">Edit Doctor</span>
+      </v-card-title>
+      <v-card-text>
+        <v-alert v-if="formError" type="error" dense text>{{
+          formError
+        }}</v-alert>
+        <v-row dense>
+          <v-col cols="12" sm="6">
+            <v-text-field
+              v-model="form.name"
+              label="Name (English)*"
+              :error-messages="errors.name"
+              dense
+            ></v-text-field>
+          </v-col>
+          <v-col cols="12" sm="6">
+            <v-text-field
+              v-model="form.name_ar"
+              label="Arabic name"
+              :error-messages="errors.name_ar"
+              dense
+            ></v-text-field>
+          </v-col>
+          <v-col cols="12">
+            <v-text-field
+              v-model="form.whatsapp"
+              label="WhatsApp"
+              :error-messages="errors.whatsapp"
+              dense
+            ></v-text-field>
+          </v-col>
+          <v-col cols="12">
+            <v-switch
+              v-model="form.active"
+              label="Active"
+              color="success"
+              dense
+              hide-details
+            ></v-switch>
+          </v-col>
+        </v-row>
+        <small>*indicates required field</small>
+      </v-card-text>
+      <v-card-actions>
+        <v-spacer></v-spacer>
+        <v-btn text :disabled="saving" @click="dialog = false">Close</v-btn>
+        <v-btn
+          color="success"
+          text
+          :loading="saving"
+          :disabled="saving || !form.name"
+          @click="save"
+          >Save</v-btn
+        >
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>
 
 <script>
+import DoctorServices from "@/services/DoctorServices";
 export default {
   props: ["user"],
   data: () => ({
     dialog: false,
-    email: null
+    saving: false,
+    formError: "",
+    errors: {},
+    form: { name: "", name_ar: "", whatsapp: "", active: true }
   }),
-  computed: {
-    userEmail() {
-      this.email = this.user.email;
+  methods: {
+    reset() {
+      const u = this.user || {};
+      this.errors = {};
+      this.formError = "";
+      this.form = {
+        name: u.name || "",
+        name_ar: u.name_ar || "",
+        whatsapp: u.whatsapp || "",
+        active: u.active == 1
+      };
+    },
+    save() {
+      this.saving = true;
+      this.errors = {};
+      this.formError = "";
+      DoctorServices.updateDoctor(this.user.id, this.form)
+        .then(res => {
+          this.saving = false;
+          this.$toasted
+            .success("Doctor updated", { position: "top-center" })
+            .goAway(3000);
+          this.$emit("updated", res.data.doctor);
+          this.dialog = false;
+        })
+        .catch(err => {
+          this.saving = false;
+          const r = err.response;
+          if (r && r.status === 422 && r.data) {
+            this.errors = r.data.errors || {};
+            this.formError = r.data.Message || "Validation failed";
+          } else if (r && r.status === 403) {
+            this.formError = "You are not authorized to edit doctors";
+          } else {
+            this.formError = "Could not update the doctor";
+          }
+        });
     }
   }
 };
 </script>
 <style lang="scss" scoped>
 .dialog-edit {
-  transform: scale(0.9);
+  transform: none;
 }
 </style>

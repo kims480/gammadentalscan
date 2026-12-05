@@ -12,6 +12,13 @@ use Illuminate\Support\Facades\Validator;
 
 class PatientController extends Controller
 {
+    public function __construct()
+    {
+        // staff only: the plain USER role has no access to patient data
+        $this->middleware('role:SUPER_ADMIN|DEVELOPER|ADMIN|DOCTOR');
+        $this->middleware('role:SUPER_ADMIN|DEVELOPER|ADMIN')->only(['destroy', 'force_destroy', 'restore']);
+    }
+
     /**
      * Display a listing of the resource.
      *
@@ -20,9 +27,13 @@ class PatientController extends Controller
     public function index()
     {
         //
-        $Patient = Patient::with(['user' => function ($q) {
+        $query = Patient::with(['user' => function ($q) {
             $q->select('id', 'name');
-        }])->orderBy('created_at', 'desc')->get();
+        }])->orderBy('created_at', 'desc');
+        if (! request()->user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN'])) {
+            $query->where('refered_by', request()->user()->id); // doctors only see their own patients
+        }
+        $Patient = $query->get();
         return response()->json($Patient);
     }
     /**
@@ -33,7 +44,11 @@ class PatientController extends Controller
     public function getPatientList()
     {
         //
-        $patient = Patient::select('id', 'name_en', 'name_ar')->orderBy('created_at', 'desc')->get();
+        $query = Patient::select('id', 'name_en', 'name_ar')->orderBy('created_at', 'desc');
+        if (! request()->user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN'])) {
+            $query->where('refered_by', request()->user()->id); // doctors only see their own patients
+        }
+        $patient = $query->get();
         $Patients = collect($patient);
         $patientList = $Patients->transform(function ($value, $key) {
             return ['id' => $value['id'], 'name' => $value['name_en'] . ' : ' . $value['name_ar']];
@@ -80,6 +95,9 @@ class PatientController extends Controller
     public function getPatientListOfDoctor($doctorId = null)
     {
         //
+        if (! request()->user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN'])) {
+            $doctorId = null; // doctors can only list their own patients
+        }
         $patient = Patient::select('id', 'name_en', 'name_ar', 'gender', 'created_at', 'telephone', 'dob', 'email')->where('refered_by', $doctorId != null ? $doctorId : Auth::user()->id)->orderBy('created_at', 'desc')->get();
         //with(['user' => function ($q) {  $q->select('id', 'name');  }])->
         $patient->makeVisible('created_at');
@@ -150,12 +168,15 @@ class PatientController extends Controller
         $myPatient = Patient::with(['user' => function ($q) {
             $q->select('id', 'name');
         }])->find($id);
-        $myPatient->makeVisible(['dob']);
         // $doctors = $myUser->doctors;
         // $user=User::find($id);
         if (!$myPatient) {
             return response()->json(['message' => 'Patient Not valid'], HttpFoundationResponse::HTTP_NOT_ACCEPTABLE);
         }
+        if ($this->doctorDenied($myPatient)) {
+            return response()->json(['success' => false, 'message' => 'You are not authorized to access this patient.'], 403);
+        }
+        $myPatient->makeVisible(['dob']);
         // if(!Auth::user()->hasRole('SUPER_ADMIN'))
         //     return response()->json(['message'=>'You are not authorized for this request'],HttpFoundationResponse::HTTP_NOT_ACCEPTABLE);
 
@@ -181,6 +202,9 @@ class PatientController extends Controller
                 'Message' => 'Patient Not Vailable',
             ], HttpFoundationResponse::HTTP_NOT_FOUND);
         }
+        if ($this->doctorDenied($patient)) {
+            return response()->json(['success' => false, 'Message' => 'You are not authorized to access this patient.', 'message' => 'You are not authorized to access this patient.'], 403);
+        }
 
         try {
             $patient->update($request->all());
@@ -204,6 +228,18 @@ class PatientController extends Controller
             'success' => false,
             'Message' => 'General Error',
         ], HttpFoundationResponse::HTTP_NOT_ACCEPTABLE);
+    }
+
+    /**
+     * True when the current user is a DOCTOR (and not an admin) who does not own the patient.
+     */
+    protected function doctorDenied(Patient $patient)
+    {
+        $user = Auth::user();
+        if (!$user || $user->hasRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN']) || !$user->hasRole('DOCTOR')) {
+            return false;
+        }
+        return !PatientDocumentController::canAccess($user, $patient);
     }
 
     /**
@@ -262,7 +298,7 @@ class PatientController extends Controller
 
         return Patient::create([
             'name_en' => $request->name_en,
-            'name_ar' => $request->name_ar,
+            'name_ar' => $request->name_ar ?: ($request->name_en ?? ''),
             'email' => $request->email,
             'telephone' => $request['phone'],
             'dob' => $request->dob,

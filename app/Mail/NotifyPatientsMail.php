@@ -3,31 +3,32 @@
 namespace App\Mail;
 
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Mail\Mailable;
-use Illuminate\Queue\SerializesModels;
 
 class NotifyPatientsMail extends Mailable
 {
-    use Queueable, SerializesModels;
+    use Queueable;
 
-    /**
-     * Create a new message instance.
-     *
-     * @return void
-     */
-    public function __construct()
+    public $recipientName;
+    public $info;
+
+    public function __construct($recipientName, array $info)
     {
-        //
+        $this->recipientName = $recipientName;
+        $this->info = $info;
     }
 
-    /**
-     * Build the message.
-     *
-     * @return $this
-     */
     public function build()
     {
-        return $this->view('view.name');
+        if ($this->info['event'] === 'new') {
+            $subject = "Your scan request has been received - " . $this->info['rqNum'];
+        } else {
+            $subject = 'Scan request ' . $this->info['rqNum'] . ' - ' . $this->info['status'];
+        }
+        return $this->subject($subject)->view('mail.request', [
+            'recipientName' => $this->recipientName,
+            'info' => $this->info,
+            'heading' => $subject,
+        ]);
     }
 }

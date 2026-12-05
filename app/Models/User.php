@@ -98,7 +98,7 @@ class User extends Authenticatable
     }
     public function notifications()
     {
-        return $this->hasMany('APP\Models\Notifications', 'user_id');
+        return $this->hasMany(Notifications::class, 'user_id');
     }
     public function usersocial()
     {

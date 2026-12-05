@@ -75,7 +75,7 @@ jobs:
             --exclude='.git/' --exclude='.github/' --exclude='.idea/' --exclude='nbproject/' \
             --exclude='node_modules/' --exclude='tests/' \
             --exclude='resources/js/' --exclude='resources/sass/' \
-            --exclude='.env' --exclude='.env.*' --exclude='.phpunit.result.cache' --exclude='cmd.bat' \
+            --exclude='.env' --exclude='.env.*' --exclude='.phpunit.result.cache' --exclude='cmd.bat' --exclude='run-local.ps1' \
             --exclude='storage/logs/*' --exclude='storage/framework/cache/data/*' \
             --exclude='storage/framework/sessions/*' --exclude='storage/framework/views/*' \
             ./ "$SSH_USER@${{ secrets.FTP_SERVER }}:$REMOTE_DIR/"
@@ -88,5 +88,6 @@ jobs:
             "$SSH_USER@${{ secrets.FTP_SERVER }}" "cd $REMOTE_DIR && \
             chmod -R u+rwX storage bootstrap/cache && \
             php artisan optimize:clear && \
+            (php artisan storage:link || true) && \
             php artisan migrate --force && \
             php artisan about --only=environment"

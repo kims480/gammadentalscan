@@ -31,12 +31,6 @@ class UpdateUserListener
 
     public function updateUser($user)
     {
-        // if ($user->status < 5)
-
-        //     $user->status = $user->status + 1;
-        $user->active =  !$user->active;
-
-
-        $user->save();
+        // Intentionally a no-op: this used to flip $user->active on every update.
     }
 }

@@ -14,14 +14,26 @@ const apiClient = axios.create({
         "Content-Type": "application/json"
     }
 });
-apiClient.interceptors.request.use(config => {
-    nProgress.start();
-    return config;
-});
-apiClient.interceptors.response.use(response => {
-    nProgress.done();
-    return response;
-});
+apiClient.interceptors.request.use(
+    config => {
+        nProgress.start();
+        return config;
+    },
+    error => {
+        nProgress.done();
+        return Promise.reject(error);
+    }
+);
+apiClient.interceptors.response.use(
+    response => {
+        nProgress.done();
+        return response;
+    },
+    error => {
+        nProgress.done();
+        return Promise.reject(error);
+    }
+);
 // export interface Credintials {
 //     email:string,
 //     password:string

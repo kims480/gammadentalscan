@@ -9,6 +9,7 @@ import Breadcumb from "./components/breadcumb";
 import i18n from "./locales/index";
 import VueHtmlToPaper from "vue-html-to-paper";
 import VueHtml2Canvas from "vue-html2canvas";
+import autoTooltips from "@/plugins/autoTooltips";
 
 // import App from "./components/App.vue";
 // import "babel-polyfill";
@@ -44,6 +45,7 @@ const printOptions = {
 };
 Vue.use(VueHtmlToPaper, printOptions);
 Vue.use(VueHtml2Canvas);
+Vue.use(autoTooltips);
 // firebase.initializeApp(firebaseSettings);
 
 Vue.config.productionTip = false;

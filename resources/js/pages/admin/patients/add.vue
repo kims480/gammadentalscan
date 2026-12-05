@@ -379,6 +379,11 @@ export default {
     name: {
       type: String,
     },
+    // when true the form is hosted inside the patient profile page
+    embedded: {
+      type: Boolean,
+      default: false,
+    },
   },
   components: {
     breadcumb,
@@ -536,6 +541,10 @@ export default {
     },
     afterSubmit(res) {
       this.resetForm();
+      if (this.embedded) {
+        this.$emit("updated", res.patient);
+        return;
+      }
       if (!this.popup) this.$router.push({ name: "patients" });
       if (this.popup) {
         this.$emit("patient", res.patient);

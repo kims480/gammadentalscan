@@ -1,8 +1,8 @@
 <template>
   <div
     class="side-content-wrap"
-    @mouseenter="isMenuOver = true"
-    @mouseleave="isMenuOver = false"
+    @mouseenter="onMenuEnter"
+    @mouseleave="onMenuLeave"
     @touchstart="isMenuOver = true"
     v-if="true /* $auth.loggedIn */"
   >
@@ -454,6 +454,7 @@ import Topnav from "./../partials/TopNav";
 import { isMobile } from "mobile-device-detect";
 import { PerfectScrollbar as VuePerfectScrollbar } from "vue2-perfect-scrollbar";
 import { mapGetters, mapActions } from "vuex";
+import { cancelClose, scheduleClose } from "@/layouts/sidebarHover";
 
 export default {
   components: {
@@ -501,6 +502,14 @@ export default {
   },
 
   methods: {
+    onMenuEnter() {
+      this.isMenuOver = true;
+      cancelClose();
+    },
+    onMenuLeave() {
+      this.isMenuOver = false;
+      scheduleClose();
+    },
     ...mapActions("largeSidebarM", [
       "changeSecondarySidebarProperties",
       "changeSecondarySidebarPropertiesViaMenuItem",
