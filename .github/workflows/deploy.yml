@@ -1,4 +1,4 @@
-name: Deploy to FTP
+name: Deploy to Hostinger (SSH)
 
 on:
   push:
@@ -6,8 +6,15 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: deploy-ftp
+  group: deploy-ssh
   cancel-in-progress: false
+
+env:
+  SSH_PORT: 65002
+  SSH_USER: u858586870
+  # SHA256 fingerprint of the Hostinger server's ED25519 host key
+  SSH_HOST_FINGERPRINT: "SHA256:HjmUuS+0i5dT7XDQ++wwNGN5YFiIt603kv39/vSSf3I"
+  REMOTE_DIR: domains/dandywaves.com/public_html/gamma-dental-scan
 
 jobs:
   deploy:
@@ -42,31 +49,41 @@ jobs:
           MIX_APP_DASHBOARD_URL: https://gamma-dental-scan.dandywaves.com/dashboard
           MIX_GDRIVE_FOLDER_ID: 1maih4_-9TreGvb7yDtxXE0sGm1eQXFBN
 
-      - name: Upload to FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          port: 21
-          protocol: ftp
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          local-dir: ./
-          server-dir: ${{ secrets.FTP_SERVER_DIR }}
-          exclude: |
-            **/.git*
-            **/.git*/**
-            .github/**
-            .idea/**
-            nbproject/**
-            node_modules/**
-            tests/**
-            resources/js/**
-            resources/sass/**
-            storage/logs/**
-            storage/framework/cache/data/**
-            storage/framework/sessions/**
-            storage/framework/views/**
-            .env
-            .env.*
-            .phpunit.result.cache
-            cmd.bat
+      - name: Trust the server's SSH host key
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -p "$SSH_PORT" -t ed25519 "${{ secrets.FTP_SERVER }}" > /tmp/scanned_host_key
+          actual=$(ssh-keygen -lf /tmp/scanned_host_key | awk '{print $2}')
+          if [ "$actual" != "$SSH_HOST_FINGERPRINT" ]; then
+            echo "Host key mismatch: got $actual" >&2
+            exit 1
+          fi
+          cp /tmp/scanned_host_key ~/.ssh/known_hosts
+
+      - name: Install sshpass
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq sshpass
+
+      - name: Upload with rsync
+        env:
+          SSHPASS: ${{ secrets.SSH_PASSWORD }}
+        run: |
+          rsync -rlz --chmod=D755,F644 --human-readable --stats \
+            -e "sshpass -e ssh -p $SSH_PORT -o StrictHostKeyChecking=yes" \
+            --exclude='.git/' --exclude='.github/' --exclude='.idea/' --exclude='nbproject/' \
+            --exclude='node_modules/' --exclude='tests/' \
+            --exclude='resources/js/' --exclude='resources/sass/' \
+            --exclude='.env' --exclude='.env.*' --exclude='.phpunit.result.cache' --exclude='cmd.bat' \
+            --exclude='storage/logs/*' --exclude='storage/framework/cache/data/*' \
+            --exclude='storage/framework/sessions/*' --exclude='storage/framework/views/*' \
+            ./ "$SSH_USER@${{ secrets.FTP_SERVER }}:$REMOTE_DIR/"
+
+      - name: Run Laravel post-deploy commands
+        env:
+          SSHPASS: ${{ secrets.SSH_PASSWORD }}
+        run: |
+          sshpass -e ssh -p "$SSH_PORT" -o StrictHostKeyChecking=yes \
+            "$SSH_USER@${{ secrets.FTP_SERVER }}" "cd $REMOTE_DIR && \
+            chmod -R u+rwX storage bootstrap/cache && \
+            php artisan optimize:clear && \
+            php artisan migrate --force && \
+            php artisan about --only=environment"
