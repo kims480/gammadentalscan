@@ -15,9 +15,9 @@
         content="Gamma, Dental, Radiology, Scan, New Request, Impaction, 3d printing, 3d imaging, 2d printing, 2d imaging">
     <meta hid="author" name="author" content="Gamma Dental Radiology Scan">
     <link rel="stylesheet" href="{{ asset('fonts/iconsmind.css') }}" />
-    <link rel="stylesheet" href="{{ asset('css/lite-green.css') }}" />
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}" />
-    <link rel="stylesheet" href="{{ asset('css/print.css') }}" />
+    <link rel="stylesheet" href="{{ asset('css/lite-green.css') }}?v={{ @filemtime(public_path('css/lite-green.css')) }}" />
+    <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ @filemtime(public_path('css/app.css')) }}" />
+    <link rel="stylesheet" href="{{ asset('css/print.css') }}?v={{ @filemtime(public_path('css/print.css')) }}" />
     @yield('styles')
     @include('header_Preloader')
 
@@ -31,7 +31,7 @@
     </div>
 
 
-    <script src="{{ asset('js/app.js') }}"></script>
+    <script src="{{ asset('js/app.js') }}?v={{ @filemtime(public_path('js/app.js')) }}"></script>
     @yield('scripts')
 </body>
 

@@ -16,7 +16,7 @@
         @yield('title') {{ config('app.name', 'Laravel') }}</title>
 
     <!-- Scripts -->
-    <script src="{{ asset('js/appA.js') }}" defer></script>
+    <script src="{{ asset('js/appA.js') }}?v={{ @filemtime(public_path('js/appA.js')) }}" defer></script>
 
     <!-- Fonts -->
     {{-- <link rel="dns-prefetch" href="//fonts.gstatic.com"> --}}
@@ -47,7 +47,7 @@
         }
 
     </style>
-    <link href="{{ asset('css/app.css') }}" rel="stylesheet">
+    <link href="{{ asset('css/app.css') }}?v={{ @filemtime(public_path('css/app.css')) }}" rel="stylesheet">
 </head>
 
 <body>

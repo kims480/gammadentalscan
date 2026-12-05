@@ -12,7 +12,7 @@ mix.webpackConfig({
         }
     },
     output: {
-        chunkFilename: "js/[name].js",
+        chunkFilename: "js/[name].[chunkhash:8].js",
         path: __dirname + "/public"
         // publicPath:'public/'  //or use ASSET_PATH
     }
