@@ -88,6 +88,6 @@ jobs:
             "$SSH_USER@${{ secrets.FTP_SERVER }}" "cd $REMOTE_DIR && \
             chmod -R u+rwX storage bootstrap/cache && \
             php artisan optimize:clear && \
-            (php artisan storage:link || true) && \
+            ([ -e public/storage ] || ln -s ../storage/app/public public/storage) && \
             php artisan migrate --force && \
             php artisan about --only=environment"
