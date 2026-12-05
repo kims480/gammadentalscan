@@ -423,11 +423,18 @@ class ScanRequestsController extends Controller
      */
     public function dispatchRequest(Request $request)
     {
+        $patientId = data_get($request->patient, 'id');
+        if (! $patientId) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Please select a patient before dispatching the request'
+            ], HttpFoundationResponse::HTTP_UNPROCESSABLE_ENTITY);
+        }
 
         $scanRequest = ScanRequests::create([
             // return    response()->json([
             'refered_by' => $request->doctor ? intval($request->doctor['id']) : Auth::user()->id,
-            'patient_id' =>  intval($request->patient['id']),
+            'patient_id' => intval($patientId),
             'purpose' => $request->purposesFinal,
             'two_d_imaging' => $request->twoDImaging,
             'three_d_printing' => $request->ThreeDPrinting,
