@@ -15,12 +15,12 @@
             <div dense="" class="v-card__text d-flex flex-wrap justify-space-around align-center my-card-body patient-data">
                 <div class="patient-name">
                     <div class="item-name">Patient Name :</div>
-                    <div class="item-value">{{ requestData . patient . name }}</div>
+                    <div class="item-value">@{{ requestData . patient . name }}</div>
                 </div>
 
                 <div class="doctor-name">
                     <div id="item-name">Doctor :</div>
-                    <div class="item-value">{{ requestData . doctor . name }}</div>
+                    <div class="item-value">@{{ requestData . doctor . name }}</div>
                 </div>
             </div>
         </div>
@@ -42,7 +42,7 @@
                             :aria-checked="requestData.purposesFinal.Impaction" disabled />
                         <label for="Impaction"><svg data-v-53cef331="" viewBox="0 0 36.56 17.02">
                                 <title data-v-53cef331="">
-                                    {{ requestData . purposesFinal . Impaction }}
+                                    @{{ requestData . purposesFinal . Impaction }}
                                 </title>
                                 <g data-v-53cef331="" id="Layer_2" data-name="Layer 2">
                                     <g data-v-53cef331="" id="Layer_1-2" data-name="Layer 1">
@@ -65,7 +65,7 @@
                                     <line x1="34.33" y1="40.1" x2="43.3" y2="31.12" class="cls-2"></line>
                                 </g>
                             </svg>
-                            <span>Impaction {{ requestData . purposesFinal . Impaction }}</span></label>
+                            <span>Impaction @{{ requestData . purposesFinal . Impaction }}</span></label>
                     </div>
                     <div class="purpose-inner">
                         <input type="checkbox" name="threeDPrint" id="threeDPrint"
@@ -415,7 +415,7 @@
                                 <div class="v-input__slot">
                                     <div class="v-text-field__slot">
                                         <label for="input-1074" class="v-label v-label--is-disabled theme--light"
-                                            style="left: 0px; right: auto; position: absolute">{{ requestData . getOtherPurpose }}</label><input
+                                            style="left: 0px; right: auto; position: absolute">@{{ requestData . getOtherPurpose }}</label><input
                                             disabled="disabled" id="input-1074" type="text"
                                             :value="requestData.getOtherPurpose"
                                             :placeholder="requestData.getOtherPurpose" />

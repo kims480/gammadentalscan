@@ -29,7 +29,7 @@ class CreatePatientsTable extends Migration
             $table->string('photo')->nullable();
             $table->jsonb('others')->nullable();
             $table->timestamps();
-            // $table->foreignId('refered_by')->constrained('doctors');
+            $table->foreignId('refered_by')->constrained('users');
         });
     }
 
