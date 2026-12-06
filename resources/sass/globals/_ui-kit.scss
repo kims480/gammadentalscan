@@ -1,0 +1,773 @@
+// =============================================================================
+// Gamma Dental Scan UI kit  (components in resources/js/components/ui)
+// Everything is scoped to `gds-` classes so legacy pages are unaffected.
+// Logical properties (inline/block) are used so RTL works without overrides.
+// =============================================================================
+
+:root {
+    --gds-primary: #138012;
+    --gds-primary-dark: #0b3d0b;
+    --gds-primary-deep: #1b5e20;
+    --gds-accent: #4caf50;
+    --gds-bg: #e8f5e9;
+    --gds-surface: #fff;
+    --gds-text: #1e1e1e;
+    --gds-muted: #6b7280;
+    --gds-line: rgba(19, 128, 18, 0.12);
+    --gds-radius: 14px;
+    --gds-radius-sm: 10px;
+    --gds-shadow: 0 1px 2px rgba(11, 61, 11, 0.06), 0 4px 16px rgba(11, 61, 11, 0.07);
+    --gds-shadow-hover: 0 2px 4px rgba(11, 61, 11, 0.08), 0 8px 24px rgba(11, 61, 11, 0.12);
+    --gds-gutter: 16px;
+    --gds-app-bar-height: 56px; // sticky offset under the app bar (header sets it larger on desktop)
+}
+@media (min-width: 960px) {
+    :root {
+        --gds-gutter: 24px;
+        --gds-app-bar-height: 64px;
+    }
+}
+
+// ---- layout -----------------------------------------------------------------
+.gds-page {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 1280px;
+    margin-inline: auto;
+    padding: var(--gds-gutter);
+    padding-block-end: calc(var(--gds-gutter) + 8px);
+    min-width: 0;
+}
+.gds-minw0 {
+    min-width: 0;
+}
+
+// ---- typography scale -------------------------------------------------------
+.gds-h1 {
+    font-size: 1.5rem;
+    line-height: 1.25;
+    font-weight: 700;
+    letter-spacing: 0;
+    color: var(--gds-text);
+    margin: 0;
+}
+.gds-h2 {
+    font-size: 1.2rem;
+    line-height: 1.3;
+    font-weight: 700;
+    color: var(--gds-text);
+    margin: 0;
+}
+.gds-h3 {
+    font-size: 1rem;
+    line-height: 1.35;
+    font-weight: 600;
+    color: var(--gds-text);
+    margin: 0;
+}
+.gds-caption {
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    color: var(--gds-muted);
+}
+@media (max-width: 599px) {
+    .gds-h1 {
+        font-size: 1.25rem;
+    }
+}
+
+// ---- card -------------------------------------------------------------------
+.gds-card {
+    background: var(--gds-surface);
+    border-radius: var(--gds-radius) !important;
+    box-shadow: var(--gds-shadow) !important;
+    border: 0;
+    overflow: hidden;
+    transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+a.gds-card:hover,
+.gds-card.v-card--link:hover {
+    box-shadow: var(--gds-shadow-hover) !important;
+}
+
+// ---- shared polish inside kit components -----------------------------------
+// Buttons / fields / focus ring only inside gds containers.
+.gds-page,
+.gds-header,
+.gds-list,
+.gds-card,
+.gds-form,
+.gds-factions {
+    .v-btn:not(.v-btn--icon):not(.v-btn--fab) {
+        border-radius: var(--gds-radius-sm);
+        letter-spacing: 0.02em;
+        font-weight: 600;
+    }
+    .v-btn:focus-visible,
+    .gds-mcard:focus-visible,
+    .gds-ra-m:focus-visible {
+        outline: 2px solid var(--gds-accent);
+        outline-offset: 2px;
+    }
+    .v-text-field--outlined fieldset,
+    .v-text-field--outlined.v-input--dense .v-input__slot {
+        border-radius: var(--gds-radius-sm);
+    }
+    .v-text-field--outlined:not(.v-input--has-state) fieldset {
+        border-color: rgba(0, 0, 0, 0.18);
+    }
+    .v-text-field--outlined.v-input--is-focused fieldset {
+        border-width: 2px;
+    }
+    .v-chip {
+        letter-spacing: 0.02em;
+    }
+}
+
+// ---- scrollbars (only scroll areas of the kit) ------------------------------
+.gds-header__tabs,
+.gds-table .v-data-table__wrapper {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(19, 128, 18, 0.35) transparent;
+    &::-webkit-scrollbar {
+        height: 8px;
+        width: 8px;
+    }
+    &::-webkit-scrollbar-thumb {
+        background: rgba(19, 128, 18, 0.3);
+        border-radius: 8px;
+    }
+}
+
+// ---- page header ------------------------------------------------------------
+.gds-header {
+    margin-block-end: 16px;
+    &--sticky {
+        position: sticky;
+        top: var(--gds-app-bar-height);
+        z-index: 4;
+        background: var(--gds-bg);
+        padding-block: 8px;
+        margin-block-start: -8px;
+    }
+    &__crumbs {
+        margin-block-end: 6px;
+        .v-breadcrumbs__item {
+            font-size: 0.8125rem;
+            color: var(--gds-muted);
+        }
+        a.v-breadcrumbs__item {
+            color: var(--gds-primary);
+        }
+        .v-breadcrumbs__item--disabled {
+            color: var(--gds-text);
+            font-weight: 600;
+        }
+        .v-breadcrumbs__divider {
+            padding: 0 6px;
+        }
+    }
+    &__row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-width: 0;
+    }
+    &__back {
+        flex: 0 0 auto;
+        margin-inline-start: -8px;
+    }
+    &__icon {
+        flex: 0 0 auto;
+    }
+    &__titles {
+        flex: 1 1 auto;
+        min-width: 0;
+        .gds-h1 {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+    }
+    &__sub {
+        margin: 2px 0 0;
+        font-size: 0.875rem;
+        color: var(--gds-muted);
+    }
+    &__actions {
+        flex: 0 0 auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+    }
+    &__menu {
+        background: var(--gds-surface);
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        min-width: 180px;
+        .v-btn {
+            justify-content: flex-start;
+        }
+    }
+    &__tabs {
+        margin-block-start: 12px;
+        overflow-x: auto;
+        .v-tabs {
+            border-radius: var(--gds-radius-sm);
+        }
+    }
+}
+@media (max-width: 599px) {
+    .gds-header__row {
+        gap: 8px;
+    }
+}
+
+// ---- section / stat ---------------------------------------------------------
+.gds-section {
+    &__head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 16px 20px 0;
+        flex-wrap: wrap;
+    }
+    &__title {
+        display: flex;
+        align-items: center;
+        min-width: 0;
+        flex-wrap: wrap;
+    }
+    &__sub {
+        margin-inline-start: 10px;
+        font-size: 0.8125rem;
+        color: var(--gds-muted);
+    }
+    &__actions {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
+    &__body {
+        padding: 16px 20px 20px;
+        min-width: 0;
+    }
+    &--flush &__body {
+        padding: 8px 0 0;
+    }
+}
+.gds-stat {
+    &__inner {
+        display: flex;
+        align-items: center;
+        padding: 16px;
+    }
+    &__text {
+        min-width: 0;
+    }
+    &__value {
+        font-size: 1.5rem;
+        font-weight: 700;
+        line-height: 1.2;
+        color: var(--gds-text);
+    }
+    &__trend {
+        font-size: 0.8125rem;
+        &.is-up {
+            color: #2e7d32;
+        }
+        &.is-down {
+            color: #e53935;
+        }
+    }
+    &__hint {
+        font-size: 0.8125rem;
+        color: var(--gds-muted);
+    }
+}
+
+// ---- chips ------------------------------------------------------------------
+.gds-chip {
+    font-weight: 600;
+    max-width: 100%;
+}
+
+// ---- empty / error / skeleton ----------------------------------------------
+.gds-empty {
+    text-align: center;
+    padding: 48px 16px;
+    &--compact {
+        padding: 24px 16px;
+    }
+    &__icon {
+        width: 72px;
+        height: 72px;
+        border-radius: 50%;
+        margin: 0 auto 12px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(76, 175, 80, 0.12);
+        &--error {
+            background: rgba(229, 57, 53, 0.1);
+        }
+    }
+    &--compact &__icon {
+        width: 56px;
+        height: 56px;
+    }
+    &__title {
+        font-size: 1.05rem;
+        font-weight: 600;
+        color: var(--gds-text);
+    }
+    &__text {
+        margin-top: 4px;
+        color: var(--gds-muted);
+        font-size: 0.9rem;
+        max-width: 420px;
+        margin-inline: auto;
+    }
+    &__action {
+        margin-top: 16px;
+    }
+}
+.gds-skeleton {
+    padding: 8px 0;
+    width: 100%;
+}
+.gds-skel {
+    display: block;
+    border-radius: 6px;
+    background: linear-gradient(90deg, rgba(0, 0, 0, 0.06) 25%, rgba(0, 0, 0, 0.11) 37%, rgba(0, 0, 0, 0.06) 63%);
+    background-size: 400% 100%;
+    animation: gds-shimmer 1.4s ease infinite;
+    &--line {
+        height: 14px;
+        margin: 10px 0;
+    }
+    &--sm {
+        height: 10px;
+    }
+    &--circle {
+        width: 46px;
+        height: 46px;
+        border-radius: 50%;
+        flex: 0 0 auto;
+    }
+}
+.gds-skel-card {
+    background: var(--gds-surface);
+    border-radius: var(--gds-radius);
+    box-shadow: var(--gds-shadow);
+    padding: 14px 16px;
+    margin-block-end: 12px;
+}
+.gds-skel-row {
+    display: flex;
+    gap: 24px;
+    padding: 6px 16px;
+    .gds-skel {
+        flex: 1 1 0;
+    }
+}
+@keyframes gds-shimmer {
+    0% {
+        background-position: 100% 50%;
+    }
+    100% {
+        background-position: 0 50%;
+    }
+}
+
+// ---- data list --------------------------------------------------------------
+.gds-list {
+    min-width: 0;
+    &__bar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding-block-end: 12px;
+    }
+    &__search {
+        flex: 1 1 260px;
+        max-width: 420px;
+        background: var(--gds-surface);
+        border-radius: var(--gds-radius-sm);
+    }
+    &__sort {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex: 1 1 180px;
+        .v-select {
+            background: var(--gds-surface);
+            border-radius: var(--gds-radius-sm);
+        }
+    }
+    &__toolbar {
+        margin-inline-start: auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    &__filters {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding-block-end: 12px;
+    }
+    &__count {
+        font-size: 0.8125rem;
+        color: var(--gds-muted);
+        padding-block-end: 8px;
+    }
+}
+.gds-list--mobile .gds-list__search {
+    max-width: none;
+    flex-basis: 100%;
+}
+
+// modern table (desktop)
+.gds-table.v-data-table {
+    background: var(--gds-surface);
+    border-radius: var(--gds-radius);
+    box-shadow: var(--gds-shadow);
+    overflow: hidden;
+    > .v-data-table__wrapper > table {
+        > thead > tr > th {
+            background: #f4faf4 !important;
+            color: #3b5b3b !important;
+            font-size: 0.72rem !important;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            height: 46px;
+            white-space: nowrap;
+            border-bottom: 2px solid var(--gds-accent) !important;
+            .v-icon {
+                color: var(--gds-primary) !important;
+            }
+        }
+        > tbody > tr > td {
+            height: 52px;
+            font-size: 0.9rem;
+            border-bottom: thin solid rgba(0, 0, 0, 0.06) !important;
+        }
+        > tbody > tr:hover:not(.v-data-table__expanded__content):not(.v-data-table__empty-wrapper) {
+            background: rgba(76, 175, 80, 0.08) !important;
+        }
+        > tbody > tr:nth-child(even) {
+            background: transparent;
+        }
+    }
+    .v-data-footer {
+        border-top: thin solid rgba(0, 0, 0, 0.06);
+        font-size: 0.8125rem;
+    }
+    .v-data-table__progress th {
+        padding: 0 !important;
+    }
+    &.gds-table--clickable > .v-data-table__wrapper > table > tbody > tr:not(.v-data-table__empty-wrapper) {
+        cursor: pointer;
+    }
+}
+.gds-table__actions {
+    display: flex;
+    justify-content: flex-end;
+}
+
+// row actions
+.gds-row-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    &--mobile {
+        display: flex;
+        width: 100%;
+        justify-content: space-around;
+        gap: 4px;
+    }
+}
+.gds-ra-m {
+    flex: 1 1 0;
+    min-width: 56px;
+    min-height: 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 6px 4px;
+    background: transparent;
+    border: 0;
+    border-radius: var(--gds-radius-sm);
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    &:active {
+        background: rgba(76, 175, 80, 0.14);
+    }
+    &.is-disabled {
+        opacity: 0.4;
+        cursor: default;
+    }
+    &__label {
+        font-size: 0.6875rem;
+        line-height: 1.1;
+        color: var(--gds-muted);
+        text-align: center;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+// mobile cards
+.gds-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+.gds-mcard {
+    background: var(--gds-surface);
+    border-radius: var(--gds-radius);
+    box-shadow: var(--gds-shadow);
+    padding: 14px 16px 0;
+    min-width: 0;
+    overflow: hidden;
+    &.is-clickable {
+        cursor: pointer;
+        &:active {
+            box-shadow: var(--gds-shadow-hover);
+        }
+    }
+    &.is-selected {
+        outline: 2px solid var(--gds-accent);
+    }
+    &__top {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 6px 10px;
+    }
+    &__check {
+        flex: 0 0 auto;
+        margin: 0 !important;
+    }
+    &__title {
+        flex: 1 1 60%;
+        min-width: 0;
+        font-weight: 700;
+        font-size: 1rem;
+        line-height: 1.35;
+        color: var(--gds-text);
+        overflow-wrap: anywhere;
+    }
+    &__titleline + &__titleline {
+        font-weight: 500;
+        font-size: 0.875rem;
+        color: var(--gds-muted);
+    }
+    &__chip {
+        flex: 0 1 auto;
+        max-width: 100%;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+        justify-content: flex-end;
+    }
+    &__meta {
+        margin: 10px 0 0;
+        display: grid;
+        gap: 6px;
+    }
+    &__row {
+        display: flex;
+        gap: 12px;
+        justify-content: space-between;
+        align-items: baseline;
+        font-size: 0.875rem;
+        min-width: 0;
+        dt {
+            flex: 0 0 auto;
+            color: var(--gds-muted);
+            font-size: 0.8125rem;
+            max-width: 45%;
+        }
+        dd {
+            margin: 0;
+            min-width: 0;
+            text-align: end;
+            word-break: break-word;
+            color: var(--gds-text);
+        }
+    }
+    &__actions {
+        margin: 12px -16px 0;
+        padding: 4px 8px;
+        border-top: thin solid rgba(0, 0, 0, 0.07);
+        background: #fafcfa;
+    }
+}
+
+// ---- forms ------------------------------------------------------------------
+.gds-formcard {
+    &__head {
+        display: flex;
+        align-items: center;
+        padding: 18px 20px;
+        border-bottom: thin solid var(--gds-line);
+        background: linear-gradient(180deg, #f6fbf6, #fff);
+    }
+    &__body {
+        padding: 20px;
+    }
+}
+.gds-fsection {
+    & + & {
+        margin-block-start: 24px;
+        padding-block-start: 24px;
+        border-top: thin dashed var(--gds-line);
+    }
+    &__head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-block-end: 14px;
+    }
+    &__badge {
+        flex: 0 0 auto;
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--gds-primary);
+        color: #fff;
+        font-size: 0.8125rem;
+        font-weight: 700;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
+.gds-form {
+    .v-text-field--outlined,
+    .v-select--outlined,
+    .v-textarea--outlined,
+    .v-autocomplete {
+        // consistent outlined dense look: add `outlined dense` to the inputs
+        margin-block-end: 0;
+    }
+}
+.gds-factions {
+    border-top: thin solid var(--gds-line);
+    background: #fafcfa;
+    &__inner {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 12px;
+        padding: 14px 20px;
+    }
+    &__start {
+        margin-inline-end: auto;
+    }
+}
+
+// ---- phones -----------------------------------------------------------------
+@media (max-width: 599px) {
+    .gds-page,
+    .gds-header,
+    .gds-list,
+    .gds-form {
+        max-width: 100%;
+        overflow-x: clip;
+    }
+    .gds-formcard__head,
+    .gds-formcard__body {
+        padding-inline: 16px;
+    }
+    .gds-factions--sticky {
+        position: sticky;
+        bottom: 0;
+        z-index: 5;
+        box-shadow: 0 -4px 16px rgba(11, 61, 11, 0.1);
+        padding-block-end: env(safe-area-inset-bottom);
+        .gds-factions__inner {
+            padding: 10px 16px;
+            .v-btn {
+                flex: 1 1 0;
+                min-height: 44px;
+            }
+        }
+    }
+    .gds-section__head {
+        padding: 14px 16px 0;
+    }
+    .gds-section__body {
+        padding: 12px 16px 16px;
+    }
+    .gds-header__actions .v-btn:not(.v-btn--icon) {
+        min-height: 40px;
+    }
+}
+
+// ---- accessibility ----------------------------------------------------------
+@media (prefers-reduced-motion: reduce) {
+    .gds-card,
+    .gds-mcard,
+    .gds-ra-m {
+        transition: none !important;
+    }
+    .gds-skel {
+        animation: none !important;
+    }
+}
+
+// the app shell already renders the breadcrumb row: do not repeat it in every page header
+.gds-header__crumbs {
+    display: none !important;
+}
+@media (max-width: 599px) {
+    .gds-header__row {
+        flex-wrap: wrap;
+    }
+    .gds-header__titles {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+    .gds-header__actions {
+        flex: 1 0 100%;
+        order: 3;
+        justify-content: flex-start;
+    }
+    .gds-row-actions--mobile {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+    }
+    .gds-row-actions--mobile .gds-ra-m {
+        flex: 1 1 0;
+        min-width: 64px;
+    }
+    .gds-row-actions--mobile .gds-ra-m__label {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+}
+
+// legacy `table thead tr th span` rule paints header text blanchedalmond: keep the kit palette
+.gds-table.v-data-table > .v-data-table__wrapper > table > thead > tr > th,
+.gds-table.v-data-table > .v-data-table__wrapper > table > thead > tr > th span {
+    color: #3b5b3b !important;
+}

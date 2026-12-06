@@ -1,102 +1,58 @@
 <template>
-  <v-container class="py-0">
-    <div id="mater-nav">
-      <div class="breadcrumb">
-        <slot name="header">
-          <ul>
-            <li class="mr-2">{{ mainSection }}</li>
-
-            <template v-if="MainPage == null"> </template>
-            <template v-else>
-              <li>
-                <router-link to=""> {{ MainPage }}</router-link>
-              </li>
-              <li v-if="!SubPage == null">{{ SubPage }}</li>
-            </template>
-          </ul>
-        </slot>
-      </div>
-      <v-tabs
-        v-model="selectedItem"
-        class="mb-0 mt-2 pb-0 ml-auto"
-        color="green accent-4"
-        right
-        id="master-tabs"
-      >
-        <!-- <v-tabs-slider></v-tabs-slider> -->
-        <v-tab
-          v-for="(item, i) in items"
-          :key="i"
-          :style="
-            `min-width:` + $vuetify.breakpoint.mdAndDown
-              ? `45px`
-              : `normal` + `; padding:` + $vuetify.breakpoint.mdAndDown
-              ? `0`
-              : `0 1rem`
-          "
-          class="mb-0 master-tab"
-          @click="$router.push({ name: item.target })"
-        >
-          <v-icon :left="$vuetify.breakpoint.mdAndUp" dark>
-            {{ item.icon }}
-          </v-icon>
-          <span v-show="$vuetify.breakpoint.mdAndUp">
-            {{ item.text }}
-          </span>
-        </v-tab>
-      </v-tabs>
-    </div>
-  </v-container>
-  <!-- <div class="breadcrumb">
-            <slot name="header">
-                <h5><i class="i-Folder"></i> {{ mainSection }}</h5>
-
-                <template v-if="MainPage == null"> </template>
-                <template v-else>
-                    <ul>
-                        <li>
-                            <h5>
-                                <i class="i-Arrow-Right-2"></i>
-                                <router-link to=""> {{ MainPage }}</router-link>
-                            </h5>
-                        </li>
-                        <li v-if="!SubPage == null">
-                            <h5>{{ SubPage }}</h5>
-                        </li>
-                    </ul>
-                </template>
-            </slot>
-        </div>
-        <div class="separator-breadcrumb border-top"></div>
- -->
+  <nav class="gds-crumbs" :aria-label="$t('nav.ui.breadcrumb')">
+    <ol>
+      <li v-for="(c, i) in crumbs" :key="i" :class="{ 'is-current': c.current }">
+        <router-link v-if="c.to && !c.current" :to="c.to">{{ c.text }}</router-link>
+        <span v-else :aria-current="c.current ? 'page' : null">{{ c.text }}</span>
+        <v-icon v-if="!c.current" size="16" class="gds-crumbs__sep" aria-hidden="true">mdi-chevron-right</v-icon>
+      </li>
+    </ol>
+  </nav>
 </template>
+
 <script>
+import { buildMenu, resolveActive } from "@/layouts/menuConfig";
+
+// Home > Section > Page, derived from the same menu tree as the sidebar.
 export default {
-  props: ["mainSection", "MainPage", "SubPage"],
-  data: () => ({
-    selectedItem: 0,
-    isMobile: false,
-    items: [
-      {
-        text: "Home",
-        icon: "mdi-home",
-        target: "home",
-      },
-      {
-        text: "Patients",
-        icon: "mdi-shield-account",
-        target: "patients",
-        sub: ["New", "List"],
-      },
-      {
-        text: "Requests",
-        icon: "mdi-file-document-edit",
-        target: "request-list",
-        sub: ["New", "List"],
-      },
-      { text: "New patient", icon: "mdi-account-plus", target: "add-patient" },
-      { text: "New Request", icon: "mdi-file-plus", target: "request-new" },
-    ],
-  }),
+  name: "DashBreadCrumb",
+  computed: {
+    roles() {
+      try {
+        const r = this.$store.getters.userPermissions;
+        return Array.isArray(r) ? r : [];
+      } catch (e) {
+        return [];
+      }
+    },
+    crumbs() {
+      const home = { text: this.$t("nav.ui.home"), to: { name: "home" } };
+      const tree = buildMenu(this.roles);
+      const { leaf, trail, exact } = resolveActive(tree, this.$route, this.$router);
+      if (!leaf) {
+        // route that is not part of the menu: fall back to the last path segment
+        const seg = this.$route.path.split("/").filter(Boolean).pop();
+        if (!seg) return [Object.assign({}, home, { current: true })];
+        let text = seg;
+        try {
+          text = decodeURIComponent(seg);
+        } catch (e) {
+          /* keep raw segment */
+        }
+        text = text.replace(/[-_]+/g, " ");
+        return [home, { text: text.charAt(0).toUpperCase() + text.slice(1), current: true }];
+      }
+      if (leaf.id === "dashboard") return [Object.assign({}, home, { current: true })];
+      const label = (n) => (this.$te(n.label) ? this.$t(n.label) : n.label);
+      const out = [home];
+      trail.forEach((n, i) => {
+        const isLast = i === trail.length - 1;
+        // a detail/edit page keeps its list as a link plus a "Details" crumb
+        out.push({ text: label(n), to: n.to, current: isLast && exact });
+      });
+      if (!exact) out.push({ text: this.$t("nav.ui.detail"), current: true });
+      return out;
+    },
+  },
 };
 </script>

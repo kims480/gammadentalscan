@@ -1,471 +1,284 @@
 <template>
-  <v-card>
-    <v-card-title>
-      Users List
-      <v-spacer></v-spacer>
-      <v-text-field
-        v-model="search"
-        append-icon="mdi-magnify"
-        label="Search"
-        single-line
-        hide-details
-      ></v-text-field>
-    </v-card-title>
-    <v-data-table
-      dense
-      v-model="selected"
-      item-key="id"
-      show-select
-      :single-select="singleSelect"
-      :headers="headers"
-      :items="desserts"
-      class="elevation-1"
-      :search="search"
-      :loading="loading"
-      loading-text="Loading Users... Please wait"
+  <div class="gds-page">
+    <gds-page-header
+      title="Users"
+      subtitle="Everyone who can sign in, their roles and status"
+      icon="mdi-account-group-outline"
+      :breadcrumbs="[{ text: 'Home', to: '/' }, { text: 'Users' }]"
     >
-      <template v-slot:item.name="{ item }">
-        <template v-if="!enableEditUser || currentUserId != item.id">
-          <span
-            class="username"
-            @click="
-              $router.push({
-                name: 'edit-user',
+      <template v-if="canManage" #primary>
+        <v-btn color="primary" depressed :to="{ name: 'add-user' }">
+          <v-icon left>mdi-account-plus-outline</v-icon>Add user
+        </v-btn>
+      </template>
+      <template #actions>
+        <v-btn outlined :loading="loading" @click="load">
+          <v-icon left>mdi-refresh</v-icon>Refresh
+        </v-btn>
+      </template>
+    </gds-page-header>
 
-                params: { id: item.id, name: item.name.replace(/ /g, '-') },
-              })
-            "
-          >
-            {{ item.name }}
-          </span>
-        </template>
-        <template v-if="enableEditUser && currentUserId == item.id">
-          <v-text-field
-            color="white"
-            v-model="item.name"
-            :rules="rules.name"
-            :error-messages="errorMessages"
-            hide-details
-            dense
-            backgroundColor="green lighten-5"
-            height="20"
-            placeholder="User Name"
-            required
-          ></v-text-field>
-        </template>
-      </template>
-      <template v-slot:item.email="{ item }">
-        <template v-if="!enableEditUser || currentUserId != item.id">
-          {{ item.email }}
-        </template>
-        <template v-if="enableEditUser && currentUserId == item.id">
-          <v-text-field
-            ref="email"
-            v-model="item.email"
-            :rules="rules.email"
-            color="green"
-            height="20"
-            dense
-            backgroundColor="green lighten-5"
-            hide-details
-            placeholder="Email"
-            counter="35"
-            required
-          ></v-text-field>
-        </template>
-      </template>
-      <template v-slot:item.active="{ item }">
-        <template v-if="!enableEditUser || currentUserId != item.id">
-          <v-chip x-small :color="getActive(item.active)">{{
-            item.active ? "Yes" : "No"
-          }}</v-chip>
-        </template>
-        <template v-if="enableEditUser && currentUserId == item.id">
-          <v-checkbox
-            ref="active"
-            v-model="item.active"
-            label="Active"
-            color="success"
-            dense
-            hide-details
-          ></v-checkbox>
-        </template>
-      </template>
+    <v-row dense class="mb-2">
+      <v-col cols="6" md="3">
+        <gds-stat-card label="Total users" :value="users.length" icon="mdi-account-group" :loading="loading && !users.length" />
+      </v-col>
+      <v-col cols="6" md="3">
+        <gds-stat-card label="Active" :value="activeCount" icon="mdi-account-check-outline" color="#2e7d32" :loading="loading && !users.length" />
+      </v-col>
+      <v-col cols="6" md="3">
+        <gds-stat-card label="Inactive" :value="users.length - activeCount" icon="mdi-account-off-outline" color="#ef6c00" :loading="loading && !users.length" />
+      </v-col>
+      <v-col cols="6" md="3">
+        <gds-stat-card label="Doctors" :value="countRole('DOCTOR')" icon="mdi-doctor" color="#0277bd" :loading="loading && !users.length" />
+      </v-col>
+    </v-row>
 
-      <template class="action roles" v-slot:item.roles="{ item }">
-        <template v-if="!enableEditUser || currentUserId != item.id">
-          <v-chip
-            x-small
-            v-for="(role, index) in item.roles"
-            :key="index"
-            color="info"
-            dark
-            >{{ role }}</v-chip
-          >
-        </template>
-        <template v-if="enableEditUser && currentUserId == item.id">
-          <v-select
-            v-model="item.roles"
-            :items="allRoles"
-            backgroundColor="green lighten-5"
-            small-chips
-            dense
-            height="20"
-            color="green"
-            hide-details
-            multiple
-            label="Roles"
-          >
-          </v-select>
-        </template>
-      </template>
-      <template v-slot:item.action="{ item }">
-        <div class="action">
-          <v-icon class="mr-2" color="success" @click="editUserInline(item.id)">
-            mdi-account-edit
-          </v-icon>
-          <template v-if="!enableEditUser || currentUserId != item.id">
-            <v-icon class="mr-2" color="error" @click="delUser(item)">
-              mdi-account-remove
-            </v-icon>
-          </template>
-          <template v-if="enableEditUser && currentUserId == item.id">
-            <v-icon
-              class="mr-2"
-              color="green darken-4"
-              @click="updateUser(item)"
-            >
-              mdi-content-save
-            </v-icon>
-          </template>
+    <gds-data-list
+      :headers="headers"
+      :items="rows"
+      :loading="loading"
+      :error="error"
+      :search.sync="search"
+      search-placeholder="Search name, email, phone or role"
+      :items-per-page="15"
+      empty-title="No users yet"
+      empty-text="Users you add will show up here."
+      no-results-title="No users match these filters"
+      @retry="load"
+      @row-click="open"
+    >
+      <template #filters>
+        <div class="users-filters">
+          <v-chip-group v-model="roleFilter" active-class="green darken-2 white--text" mandatory aria-label="Filter by role">
+            <v-chip :value="''" filter small>All roles</v-chip>
+            <v-chip v-for="r in roleOptions" :key="r" :value="r" filter small>{{ roleLabel(r) }}</v-chip>
+          </v-chip-group>
+          <v-chip-group v-model="statusFilter" active-class="green darken-2 white--text" mandatory aria-label="Filter by status">
+            <v-chip value="all" filter small>Any status</v-chip>
+            <v-chip value="active" filter small>Active</v-chip>
+            <v-chip value="inactive" filter small>Inactive</v-chip>
+          </v-chip-group>
         </div>
       </template>
-    </v-data-table>
-    <!-- <v-dialog v-model="enableEditUser" transition="dialog-bottom-transition">
-      <v-card>
-        <template v-if="enableEditUser">
-          <Edit
-            :id="currentUserId"
-            popup="true"
-            @user="updateCurrentUser"
-            @close="enableEditUser = false"
-          />
-        </template>
 
-        <v-btn color="success" right text @click="enableEditUser = false">
-          Close
-        </v-btn>
-      </v-card>
-    </v-dialog> -->
-    <!-- <v-bottom-sheet v-model="enableEditUser">
-      <v-sheet class="d-flex align-center justify-center transparent">
-        <v-btn
-          absolute
-          bottom
-          color="white"
-          right
-          depressed
-          style="transform: translateX(-50%)"
-          @click="enableEditUser = false"
-        >
-          Close
-        </v-btn>
-        <template v-if="enableEditUser">
-          <Edit
-            :id="currentUserId"
-            popup="true"
-            @user="updateCurrentUser"
-            @close="enableEditUser = false"
+      <template #item.name="{ item }">
+        <div class="users-name">
+          <v-avatar size="34" :color="meta(item.mainRole).bg" class="me-3 flex-shrink-0">
+            <span class="users-avatar" :style="{ color: meta(item.mainRole).color }">{{ initials(item.name) }}</span>
+          </v-avatar>
+          <span class="font-weight-medium">{{ item.name }}</span>
+        </div>
+      </template>
+
+      <template #item.roleText="{ item }">
+        <div class="users-roles">
+          <span v-if="!item.roleNames.length" class="grey--text">No role</span>
+          <v-chip
+            v-for="r in item.roleNames"
+            :key="r"
+            x-small
+            label
+            :color="meta(r).bg"
+            :text-color="meta(r).color"
+          >{{ roleLabel(r) }}</v-chip>
+        </div>
+      </template>
+
+      <template #item.active="{ item }">
+        <div class="users-active" @click.stop>
+          <gds-chip :variant="item.active ? 'success' : 'neutral'" :label="item.active ? 'Active' : 'Inactive'" />
+          <v-switch
+            v-if="canManage"
+            :input-value="item.active"
+            :loading="busyId === item.id"
+            :disabled="busyId === item.id || item.id === meId"
+            :aria-label="(item.active ? 'Deactivate ' : 'Activate ') + item.name"
+            color="green darken-2"
+            hide-details
+            dense
+            class="mt-0 ms-2 pt-0"
+            @change="toggle(item)"
           />
-        </template>
-      </v-sheet>
-    </v-bottom-sheet> -->
-  </v-card>
+        </div>
+      </template>
+
+      <template #actions="{ item }">
+        <gds-row-actions :item="item" :actions="rowActions(item)" @action="onAction" />
+      </template>
+    </gds-data-list>
+  </div>
 </template>
 
 <script>
-import breadcumb from "@/components/breadcumb";
+import { myApiClient } from "@/services/ServicesConst";
+import { roleMeta, initials, slug, toNames, setUserActive } from "@/components/users/userUtils";
 
-import Edit from "./add";
+const ROLE_ORDER = ["SUPER_ADMIN", "DEVELOPER", "ADMIN", "DOCTOR", "USER"];
+
 export default {
-  components: {
-    breadcumb,
-    Edit,
-  },
-
+  name: "UsersList",
   data() {
-    const defaultForm = Object.freeze({
-      name: null,
-      email: null,
-      password: null,
-      confirm_password: null,
-      whatsapp: null,
-      biography: null,
-      active: 0,
-      phone: null,
-      image: null,
-      selected: "first",
-      userPermissions: [],
-      userRoles: [],
-    });
     return {
-      dialog: false,
-      singleSelect: true,
-      selected: [],
-      search: "",
-      errorMessages: "",
-      myForm: Object.assign({}, defaultForm),
+      users: [],
       loading: true,
-      enableEditUser: false,
-      currentUserId: null,
-      allRoles: [],
+      error: null,
+      search: "",
+      roleFilter: "",
+      statusFilter: "all",
+      busyId: null,
       headers: [
-        {
-          text: "User Name",
-          align: "start",
-          sortable: true,
-          //  filterable: false, if we want to disable search
-          value: "name",
-          color: "primary",
-        },
-        { text: "Email", value: "email" },
-        { text: "Active", value: "active" },
-
-        { text: "Roles", value: "roles" },
-        { text: "Action", value: "action", width: "15%" },
-      ],
-      rules: {
-        name: [(val) => (val || "").length > 0 || "This field is required"],
-        email: [
-          (email) => !!email || "This field is required",
-          (email) =>
-            (!!email && email.length <= 35) || "Email must be less than 35",
-          (v) => !!(v || "").match(/@/) || "Please enter a valid email",
-          (email) =>
-            (!!email && email.length >= 5) || "Email must be more than 5",
-          //   this.addressCheck(),
-        ],
-        length: (len) => (v) =>
-          (v || "").length >= len ||
-          `Invalid character length, required ${len}`,
-        phone: [(val) => (val || "").length > 0 || "This field is required"],
-        password: [(val) => (val || "").length > 4 || "This field is required"],
-        // password: v => !!(v || '').match(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*(_|[^\w])).+$/) ||
-        //   'Password must contain an upper case letter, a numeric character, and a special character',
-        required: (v) => !!v || "This field is required",
-      },
-      desserts: [],
+        { text: "Name", value: "name", mobile: "title" },
+        { text: "Email", value: "email", mobile: "title" },
+        { text: "Phone", value: "phone", mobile: "meta" },
+        { text: "Roles", value: "roleText", mobile: "meta" },
+        { text: "Status", value: "active", mobile: "chip" }
+      ]
     };
   },
-
-  head() {
-    return {
-      title: "Users List",
-    };
-  },
-  methods: {
-    getActive(isActive) {
-      if (isActive) return "green";
-      //"green !important";
-      //"background: #4caf50;";
-      else return "red";
+  computed: {
+    myRoles() {
+      return this.$store.getters["userPermissions"] || [];
     },
-    fetchUsers(data) {
-      data.forEach((user) => {
-        user.roles = user.roles.map((item) => item.name);
-        this.desserts.push(user);
-      });
-      //   this.desserts = date;
-      //   this.desserts.roles = date.roles ??
-      console.log(this.desserts.roles);
+    canManage() {
+      return this.myRoles.indexOf("SUPER_ADMIN") > -1;
     },
-
-    editUser(userID) {
-      this.enableEditUser = true;
-      this.currentUserId = userID;
-      //   this.$swal.fire("edit : " + user.id + " // " + user.name);
-      //   this.console.dir(this.selected);
+    meId() {
+      const id = this.$store.state.loggedInUserID;
+      return id ? Number(id) : null;
     },
-    updateCurrentUser(user) {
-      console.log(user);
-      let objIndex = this.desserts.findIndex((obj) => obj.id == user.id);
-      //   console.log(this.desserts[objIndex]);
-      if (objIndex !== -1) this.desserts.splice(objIndex, 1, user);
-      //   //   console.log(this.desserts[objIndex]);
-      //   this.desserts[objIndex].name = user.name;
-      //   this.desserts[objIndex].email = user.email;
-      //   this.desserts[objIndex].active = user.active;
-      //   this.desserts[objIndex].roles = user.roles;
-      //   console.log(this.desserts[objIndex].name, user.name);
-      //   console.log(this.desserts[objIndex].email, user.email);
-      //   console.log(this.desserts[objIndex].active, user.active);
-      //   console.log(this.desserts[objIndex].roles, user.roles);
+    activeCount() {
+      return this.users.filter(u => u.active).length;
     },
-    editUserInline(userId = null) {
-      if (this.enableEditUser) {
-        this.currentUserId = null;
-        this.enableEditUser = false;
-      } else {
-        this.enableEditUser = true;
-
-        this.currentUserId = userId;
-      }
-    },
-    delUser(user) {
-      this.$store.dispatch("users/userDelete", user.id).then((res) => {
-        this.loading = false;
-        let objIndex = this.desserts.findIndex((obj) => obj.id == user.id);
-        if (objIndex !== -1) this.desserts.splice(objIndex, 1);
-        this.$toasted
-          .error("users Deleted successfully", {
-            theme: "bubble",
-            position: "top-right",
-            duration: 5000,
-            className: "mytoast",
-            type: "success",
-            iconPack: "mdi",
-            icon: {
-              name: "Business-Mens",
-              after: true,
-            },
-          })
-          .goAway(3000);
+    roleOptions() {
+      const set = {};
+      this.users.forEach(u => u.roleNames.forEach(r => (set[r] = true)));
+      return Object.keys(set).sort((a, b) => {
+        const ia = ROLE_ORDER.indexOf(a);
+        const ib = ROLE_ORDER.indexOf(b);
+        return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
       });
     },
-    goUser(user) {
-      //this.$router.push("/admin/users/" + user.id);
-    },
-    updateUser(item) {
-      console.log("update User !");
-      this.submitStatus = "PENDING";
-      let fa = Object.entries(item);
-      this.$store
-        .dispatch("users/userUpdate", { id: item.id, formData: fa })
-        .then((res) => {
-          console.log(res);
-          this.submitStatus = "OK";
-          this.editUserInline(item.id);
-          this.afterSubmit(res);
-        })
-        .catch((err) => {
-          console.log(err);
-          this.$store.dispatch("notifications/pushErrorNotify", err);
-          this.$toasted
-            .error("Error updating user", {
-              theme: "bubble",
-              position: "top-right",
-              duration: 5000,
-              className: "mytoast",
-              type: "error",
-              iconPack: "mdi",
-              icon: {
-                name: "eye-off",
-                after: true,
-              },
-            })
-            .goAway(3000);
-        });
-      //   }
-    },
-    routeAfterUpdate() {
-      return;
-    },
-    emitAfterUpdate() {
-      return;
-    },
-    afterSubmit(res) {
-      this.resetForm();
-      //   this.$store.dispatch("notifications/pushSuccessNotify", res.message);
-
-      if (!this.popup) this.routeAfterUpdate();
-      if (this.popup) {
-        this.emitAfterUpdate();
-      }
-      this.$toasted
-        .success("User Updated Successfully", {
-          theme: "bubble",
-          position: "top-right",
-          duration: 5000,
-          className: "mytoast",
-          type: "success",
-          iconPack: "mdi",
-          icon: {
-            name: "check",
-            after: true,
-          },
-        })
-        .goAway(3000);
-    },
-    resetForm() {
-      return;
-    },
+    rows() {
+      return this.users
+        .filter(u => !this.roleFilter || u.roleNames.indexOf(this.roleFilter) > -1)
+        .filter(u => this.statusFilter === "all" || (this.statusFilter === "active") === !!u.active);
+    }
   },
   created() {
-    // this.$toast.show("Loading table in...");
-    this.$store
-      .dispatch("users/getUsers")
-      .then((res) => {
-        this.fetchUsers(res.data.users);
-        this.loading = false;
-        this.$toasted
-          .success("users table loaded", {
-            theme: "bubble",
-            position: "top-right",
-            duration: 5000,
-            className: "mytoast",
-            type: "success",
-            iconPack: "mdi",
-            icon: {
-              name: "Business-Mens",
-              after: true,
-            },
-          })
-          .goAway(3000);
-      })
-      .catch((error) => {
-        console.log("error ");
-        console.log(error);
-        // if (error.response.status === 404) {
-        //     this.$route.push("/error/404");
-        // } else {
-        //     this.$toast
-        //         .success("users table loaded", {
-        //             position: "top-center",
-        //             className: "mytoast",
-        //             type: "error",
-        //             icon: {
-        //                 name: "check",
-        //                 after: true
-        //             }
-        //         })
-        //         .goAway(3000);
-        // }
-      });
-    this.$store.dispatch("users/getRolesPermissions").then((res) => {
-      this.allRoles = res.allRoles;
-    });
+    this.load();
   },
-  computed: {},
+  methods: {
+    initials,
+    meta: roleMeta,
+    roleLabel(r) {
+      return roleMeta(r).label;
+    },
+    countRole(r) {
+      return this.users.filter(u => u.roleNames.indexOf(r) > -1).length;
+    },
+    async load() {
+      this.loading = true;
+      this.error = null;
+      try {
+        const res = await myApiClient.get("get-users", { silent: true });
+        this.users = (res.data.users || []).map(u => {
+          const roleNames = toNames(u.roles);
+          return Object.assign({}, u, {
+            active: !!u.active,
+            roleNames,
+            roleText: roleNames.map(r => roleMeta(r).label).join(", "),
+            mainRole: ROLE_ORDER.find(r => roleNames.indexOf(r) > -1) || roleNames[0] || ""
+          });
+        });
+      } catch (e) {
+        this.error = e;
+      } finally {
+        this.loading = false;
+      }
+    },
+    rowActions(item) {
+      const mine = item.id === this.meId;
+      return [
+        { key: "view", icon: "mdi-eye-outline", label: "View" },
+        { key: "edit", icon: "mdi-pencil-outline", label: "Edit", show: this.canManage },
+        {
+          key: item.active ? "deactivate" : "activate",
+          icon: item.active ? "mdi-account-off-outline" : "mdi-account-check-outline",
+          label: item.active ? "Deactivate" : "Activate",
+          show: this.canManage && !mine
+        },
+        {
+          key: "delete",
+          icon: "mdi-trash-can-outline",
+          label: "Delete",
+          divider: true,
+          show: this.canManage && !mine,
+          confirmTitle: "Delete " + item.name + "?",
+          confirmText: "The user will lose access. This cannot be undone."
+        }
+      ];
+    },
+    onAction(key, item) {
+      if (key === "view") return this.open(item);
+      if (key === "edit") return this.$router.push({ name: "edit-user", params: { id: item.id, name: slug(item.name) } });
+      if (key === "activate" || key === "deactivate") return this.toggle(item);
+      if (key === "delete") return this.remove(item);
+    },
+    open(item) {
+      this.$router.push({ name: "admin-users-name", params: { id: item.id, name: slug(item.name) } });
+    },
+    async toggle(item) {
+      if (this.busyId) return;
+      this.busyId = item.id;
+      const next = !item.active;
+      try {
+        await setUserActive(this.$store, item.id, next);
+        const u = this.users.find(x => x.id === item.id);
+        if (u) u.active = next;
+        this.$gds.toast(item.name + (next ? " is now active" : " was deactivated"), "success");
+      } catch (e) {
+        this.$gds.error(e);
+        await this.load();
+      } finally {
+        this.busyId = null;
+      }
+    },
+    async remove(item) {
+      try {
+        await this.$store.dispatch("users/userDelete", item.id);
+        this.users = this.users.filter(u => u.id !== item.id);
+        this.$gds.toast("User deleted", "success");
+      } catch (e) {
+        this.$gds.error(e);
+      }
+    }
+  }
 };
 </script>
 
 <style lang="scss" scoped>
-.action {
+.users-filters {
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  width: 100%;
 }
-.btn-action {
-  flex: 1;
+.users-name {
+  display: flex;
+  align-items: center;
+  min-width: 0;
 }
-.username {
-  color: rgb(73, 32, 255);
+.users-avatar {
+  font-size: 13px;
+  font-weight: 700;
 }
-.username:hover {
-  color: rgb(2, 185, 84);
-  cursor: pointer;
+.users-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
-.action-btn {
-  padding: 5px;
-  border-radius: 50%;
-  border: 1px solid;
+.users-active {
+  display: inline-flex;
+  align-items: center;
 }
 </style>

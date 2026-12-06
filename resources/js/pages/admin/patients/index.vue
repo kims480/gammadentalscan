@@ -1,443 +1,347 @@
 <template>
-  <div class="main-content">
-    <v-card>
-      <v-card-title class="index">
-        <div class="title">
-          <div class="text-h4">Patients List</div>
-          <v-spacer></v-spacer>
-          <v-btn
-            class="mx-2"
-            fab
-            dark
-            x-small
-            color="success"
-            @click="$router.push({ name: 'add-patient' })"
-          >
-            <v-icon dark> mdi-plus </v-icon>
-          </v-btn>
-        </div>
-        <div class="search">
-          <div class="space"></div>
-          <v-text-field
-            v-model="search"
-            append-icon="mdi-magnify"
-            label="Search"
-            single-line
-            hide-details
-          ></v-text-field>
-        </div>
-      </v-card-title>
-      <v-data-table
-        dense
-        v-model="selected"
-        item-key="id"
-        show-select
-        :single-select="singleSelect"
-        :headers="headers"
-        :items="desserts"
-        class="elevation-1"
-        :search="search"
-        :loading="loading"
-        loading-text="Loading Patients... Please wait"
-      >
-        <template v-slot:item.name="{ item }">
-          <template v-if="!enableEditUser || currentUserId != item.id">
-            <span
-              class="username"
-              @click="
-                $router.push({
-                  name: 'edit-patient',
+  <div class="gds-page gds-patients">
+    <gds-page-header
+      title="Patients"
+      :subtitle="subtitle"
+      icon="mdi-account-multiple-outline"
+      :breadcrumbs="[{ text: 'Home', to: '/' }, { text: 'Patients' }]"
+    >
+      <template #primary>
+        <v-btn color="primary" depressed class="gds-btn44" :to="{ name: addRoute }">
+          <v-icon left>mdi-account-plus-outline</v-icon>Add patient
+        </v-btn>
+      </template>
+      <template #actions>
+        <v-btn outlined class="gds-btn44" :loading="loading" @click="load">
+          <v-icon left>mdi-refresh</v-icon>Refresh
+        </v-btn>
+      </template>
+    </gds-page-header>
 
-                  params: {
-                    id: item.id,
-                    name: item.name_en.replace(/ /g, '-'),
-                  },
-                })
-              "
-            >
-              {{ item.name_en }}
-            </span>
-          </template>
-          <template v-if="enableEditUser && currentUserId == item.id">
-            <v-text-field
-              color="white"
-              v-model="item.name_en"
-              :rules="rules.name"
-              :error-messages="errorMessages"
-              hide-details
-              dense
-              backgroundColor="green lighten-5"
-              height="20"
-              placeholder="Patient Name 1st"
-              required
-            ></v-text-field>
-          </template>
-        </template>
-        <template v-slot:item.lastName="{ item }">
-          <template v-if="!enableEditUser || currentUserId != item.id">
-            <span class="username">
-              {{ item.name_ar }}
-            </span>
-          </template>
-          <template v-if="enableEditUser && currentUserId == item.id">
-            <v-text-field
-              color="white"
-              v-model="item.name_ar"
-              :error-messages="errorMessages"
-              hide-details
-              dense
-              backgroundColor="green lighten-5"
-              height="20"
-              placeholder="Patient Name last"
-              required
-            ></v-text-field>
-          </template>
-        </template>
-        <template v-slot:item.gender="{ item }">
-          <template v-if="!enableEditUser || currentUserId != item.id">
-            <span>
-              {{ item.gender }}
-            </span>
-          </template>
-          <template v-if="enableEditUser && currentUserId == item.id">
-            <v-combobox
-              dense
-              :items="genders"
-              color="white"
-              v-model="item.gender"
-              hide-details
-              backgroundColor="green lighten-5"
-              height="20"
-              placeholder="Patient Name last"
-              required
-            ></v-combobox>
-          </template>
-        </template>
-        <template v-slot:item.refered_by="{ item }">
-          <template v-if="!enableEditUser || currentUserId != item.id">
-            <span
-              class="username"
-              @click="
-                $router.push({
-                  name: 'edit-user',
-                  params: { id: item.user.id, name: item.user.name },
-                })
-              "
-            >
-              {{ item.user ? item.user.name : "" }}
-            </span>
-          </template>
-          <template v-if="enableEditUser && currentUserId == item.id">
-            <v-autocomplete
-              v-model="item.user"
-              dense
-              label="Refered By"
-              prepend-icon="mdi-database-search"
-              return-object
-              :items="doctors"
-              item-text="name"
-            >
-            </v-autocomplete>
-            <!-- <v-text-field
-              color="white"
-              v-model="item.user.id"
-              hide-details
-              dense
-              backgroundColor="green lighten-5"
-              height="20"
-              placeholder="Refered_By"
-              required
-            ></v-text-field> -->
-          </template>
-        </template>
+    <gds-data-list
+      :headers="headers"
+      :items="filtered"
+      :loading="loading"
+      :error="error"
+      :search.sync="search"
+      search-placeholder="Search by name, phone or email"
+      empty-title="No patients yet"
+      empty-text="Patients you add will appear here."
+      empty-icon="mdi-account-multiple-outline"
+      :items-per-page="10"
+      :options.sync="options"
+      @retry="load"
+      @row-click="openProfile"
+    >
+      <template #filters>
+        <v-chip-group v-model="genderIdx" mandatory active-class="primary--text" aria-label="Filter by gender">
+          <v-chip v-for="g in genderOptions" :key="g.label" filter outlined>{{ g.label }}</v-chip>
+        </v-chip-group>
+        <v-autocomplete
+          v-if="isAdmin && doctors.length"
+          v-model="doctorFilter"
+          :items="doctors"
+          item-text="name"
+          item-value="id"
+          label="Referring doctor"
+          outlined
+          dense
+          clearable
+          hide-details
+          prepend-inner-icon="mdi-stethoscope"
+          class="gds-pt-doctor"
+        />
+      </template>
 
-        <template v-slot:item.telephone="{ item }">
-          <template v-if="!enableEditUser || currentUserId != item.id">
-            <a :href="`tel: ${item.telephone}`">
-              {{
-                //new Date(item.created_at).toDateString()
-                item.telephone
-              }}</a
-            >
-          </template>
-          <template v-if="enableEditUser && currentUserId == item.id">
-            <v-text-field
-              color="white"
-              v-model="item.telephone"
-              :error-messages="errorMessages"
-              hide-details
-              dense
-              backgroundColor="green lighten-5"
-              height="20"
-              placeholder="Patient Phone"
-              required
-            ></v-text-field>
-          </template>
-        </template>
-
-        <template v-slot:item.action="{ item }">
-          <div class="action">
-            <v-icon
-              class="mr-2"
-              color="success"
-              @click="editUserInline(item.id)"
-            >
-              mdi-account-edit
-            </v-icon>
-            <template v-if="!enableEditUser || currentUserId != item.id">
-              <v-icon class="mr-2" color="error" @click="delUser(item)">
-                mdi-account-remove
-              </v-icon>
-            </template>
-            <template v-if="enableEditUser && currentUserId == item.id">
-              <v-icon
-                class="mr-2"
-                color="green darken-4"
-                @click="updateUser(item)"
-              >
-                mdi-content-save
-              </v-icon>
-            </template>
+      <template #item.name_en="{ item }">
+        <div class="gds-pt-name">
+          <v-avatar size="36" :color="item.color" class="gds-pt-avatar">
+            <span class="white--text">{{ item.initials }}</span>
+          </v-avatar>
+          <div class="gds-pt-name__text">
+            <div class="gds-pt-name__en">{{ item.name_en || "-" }}</div>
+            <div v-if="item.name_ar" class="gds-pt-name__ar" dir="auto">{{ item.name_ar }}</div>
           </div>
-        </template>
-      </v-data-table>
-    </v-card>
+        </div>
+      </template>
+      <template #item.phone="{ item }">
+        <a v-if="item.phone" :href="'tel:' + item.phone" class="gds-pt-link" dir="ltr" @click.stop>
+          {{ item.phone }}
+        </a>
+        <span v-else class="grey--text">-</span>
+      </template>
+      <template #item.email="{ item }">
+        <a v-if="item.email" :href="'mailto:' + item.email" class="gds-pt-link" dir="ltr" @click.stop>
+          {{ item.email }}
+        </a>
+        <span v-else class="grey--text">-</span>
+      </template>
+      <template #item.gender="{ item }">
+        <gds-chip
+          v-if="item.gender"
+          :variant="item.gender === 'Male' ? 'info' : 'warn'"
+          :label="item.gender"
+        />
+        <span v-else class="grey--text">-</span>
+      </template>
+
+      <template #actions="{ item }">
+        <gds-row-actions :item="item" :actions="rowActions" @action="onAction" />
+      </template>
+    </gds-data-list>
+
+    <!-- quick edit -->
+    <v-dialog
+      v-model="editOpen"
+      max-width="720"
+      scrollable
+      :fullscreen="$vuetify.breakpoint.xsOnly"
+    >
+      <v-card v-if="editOpen && editItem" class="gds-pt-dialog">
+        <v-toolbar flat dense color="white" class="gds-pt-dialog__bar">
+          <v-toolbar-title class="gds-h2">Edit patient</v-toolbar-title>
+          <v-spacer />
+          <v-btn icon aria-label="Close" title="Close" @click="editOpen = false">
+            <v-icon>mdi-close</v-icon>
+          </v-btn>
+        </v-toolbar>
+        <v-card-text class="pa-3 pa-sm-4">
+          <patient-form
+            :id="editItem.id"
+            :name="editItem.name_en"
+            embedded
+            @updated="onEdited"
+            @cancel="editOpen = false"
+          />
+        </v-card-text>
+      </v-card>
+    </v-dialog>
   </div>
 </template>
 
 <script>
-import breadcumb from "@/components/breadcumb";
-import Edit from "./edit";
-import doctorsList from "@/mixins/doctorsList.js";
+import PatientForm from "./add.vue";
+
+const ADMIN_ROLES = ["SUPER_ADMIN", "DEVELOPER", "ADMIN"];
+const COLORS = ["#138012", "#2e7d32", "#00897b", "#1e88e5", "#6d4c41", "#8e24aa", "#fb8c00"];
+
+const initialsOf = (s) => {
+  const parts = String(s || "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return "?";
+  return (parts[0][0] + (parts.length > 1 ? parts[1][0] : "")).toUpperCase();
+};
+
 export default {
-  components: {
-    breadcumb,
-    Edit,
-  },
-  middleware: "admin",
-  data: () => ({
-    dialog: false,
-    singleSelect: true,
-    selected: [],
-    search: "",
-    loading: true,
-    enableEditUser: false,
-    currentUserId: null,
-    refered_by: null,
-    genders: ["Male", "Female"],
-    headers: [
-      {
-        text: "First Name",
-        align: "start",
-        sortable: true,
-        //  filterable: false, if we want to disable search
-        value: "name",
-        color: "primary",
-      },
-      { text: "Last Name", value: "lastName", width: "15%" },
-      { text: "Refered By", value: "refered_by" },
-      { text: "Gender", value: "gender" },
-
-      { text: "telephone", value: "telephone" },
-      {
-        text: "Action",
-        filterable: false,
-        sortable: false,
-        value: "action",
-        width: "15%",
-      },
-    ],
-    desserts: [],
-    rules: {
-      name: [(val) => (val || "").length > 0 || "This field is required"],
-      email: [
-        (email) => !!email || "This field is required",
-        (email) =>
-          (!!email && email.length <= 35) || "Email must be less than 35",
-        (v) => !!(v || "").match(/@/) || "Please enter a valid email",
-        (email) =>
-          (!!email && email.length >= 5) || "Email must be more than 5",
-        //   this.addressCheck(),
-      ],
-      length: (len) => (v) =>
-        (v || "").length >= len || `Invalid character length, required ${len}`,
-      telephone: [(val) => (val || "").length > 0 || "This field is required"],
-      required: (v) => !!v || "This field is required",
-    },
-  }),
-
+  name: "PatientsList",
+  components: { PatientForm },
   head() {
+    return { title: "Patients" };
+  },
+  data() {
     return {
-      title: "Patients List",
+      loading: true,
+      error: null,
+      items: [],
+      doctors: [],
+      search: "",
+      options: { sortBy: ["name_en"], sortDesc: [false], page: 1, itemsPerPage: 10 },
+      genderIdx: 0,
+      genderOptions: [
+        { label: "All", value: null },
+        { label: "Male", value: "Male" },
+        { label: "Female", value: "Female" },
+      ],
+      doctorFilter: null,
+      editOpen: false,
+      editItem: null,
     };
   },
-  mixins: [doctorsList],
-  methods: {
-    getActive(isActive) {
-      if (isActive == 1) return "green";
-      //"green !important";
-      //"background: #4caf50;";
-      else return "red";
+  computed: {
+    portal() {
+      return this.$route.path.indexOf("/dentist") === 0 ? "doctor" : "admin";
     },
-    fetchUsers(data) {
-      this.desserts = data;
+    addRoute() {
+      return this.portal === "doctor" ? "doctor-add-patient" : "add-patient";
     },
-    goUser(user) {
-      //this.$router.push("/admin/users/" + user.id);
+    profileRoute() {
+      return this.portal === "doctor" ? "doctor-edit-patient" : "edit-patient";
     },
-    editUser(userID) {
-      this.enableEditUser = true;
-      this.currentUserId = userID;
-    },
-    updateCurrentUser(user) {
-      console.log(user);
-      let objIndex = this.desserts.findIndex((obj) => obj.id == user.id);
-      if (objIndex !== -1) this.desserts.splice(objIndex, 1, user);
-    },
-    editUserInline(userId = null) {
-      if (this.enableEditUser) {
-        this.currentUserId = null;
-        this.enableEditUser = false;
-      } else {
-        this.enableEditUser = true;
-
-        this.currentUserId = userId;
+    roles() {
+      try {
+        return this.$store.getters["userPermissions"] || [];
+      } catch (e) {
+        return [];
       }
     },
-    delUser(user) {
-      this.$store.dispatch("patient/patientDelete", user.id).then((res) => {
-        this.loading = false;
-        let objIndex = this.desserts.findIndex((obj) => obj.id == user.id);
-        if (objIndex !== -1) this.desserts.splice(objIndex, 1);
-        this.$toasted
-          .error("Patient Deleted successfully", {
-            theme: "bubble",
-            position: "top-right",
-            duration: 5000,
-            className: "mytoast",
-            type: "success",
-            iconPack: "mdi",
-            icon: {
-              name: "Business-Mens",
-              after: true,
-            },
-          })
-          .goAway(3000);
-      });
+    isAdmin() {
+      return this.roles.some((r) => ADMIN_ROLES.indexOf(r) > -1);
     },
-    updateUser(item) {
-      console.log("update Patient !");
-      this.submitStatus = "PENDING";
-      let fa = Object.entries(item);
-      this.$store
-        .dispatch("patient/patientUpdate", { id: item.id, formData: fa })
-        .then((res) => {
-          console.log(res);
-
-          this.editUserInline(item.id);
-          this.afterSubmit(res);
-        })
-        .catch((err) => {
-          console.log(err);
-
-          this.$toasted
-            .error("Error updating user", {
-              theme: "bubble",
-              position: "top-right",
-              duration: 5000,
-              className: "mytoast",
-              type: "error",
-              iconPack: "mdi",
-              icon: {
-                name: "eye-off",
-                after: true,
-              },
-            })
-            .goAway(3000);
-        });
-      //   }
+    headers() {
+      const h = [
+        { text: "Patient", value: "name_en", mobile: "title" },
+        { text: "Phone", value: "phone" },
+        { text: "Email", value: "email" },
+      ];
+      if (this.isAdmin) h.push({ text: "Referring doctor", value: "doctor" });
+      h.push({ text: "Gender", value: "gender", mobile: "chip" });
+      return h;
     },
-    afterSubmit(res) {
-      console.log(res);
-
-      this.$toasted
-        .success("Patient Updated Successfully", {
-          theme: "bubble",
-          position: "top-right",
-          duration: 5000,
-          className: "mytoast",
-          type: "success",
-          iconPack: "mdi",
-          icon: {
-            name: "eye-off",
-            after: true,
-          },
-        })
-        .goAway(3000);
+    rowActions() {
+      return [
+        { key: "view", icon: "mdi-account-details-outline", label: "Open profile" },
+        { key: "edit", icon: "mdi-pencil-outline", label: "Edit" },
+        {
+          key: "delete",
+          icon: "mdi-trash-can-outline",
+          label: "Delete",
+          divider: true,
+          show: this.isAdmin,
+          confirmTitle: "Delete patient?",
+          confirmText: "The patient record will be removed. This cannot be undone.",
+        },
+      ];
+    },
+    filtered() {
+      const g = this.genderOptions[this.genderIdx] ? this.genderOptions[this.genderIdx].value : null;
+      return this.items.filter(
+        (p) =>
+          (!g || p.gender === g) &&
+          (!this.doctorFilter || p.doctorId === this.doctorFilter)
+      );
+    },
+    subtitle() {
+      if (this.loading && !this.items.length) return "Loading patients...";
+      const n = this.items.length;
+      return n + (n === 1 ? " patient" : " patients");
+    },
+  },
+  watch: {
+    genderIdx() {
+      this.resetPage();
+    },
+    doctorFilter() {
+      this.resetPage();
     },
   },
   created() {
-    // this.$toast.show("Loading table in...");
-    this.$store.dispatch("patient/getPatients").then((res) => {
-      this.fetchUsers(res.data);
-      this.loading = false;
-      this.$toasted
-        .success("Patients List loaded", {
-          position: "top-center",
-          className: "mytoast",
-          type: "info",
-          iconPack: "mdi",
-          icon: {
-            name: "check-circle-outline",
-            after: true,
-          },
-        })
-        .goAway(3000);
-      //   console.log(this.$toasted);
-    });
-    this.loadPatientsDoctors();
+    this.load();
+    if (this.isAdmin) this.loadDoctors();
   },
-
-  computed: {},
+  methods: {
+    resetPage() {
+      this.options = Object.assign({}, this.options, { page: 1 });
+    },
+    load() {
+      this.loading = true;
+      this.error = null;
+      return this.$store
+        .dispatch("patient/getPatients")
+        .then((res) => {
+          const rows = (res && res.data) || [];
+          this.items = rows.map((p) => ({
+            id: p.id,
+            name_en: p.name_en || "",
+            name_ar: p.name_ar || "",
+            phone: p.telephone || "",
+            whatsapp: p.whatsapp || "",
+            email: p.email || "",
+            gender: p.gender === "Male" || p.gender === "Female" ? p.gender : "",
+            doctor: p.user ? p.user.name : "",
+            doctorId: p.user ? p.user.id : null,
+            initials: initialsOf(p.name_en || p.name_ar),
+            color: COLORS[(p.id || 0) % COLORS.length],
+          }));
+        })
+        .catch((err) => {
+          this.error = err;
+        })
+        .then(() => {
+          this.loading = false;
+        });
+    },
+    loadDoctors() {
+      this.$store
+        .dispatch("scanRequest/getPatientDoctorList", true)
+        .then((res) => {
+          this.doctors = (res && res.doctors) || [];
+        })
+        .catch(() => {
+          this.doctors = [];
+        });
+    },
+    openProfile(item) {
+      this.$router.push({
+        name: this.profileRoute,
+        params: { id: item.id, name: (item.name_en || "patient").replace(/\s+/g, "-") },
+      });
+    },
+    onAction(key, item) {
+      if (key === "view") this.openProfile(item);
+      else if (key === "edit") {
+        this.editItem = item;
+        this.editOpen = true;
+      } else if (key === "delete") this.remove(item);
+    },
+    onEdited() {
+      this.editOpen = false;
+      this.load();
+    },
+    remove(item) {
+      return this.$store
+        .dispatch("patient/patientDelete", item.id)
+        .then(() => {
+          this.items = this.items.filter((p) => p.id !== item.id);
+          this.$gds.toast("Patient deleted", "success");
+        })
+        .catch((err) => this.$gds.error(err));
+    },
+  },
 };
 </script>
 
 <style lang="scss" scoped>
-.action {
+.gds-btn44 {
+  min-height: 44px;
+}
+.gds-pt-name {
   display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  &__text {
+    min-width: 0;
+    line-height: 1.3;
+  }
+  &__en {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  &__ar {
+    font-size: 0.8125rem;
+    color: rgba(0, 0, 0, 0.6);
+    overflow-wrap: anywhere;
+  }
 }
-.btn-action {
-  flex: 1;
+.gds-pt-avatar {
+  flex: 0 0 auto;
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
-.username {
-  color: rgb(73, 32, 255);
+.gds-pt-link {
+  color: inherit;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  &:hover {
+    color: #138012;
+    text-decoration: underline;
+  }
 }
-.name_ar {
-  color: rgb(73, 32, 255);
+.gds-pt-doctor {
+  max-width: 280px;
+  min-width: 200px;
+  flex: 1 1 200px;
 }
-.username:hover {
-  color: rgb(2, 185, 84);
-  cursor: pointer;
-}
-.index {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-}
-.title {
-  width: 100%;
-  display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-}
-.search {
-  width: 100%;
-  display: flex;
-  flex-direction: row;
-  justify-content: flex-end;
-}
-.space {
-  flex-grow: 3;
-  line-height: 1rem;
+.gds-pt-dialog__bar {
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
 }
 </style>

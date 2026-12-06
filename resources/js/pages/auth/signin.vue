@@ -96,13 +96,9 @@
             class="mt-0 pt-0"
             :disabled="loading"
           ></v-checkbox>
-          <a
-            href="#"
-            class="gs-signin__link"
-            @click.prevent="showForgot = !showForgot"
-            :aria-expanded="showForgot ? 'true' : 'false'"
-            >{{ $t("login.forgot") }}</a
-          >
+          <router-link :to="{ name: 'forgot' }" class="gs-signin__link">{{
+            $t("login.forgot")
+          }}</router-link>
         </div>
 
         <v-alert

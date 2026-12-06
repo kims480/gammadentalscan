@@ -76,6 +76,20 @@ const routes = [
         name: "logout"
     },
     {
+        path: "/forgot-password",
+        meta: { layout: "auth", guard: "guest" },
+        component: () =>
+            import(/* webpackChunkName: 'auth' */ "@/pages/auth/forgot"),
+        name: "forgot"
+    },
+    {
+        path: "/password/reset/:token",
+        meta: { layout: "auth", guard: "guest" },
+        component: () =>
+            import(/* webpackChunkName: 'auth' */ "@/pages/auth/reset"),
+        name: "reset-password"
+    },
+    {
         path: "/register", //auth/sign-in
         meta: { layout: "auth" },
         component: () =>

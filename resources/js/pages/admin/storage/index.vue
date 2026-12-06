@@ -1,656 +1,478 @@
 <template>
-  <v-container class="grey lighten-5">
-    <template v-if="notSignedIn">
-      <v-card elevation="6" dark color="green" id="login-box">
-        <v-card-title
-          class="d-flex justify-content-center"
-          style="background: darkslategray"
-          dense
-        >
-          <v-avatar size="36px">
-            <img alt="Gmail Login" src="@/assets/images/Gmail-logo.png" />
-          </v-avatar>
-          GMAIL Sign In
-        </v-card-title>
-        <v-card-text color="light-blue lighten-5"
-          >Use your Google Account</v-card-text
-        >
-        <v-card-actions class="d-flex justify-content-center">
-          <v-btn
-            right
-            color="green lighten-5 "
-            light
-            @click="handleAuthClick()"
+  <div class="gds-page drive-page">
+    <gds-page-header
+      title="Google Drive"
+      subtitle="Scan files stored on the clinic's Google Drive"
+      icon="mdi-google-drive"
+      :breadcrumbs="[{ text: 'Home', to: '/' }, { text: 'Storage' }]"
+    >
+      <template v-if="state === 'ready' && canUpload" #primary>
+        <v-btn color="primary" depressed @click="uploadDialog = true">
+          <v-icon left>mdi-cloud-upload-outline</v-icon>Upload
+        </v-btn>
+      </template>
+      <template v-if="state === 'ready'" #actions>
+        <v-btn v-if="canUpload" outlined @click="openFolderDialog">
+          <v-icon left>mdi-folder-plus-outline</v-icon>New folder
+        </v-btn>
+        <v-btn outlined :loading="setShowLoading" @click="buttonReload">
+          <v-icon left>mdi-refresh</v-icon>Refresh
+        </v-btn>
+        <v-btn outlined color="red" @click="signOut">
+          <v-icon left>mdi-logout</v-icon>Sign out
+        </v-btn>
+      </template>
+    </gds-page-header>
+
+    <!-- connecting -->
+    <div v-if="state === 'loading'" class="gds-card pa-4" aria-busy="true">
+      <p class="gds-caption mb-3">Connecting to Google Drive...</p>
+      <gds-skeleton type="lines" :rows="5" />
+    </div>
+
+    <!-- Google unavailable on this domain / script blocked -->
+    <div v-else-if="state === 'unavailable'" class="gds-card pa-4">
+      <gds-error-state
+        title="Google sign-in is unavailable"
+        message="We could not connect to Google. Sign-in may not be enabled for this web address, or Google's script is blocked by your browser or network. Please retry, or open the dashboard from the official address."
+        retry-text="Retry"
+        @retry="init"
+      />
+    </div>
+
+    <!-- sign in -->
+    <div v-else-if="state === 'signin'" class="gds-card drive-signin">
+      <v-avatar size="72" color="green lighten-5" class="mb-4">
+        <v-icon size="40" color="green darken-2">mdi-google-drive</v-icon>
+      </v-avatar>
+      <h2 class="gds-h2 mb-1">Connect your Google account</h2>
+      <p class="gds-caption mb-6">Sign in with the Google account that owns the clinic's scan folder.</p>
+      <v-btn color="primary" depressed large :loading="signingIn" @click="signIn">
+        <v-icon left>mdi-google</v-icon>Sign in with Google
+      </v-btn>
+    </div>
+
+    <!-- drive -->
+    <template v-else>
+      <!-- account + quota -->
+      <div class="gds-card drive-account">
+        <v-avatar size="44" color="green lighten-5">
+          <v-icon color="green darken-2">mdi-account-circle-outline</v-icon>
+        </v-avatar>
+        <div class="drive-account__info">
+          <div class="font-weight-medium text-truncate">{{ userName || "Google account" }}</div>
+          <div class="gds-caption">
+            {{ spanUsedQuota || "-" }} used of {{ spanTotalQuota || "-" }}
+          </div>
+        </div>
+        <v-progress-linear
+          class="drive-account__bar"
+          :value="utilization"
+          :color="utilization > 90 ? 'red' : 'green darken-1'"
+          background-color="green lighten-5"
+          rounded
+          height="8"
+          aria-label="Storage used"
+        />
+      </div>
+
+      <v-alert v-model="errorMessage" dismissible text type="error" class="mt-4 mb-0">
+        {{ errorMessageTxt }}
+      </v-alert>
+
+      <div class="gds-card mt-4 drive-main">
+        <v-tabs v-model="viewIndex" show-arrows color="primary" @change="setView">
+          <v-tab><v-icon left small>mdi-folder-outline</v-icon>My Drive</v-tab>
+          <v-tab><v-icon left small>mdi-account-multiple-outline</v-icon>Shared with me</v-tab>
+          <v-tab><v-icon left small>mdi-delete-outline</v-icon>Trash</v-tab>
+        </v-tabs>
+        <v-divider />
+
+        <div class="drive-bar">
+          <nav class="drive-crumbs" aria-label="Folder path">
+            <template v-for="(c, i) in crumbs">
+              <v-icon v-if="i > 0" :key="'s' + i" small class="drive-crumbs__sep">
+                {{ $vuetify.rtl ? "mdi-chevron-left" : "mdi-chevron-right" }}
+              </v-icon>
+              <span v-if="i === crumbs.length - 1" :key="'c' + i" class="drive-crumbs__current" aria-current="page">{{ c.text }}</span>
+              <button v-else :key="'c' + i" type="button" class="drive-crumbs__link" @click="goCrumb(i)">{{ c.text }}</button>
+            </template>
+          </nav>
+          <v-text-field
+            v-model="search"
+            outlined
+            dense
+            hide-details
+            clearable
+            label="Search this folder"
+            prepend-inner-icon="mdi-magnify"
+            class="drive-search"
+          />
+          <v-btn-toggle v-model="viewMode" mandatory dense class="drive-toggle" aria-label="Layout">
+            <v-btn value="grid" aria-label="Grid view" title="Grid view"><v-icon>mdi-view-grid-outline</v-icon></v-btn>
+            <v-btn value="list" aria-label="List view" title="List view"><v-icon>mdi-format-list-bulleted</v-icon></v-btn>
+          </v-btn-toggle>
+        </div>
+
+        <v-progress-linear v-if="setShowLoading" indeterminate color="green darken-1" height="3" />
+        <p v-if="statusMessage" class="gds-caption px-4 mb-0" role="status">{{ statusMessageTxt }}</p>
+
+        <div class="drive-content">
+          <gds-skeleton v-if="setShowLoading && !DRIVE_FILES.length" type="cards" :rows="6" />
+          <gds-empty-state
+            v-else-if="!visibleFiles.length"
+            :icon="search ? 'mdi-file-search-outline' : view === 'trash' ? 'mdi-delete-empty-outline' : 'mdi-folder-open-outline'"
+            :title="search ? 'No matching files' : view === 'trash' ? 'Trash is empty' : 'This folder is empty'"
+            :text="search ? 'Try a different name.' : view === 'drive' ? 'Upload files or create a folder to get started.' : ''"
           >
-            <v-icon left>mdi-login-variant</v-icon> Sign In
+            <v-btn v-if="!search && canUpload" color="primary" depressed @click="uploadDialog = true">
+              <v-icon left>mdi-cloud-upload-outline</v-icon>Upload files
+            </v-btn>
+          </gds-empty-state>
+
+          <!-- grid -->
+          <v-row v-else-if="viewMode === 'grid'" dense>
+            <v-col v-for="f in visibleFiles" :key="f.id" cols="6" sm="4" md="3" lg="2">
+              <div class="drive-tile">
+                <button type="button" class="drive-tile__main" :aria-label="(isFolder(f) ? 'Open folder ' : 'Open ') + f.title" @click="openItem(f)">
+                  <span class="drive-tile__thumb" :class="{ 'is-folder': isFolder(f) }">
+                    <img v-if="f.thumbnailLink && !isFolder(f)" :src="f.thumbnailLink" :alt="''" loading="lazy" referrerpolicy="no-referrer" />
+                    <v-icon v-else size="52" :color="iconColor(f)">{{ fileIcon(f) }}</v-icon>
+                  </span>
+                  <span class="drive-tile__title">{{ f.title }}</span>
+                  <span class="drive-tile__meta">{{ isFolder(f) ? "Folder" : sizeText(f) }}</span>
+                </button>
+                <v-menu bottom offset-y left>
+                  <template v-slot:activator="{ on, attrs }">
+                    <v-btn icon small class="drive-tile__menu" v-bind="attrs" :aria-label="'Actions for ' + f.title" :title="'Actions for ' + f.title" v-on="on">
+                      <v-icon>mdi-dots-vertical</v-icon>
+                    </v-btn>
+                  </template>
+                  <v-list dense>
+                    <v-list-item v-for="a in fileActions(f)" :key="a.key" @click="menuAction(a.key, f)">
+                      <v-list-item-icon class="me-3"><v-icon :color="a.danger ? 'red' : undefined">{{ a.icon }}</v-icon></v-list-item-icon>
+                      <v-list-item-title :class="{ 'red--text': a.danger }">{{ a.label }}</v-list-item-title>
+                    </v-list-item>
+                  </v-list>
+                </v-menu>
+              </div>
+            </v-col>
+          </v-row>
+
+          <!-- list -->
+          <gds-data-list
+            v-else
+            :headers="listHeaders"
+            :items="listItems"
+            :searchable="false"
+            :items-per-page="25"
+            @row-click="r => openItem(r.file)"
+          >
+            <template #item.title="{ item }">
+              <span class="drive-row-name">
+                <v-icon :color="iconColor(item.file)" class="me-2">{{ fileIcon(item.file) }}</v-icon>
+                <span>{{ item.title }}</span>
+              </span>
+            </template>
+            <template #actions="{ item }">
+              <gds-row-actions :actions="fileActions(item.file)" :item="item.file" @action="doAction" />
+            </template>
+          </gds-data-list>
+        </div>
+      </div>
+    </template>
+
+    <!-- upload progress -->
+    <v-card v-if="showUploadProgress" class="drive-progress" elevation="8" role="status">
+      <v-card-text class="pb-2">
+        <div class="d-flex align-center mb-2">
+          <v-icon color="green darken-2" class="me-2">mdi-cloud-upload-outline</v-icon>
+          <span class="font-weight-medium">Uploading...</span>
+        </div>
+        <v-progress-linear :value="percentageValue" color="green darken-1" height="10" rounded striped />
+        <div class="gds-caption mt-1 text-truncate">{{ uploadPercentageTxt }}</div>
+      </v-card-text>
+    </v-card>
+
+    <!-- upload dialog -->
+    <v-dialog v-model="uploadDialog" max-width="560" :fullscreen="$vuetify.breakpoint.xsOnly" scrollable>
+      <v-card>
+        <v-card-title class="d-flex">
+          Upload files
+          <v-spacer />
+          <v-btn icon aria-label="Close" title="Close" @click="uploadDialog = false"><v-icon>mdi-close</v-icon></v-btn>
+        </v-card-title>
+        <v-card-text>
+          <div
+            class="drive-drop"
+            :class="{ 'is-over': dragOver }"
+            @dragover.prevent="dragOver = true"
+            @dragleave.prevent="dragOver = false"
+            @drop.prevent="onDrop"
+          >
+            <v-icon size="44" color="green darken-1">mdi-cloud-upload-outline</v-icon>
+            <p class="mb-2 mt-2">Drag files here or</p>
+            <v-btn outlined color="primary" @click="$refs.picker.click()">Choose files</v-btn>
+            <input ref="picker" type="file" multiple class="drive-picker" @change="onPick" />
+          </div>
+          <ul v-if="files.length" class="drive-files">
+            <li v-for="(f, i) in files" :key="f.name + i">
+              <v-icon class="me-2" small>mdi-file-outline</v-icon>
+              <span class="drive-files__name">{{ f.name }}</span>
+              <span class="gds-caption mx-2">{{ formatBytes(f.size) }}</span>
+              <v-btn icon small :aria-label="'Remove ' + f.name" :title="'Remove ' + f.name" @click="files.splice(i, 1)">
+                <v-icon small>mdi-close</v-icon>
+              </v-btn>
+            </li>
+          </ul>
+        </v-card-text>
+        <v-card-actions class="pa-4">
+          <v-spacer />
+          <v-btn text @click="uploadDialog = false">Cancel</v-btn>
+          <v-btn color="primary" depressed :disabled="!files.length" @click="startUpload">
+            Upload {{ files.length ? files.length + (files.length === 1 ? " file" : " files") : "" }}
           </v-btn>
         </v-card-actions>
       </v-card>
-    </template>
+    </v-dialog>
 
-    <template v-if="driveBox">
-      <v-alert
-        v-model="showUploadProgress"
-        transition="slide-y-reverse-transition"
-        dismissible
-        color="cyan"
-        border="left"
-        elevation="2"
-        colored-border
-        icon="mdi-cloud-upload"
-        class="proress-upload"
-      >
-        <v-progress-linear
-          color="light-green darken-4"
-          height="10"
-          :value="percentageValue"
-          striped
-        ></v-progress-linear>
-        <span>{{ uploadPercentageTxt }}</span>
-      </v-alert>
-      <v-sheet transition="slide-y-transition" id="drive-box">
-        <v-row>
-          <v-col cols="12" md="4">
-            <v-card class="pa-2" outlined tile>
-              <div class="w3-display-container">
-                <span>
-                  <img
-                    src="./../../../assets/images/google_drive_logo.png"
-                    alt="Avatar"
-                  />
-                </span>
-                <span
-                  ><v-btn
-                    class="ma-2"
-                    color="error"
-                    right
-                    dense
-                    icon
-                    dark
-                    @click="handleSignoutClick"
-                  >
-                    <v-icon dark left>mdi-exit-to-app </v-icon>
-                  </v-btn>
-                </span>
-              </div>
+    <!-- new folder dialog -->
+    <v-dialog v-model="folderDialog" max-width="420">
+      <v-card>
+        <v-form ref="folderForm" @submit.prevent="createFolder">
+          <v-card-title>New folder</v-card-title>
+          <v-card-text>
+            <v-text-field
+              v-model="newFolderName"
+              label="Folder name"
+              outlined
+              dense
+              autofocus
+              counter="100"
+              :rules="[v => !!(v && v.trim()) || 'Enter a folder name', v => !v || v.length <= 100 || 'Use 100 characters or fewer']"
+            />
+          </v-card-text>
+          <v-card-actions class="pa-4">
+            <v-spacer />
+            <v-btn text @click="folderDialog = false">Cancel</v-btn>
+            <v-btn type="submit" color="primary" depressed>Create</v-btn>
+          </v-card-actions>
+        </v-form>
+      </v-card>
+    </v-dialog>
 
-              <v-container>
-                <div class="w3-container">
-                  <p>
-                    <template v-if="errorMessage">
-                      <v-alert
-                        v-model="errorMessage"
-                        transition="slide-y-reverse-transition"
-                        dismissible
-                        border="top"
-                        dense
-                        text
-                        type="error"
-                        class="notif-message"
-                        id="error-message"
-                        >{{ errorMessageTxt }}
-                      </v-alert>
-                    </template>
-                    <template v-if="statusMessage">
-                      <v-alert
-                        v-model="statusMessage"
-                        transition="slide-y-reverse-transition"
-                        dismissible
-                        dense
-                        type="info"
-                        class="notif-message"
-                        id="status-message"
-                        >{{ statusMessageTxt }}</v-alert
-                      >
-                    </template>
-                  </p>
-                  <template v-if="setShowLoading">
-                    <div id="drive-box-loading">
-                      <div id="loading-wrapper">
-                        <div id="loading">
-                          <img src="./../../../assets/images/loading.gif" />
-                        </div>
-                      </div>
-                    </div>
-                  </template>
-                  <hr />
-                  <p class="w3-large">
-                    <b
-                      >Welcome <span id="span-name">{{ userName }}</span></b
-                    >
-                  </p>
-                  <v-list dense>
-                    <v-list-item>
-                      <v-list-item-content class="file-info-title"
-                        >Total Storage:</v-list-item-content
-                      >
-                      <v-list-item-content
-                        class="align-end file-info-value"
-                        style="color: blue"
-                      >
-                        {{ spanTotalQuota }}
-                      </v-list-item-content>
-                    </v-list-item>
+    <!-- details dialog -->
+    <v-dialog v-model="detailsDialog" max-width="480">
+      <v-card v-if="detailFile">
+        <v-card-title class="d-flex align-start">
+          <v-icon class="me-2" :color="iconColor(detailFile)">{{ fileIcon(detailFile) }}</v-icon>
+          <span class="drive-details-title">{{ detailFile.title }}</span>
+          <v-spacer />
+          <v-btn icon aria-label="Close" title="Close" @click="detailsDialog = false"><v-icon>mdi-close</v-icon></v-btn>
+        </v-card-title>
+        <v-card-text>
+          <dl class="drive-dl">
+            <dt>Type</dt><dd>{{ isFolder(detailFile) ? "Folder" : detailFile.fileExtension || "File" }}</dd>
+            <dt>Size</dt><dd>{{ isFolder(detailFile) ? "-" : sizeText(detailFile) }}</dd>
+            <dt>Owner</dt><dd>{{ ownerOf(detailFile) }}</dd>
+            <dt>Created</dt><dd>{{ fmtDate(detailFile.createdDate) }}</dd>
+            <dt>Modified</dt><dd>{{ fmtDate(detailFile.modifiedDate) }}</dd>
+          </dl>
+        </v-card-text>
+        <v-card-actions class="pa-4">
+          <v-btn v-if="detailFile.alternateLink" text color="primary" :href="detailFile.alternateLink" target="_blank" rel="noopener">
+            <v-icon left>mdi-open-in-new</v-icon>Open in Google Drive
+          </v-btn>
+          <v-spacer />
+          <v-btn text @click="detailsDialog = false">Close</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
-                    <v-list-item>
-                      <v-list-item-content class="file-info-title"
-                        >Used Storage:</v-list-item-content
-                      >
-                      <v-list-item-content class="align-end file-info-value">
-                        {{ spanUsedQuota }}
-                      </v-list-item-content>
-                    </v-list-item>
-                  </v-list>
-                </div>
-                <v-progress-linear
-                  :active="active"
-                  :background-opacity="opacity"
-                  :bottom="bottom"
-                  :buffer-value="buffer"
-                  :height="height"
-                  :indeterminate="indeterminate"
-                  :query="query"
-                  :rounded="rounded"
-                  :stream="stream"
-                  :striped="striped"
-                  :top="top"
-                  :value="utilization"
-                  background-color="success"
-                  color="light-blue"
-                ></v-progress-linear>
-              </v-container>
-              <v-divider class="mx-3"></v-divider>
-              <div class="text-center">
-                <!-- refresh -->
-                <v-tooltip top>
-                  <template v-slot:activator="{ on, attrs }">
-                    <v-btn
-                      class="ma-2"
-                      icon
-                      text
-                      color="green"
-                      v-bind="attrs"
-                      v-on="on"
-                      dark
-                      @click="buttonReload"
-                    >
-                      <v-icon dark right>mdi-refresh </v-icon>
-                    </v-btn>
-                  </template>
-                  <span>Refresh</span>
-                </v-tooltip>
-                <template v-if="optBtn">
-                  <!-- addFolder -->
-                  <v-tooltip top>
-                    <template v-slot:activator="{ on, attrs }">
-                      <v-btn
-                        class="ma-2"
-                        text
-                        icon
-                        color="green"
-                        v-bind="attrs"
-                        v-on="on"
-                        @click="addFolder = !addFolder"
-                        dark
-                      >
-                        <v-icon dark>mdi-folder-multiple-plus </v-icon>
-                      </v-btn>
-                    </template>
-                    <span>Add Folder</span>
-                  </v-tooltip>
-                  <!-- addFiles -->
-                  <v-tooltip top>
-                    <template v-slot:activator="{ on, attrs }">
-                      <v-btn
-                        class="ma-2"
-                        text
-                        icon
-                        color="green"
-                        v-bind="attrs"
-                        v-on="on"
-                        @click="addFiles = !addFiles"
-                        dark
-                      >
-                        <v-icon dark>mdi-file-plus </v-icon>
-                      </v-btn>
-                    </template>
-                    <span>Add Files</span>
-                  </v-tooltip>
-                </template>
-                <!-- share -->
-                <v-tooltip v-if="shareBtn" top>
-                  <template v-slot:activator="{ on, attrs }">
-                    <v-btn
-                      class="ma-2"
-                      text
-                      icon
-                      v-bind="attrs"
-                      v-on="on"
-                      color="blue lighten-2"
-                      @click="handleShareTrash('Shared')"
-                    >
-                      <v-icon>mdi-share-variant </v-icon>
-                    </v-btn>
-                  </template>
-                  <span>Share</span>
-                </v-tooltip>
-                <!-- Trash -->
-                <v-tooltip v-if="trashBtn" top>
-                  <template v-slot:activator="{ on, attrs }">
-                    <v-btn
-                      class="ma-2"
-                      text
-                      icon
-                      v-bind="attrs"
-                      v-on="on"
-                      color="red lighten-2"
-                      @click="handleShareTrash('Trashed')"
-                    >
-                      <v-icon>mdi-trash-can</v-icon>
-                    </v-btn>
-                  </template>
-                  <span>Trash</span>
-                </v-tooltip>
-              </div>
-
-              <v-divider class="mx-4"></v-divider>
-
-              <v-text-field
-                v-if="addFolder"
-                append-outer-icon="mdi-folder-plus"
-                @click:append-outer="btnAddFolder"
-                v-model="newFolderName"
-              >
-                <!-- <v-icon slot="prepend" color="green">mdi-minus</v-icon> -->
-              </v-text-field>
-              <template v-if="addFiles">
-                <div class="file-upload">
-                  <v-file-input
-                    v-model="files"
-                    color="light-green accent-4"
-                    counter
-                    clearable
-                    dense
-                    outlined
-                    v-if="addFiles"
-                    label="Add Files"
-                    multiple
-                    placeholder="Select your files"
-                    prepend-icon="mdi-paperclip"
-                    :show-size="1000"
-                  >
-                    <template v-slot:selection="{ index, text }">
-                      <v-chip
-                        v-if="index < 3"
-                        color="green accent-4"
-                        dark
-                        label
-                        small
-                      >
-                        {{ text }}
-                      </v-chip>
-
-                      <span
-                        v-else-if="index === 3"
-                        class="overline grey--text text--darken-3 mx-2"
-                      >
-                        +{{ files.length - 3 }} File(s)
-                      </span>
-                    </template>
-                  </v-file-input>
-                  <!-- upload -->
-                  <v-btn
-                    class="ma-2 white--text upload-btn"
-                    depressed
-                    :disabled="files.length == 0"
-                    color="blue-grey"
-                    @click="workerfUpload"
-                  >
-                    Upload
-                    <v-icon right>mdi-cloud-upload</v-icon>
-                  </v-btn>
-                </div>
-              </template>
-              <div id="box-info" v-show="boxInfo">
-                <v-card class="info-form">
-                  <v-card-title class="subheading font-weight-bold">
-                    File Info
-                    <div class="close-x" @click="hideFileInfo">
-                      <img
-                        id="imgCloseInfo"
-                        class="imgClose"
-                        src="./../../../assets/images/button_close.png"
-                        alt="close"
-                      />
-                    </div>
-                  </v-card-title>
-
-                  <v-divider></v-divider>
-
-                  <v-list dense>
-                    <v-list-item>
-                      <v-list-item-content class="file-info-title"
-                        >Created Date:</v-list-item-content
-                      >
-                      <v-list-item-content class="align-end file-info-value">
-                        {{ fileCreatedDate }}
-                      </v-list-item-content>
-                    </v-list-item>
-
-                    <v-list-item>
-                      <v-list-item-content class="file-info-title"
-                        >Modified Date:
-                      </v-list-item-content>
-                      <v-list-item-content class="align-end file-info-value">
-                        {{ fileModifiedDate }}
-                      </v-list-item-content>
-                    </v-list-item>
-
-                    <v-list-item>
-                      <v-list-item-content class="file-info-title"
-                        >Owner:</v-list-item-content
-                      >
-                      <v-list-item-content class="align-end file-info-value">
-                        {{ fileOwner }}
-                      </v-list-item-content>
-                    </v-list-item>
-
-                    <v-list-item>
-                      <v-list-item-content class="file-info-title"
-                        >ID:</v-list-item-content
-                      >
-                      <v-list-item-content class="align-end file-info-value">
-                        {{ fileId }}
-                      </v-list-item-content>
-                    </v-list-item>
-
-                    <v-list-item>
-                      <v-list-item-content class="file-info-title"
-                        >Title:</v-list-item-content
-                      >
-                      <v-list-item-content class="align-end file-info-value">
-                        {{ fileTitle }}
-                      </v-list-item-content>
-                    </v-list-item>
-
-                    <v-list-item>
-                      <v-list-item-content class="file-info-title"
-                        >Size:</v-list-item-content
-                      >
-                      <v-list-item-content class="align-end file-info-value">
-                        {{ fileSize }}
-                      </v-list-item-content>
-                    </v-list-item>
-
-                    <v-list-item>
-                      <v-list-item-content class="file-info-title"
-                        >Extension:</v-list-item-content
-                      >
-                      <v-list-item-content class="align-end file-info-value">
-                        {{ fileExtension }}
-                      </v-list-item-content>
-                    </v-list-item>
-                  </v-list>
-                </v-card>
-              </div>
-            </v-card>
-          </v-col>
-          <v-col cols="12" md="8">
-            <v-card class="mx-auto" shaped>
-              <v-breadcrumbs :items="spanNavigation">
-                <template v-slot:item="{ item }">
-                  <v-breadcrumbs-item>
-                    <span class="folder-name"
-                      ><a
-                        :spanCreatedDate="item.createdDate"
-                        :spanModifiedDate="item.modifiedDate"
-                        :spanOwner="item.Owner"
-                        :spanSize="item.Size"
-                        :spanExtension="item.Extension"
-                        :spanTitle="item.text"
-                        :data-id="item.folderId"
-                        :data-level="item.Level"
-                        :folderPermission="item.Permission"
-                        @click="bb"
-                      >
-                        {{ item.text.toUpperCase() }}</a
-                      ></span
-                    >
-                  </v-breadcrumbs-item>
-                </template>
-                <template v-slot:divider>
-                  <v-icon>mdi-forward</v-icon>
-                </template>
-              </v-breadcrumbs>
-            </v-card>
-
-            <v-card
-              class="w3-container w3-card w3-white my-4"
-              id="drive-content"
-              raised
-            >
-              <template v-if="DRIVE_FILES.length > 0">
-                <div
-                  v-for="(file, index) in DRIVE_FILES"
-                  :key="index"
-                  :class="
-                    file.mimeType == 'application/vnd.google-apps.folder'
-                      ? 'folder' + '-box'
-                      : 'file' + '-box'
-                  "
-                >
-                  <template v-if="file.fileType == 'folder'">
-                    <a
-                      class="folder-icon"
-                      :data-file-counter="index"
-                      :data-level="file.level"
-                      :data-parent="file.parentID"
-                      :data-size="file.fileSize"
-                      :data-id="file.id"
-                      @click="browseFolder(file, index)"
-                      :title="
-                        file.fileType != 'file'
-                          ? 'Browse ' + file.title
-                          : file.title
-                      "
-                      :data-name="file.title"
-                      :data-has-permission="file.hasPermission"
-                    >
-                      <div class="image-preview">
-                        <img src="./../../../assets/images/folder.png" />
-                      </div>
-                    </a>
-                  </template>
-                  <template v-else>
-                    <template v-if="file.fileType !== 'folder'">
-                      <template v-if="file.thumbnailLink">
-                        <div class="image-icon" :data-file-counter="index">
-                          <div class="image-preview">
-                            <a
-                              :href="file.thumbnailLink.replace('s220', 's800')"
-                              :data-lightbox="'image-' + index"
-                            >
-                              <img :src="file.thumbnailLink" />
-                            </a>
-                          </div>
-                        </div>
-                      </template>
-                      <template v-else>
-                        <template v-if="isFileExtension(file)">
-                          <div class="file-icon" :data-file-counter="index">
-                            <div class="image-preview">
-                              <img
-                                :src="
-                                  './../../../assets/images/' +
-                                  file.fileExtension +
-                                  '-icon.png'
-                                "
-                              />
-                            </div>
-                          </div>
-                        </template>
-                        <template v-else>
-                          <div class="file-icon" :data-file-counter="index">
-                            <div class="image-preview">
-                              <img
-                                src="./../../../assets/images/undefined-icon.png"
-                              />
-                            </div>
-                          </div>
-                        </template>
-                      </template>
-                    </template>
-                  </template>
-                  <div class="item-title">{{ file.title }}</div>
-                  <div class="button-box">
-                    <template v-if="file.fileType !== 'folder'">
-                      <v-icon
-                        class="button-download"
-                        title="Download"
-                        :data-id="file.id"
-                        @click="buttonDownload"
-                        :data-file-counter="index"
-                        >mdi-download</v-icon
-                      >
-                    </template>
-                    <v-icon
-                      class="button-info"
-                      title="Info"
-                      :data-id="file.id"
-                      @click="showFileData"
-                      :data-file-counter="index"
-                      color="indigo"
-                      >mdi-information</v-icon
-                    >
-
-                    <template v-if="file.hasPermission">
-                      <template v-if="file.labels.trashed">
-                        <template v-if="file.hasPermission">
-                          <v-icon
-                            class="button-delete"
-                            @click="buttonDelete"
-                            title="Delete"
-                            color="danger"
-                            :data-id="file.id"
-                            >mdi-delete-circle</v-icon
-                          >
-                        </template>
-                        <template v-else-if="file.fileType !== 'folder'">
-                          <v-icon
-                            class="button-delete"
-                            title="Delete"
-                            color="red"
-                            :data-id="file.id"
-                            >mdi-delete-circle</v-icon
-                          >
-                        </template>
-                        <v-icon
-                          class="button-restore"
-                          @click="buttonRestore"
-                          title="Restore"
-                          color="green"
-                          :data-id="file.id"
-                          >mdi-delete-restore</v-icon
-                        >
-                      </template>
-                      <template v-else>
-                        <template v-if="file.hasPermission">
-                          <v-icon
-                            class="button-delete"
-                            @click="buttonDelete"
-                            title="Delete"
-                            color="red"
-                            :data-id="file.id"
-                            >mdi-delete-circle</v-icon
-                          >
-                        </template>
-                        <template v-else-if="file.fileType !== 'folder'">
-                          <v-icon
-                            class="button-delete"
-                            @click="buttonDelete"
-                            title="Delete"
-                            :data-id="file.id"
-                            >mdi-delete-circle</v-icon
-                          >
-                        </template>
-                      </template>
-                    </template>
-                  </div>
-                </div>
-              </template>
-              <template v-else>
-                <div>Empty Folder</div>
-              </template>
-            </v-card>
-          </v-col>
-        </v-row>
-      </v-sheet>
-    </template>
-  </v-container>
+    <!-- preview dialog -->
+    <v-dialog v-model="previewDialog" max-width="960">
+      <v-card v-if="previewFile">
+        <v-card-title class="d-flex align-start">
+          <span class="drive-details-title">{{ previewFile.title }}</span>
+          <v-spacer />
+          <v-btn icon aria-label="Close" title="Close" @click="previewDialog = false"><v-icon>mdi-close</v-icon></v-btn>
+        </v-card-title>
+        <v-card-text class="text-center">
+          <img :src="previewUrl(previewFile)" :alt="previewFile.title" class="drive-preview" referrerpolicy="no-referrer" />
+        </v-card-text>
+        <v-card-actions class="pa-4">
+          <v-btn text color="primary" @click="download(previewFile)"><v-icon left>mdi-download</v-icon>Download</v-btn>
+          <v-spacer />
+          <v-btn text @click="previewDialog = false">Close</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+  </div>
 </template>
 
 <script>
 import gapiMixins from "@/mixins/gapiMixins.js";
+
+const FOLDER_MIME = "application/vnd.google-apps.folder";
+const VIEWS = ["drive", "shared", "trash"];
+
 export default {
-  name: "index",
+  name: "AdminStorage",
   mixins: [gapiMixins],
   data() {
     return {
       FOLDER_ID: "root",
-      absolute: false,
-      active: true,
-      opacity: 0.3,
-      bottom: false,
-      buffer: 100,
-      fixed: false,
-      height: 10,
-      indeterminate: false,
-      query: false,
-      loginBox: false,
-      driveBoxLoading: false,
-      rounded: true,
-      stream: false,
-      striped: true,
-      top: false,
-      value: 25,
-      shareBtn: true,
-      trashBtn: true,
       DELETE_FROM_TRASH: false,
-      driveInfo: false,
       userName: "",
-      spanTotalQuota: 0,
-      spanUsedQuota: 0,
+      spanTotalQuota: "",
+      spanUsedQuota: "",
       totalQuota: 0,
       usedQuota: 0,
-      fileModifiedDate: "",
-      fileCreatedDate: "",
-      fileOwner: "",
-      fileSize: "",
-      fileTitle: "",
-      fileSize: "",
-      fileId: "",
-      fileExtension: "",
       ShowSharedFiles: false,
       ShowTrashFiles: false,
-      boxInfo: false,
-      driveBreadcrumbLink: "Root",
-      items: [
-        {
-          text: "Root",
-          disabled: false,
-        },
-      ],
+      initFailed: false,
+      initTimer: null,
+      signingIn: false,
+      viewIndex: 0,
+      viewMode: "grid",
+      search: "",
+      uploadDialog: false,
+      dragOver: false,
+      folderDialog: false,
+      detailsDialog: false,
+      detailFile: null,
+      previewDialog: false,
+      previewFile: null,
+      listHeaders: [
+        { text: "Name", value: "title", mobile: "title" },
+        { text: "Modified", value: "modified", mobile: "meta" },
+        { text: "Size", value: "size", mobile: "meta" }
+      ]
     };
   },
-  mounted() {
-    this.$store.dispatch("setOverlay");
-    if (!this.notSignedIn) {
-      this.handleClientLoad().then(() => {
-        this.getDriveFiles();
-      });
+  computed: {
+    state() {
+      if (this.driveBox) return "ready";
+      if (this.notSignedIn) return "signin";
+      if (this.initFailed) return "unavailable";
+      return "loading";
+    },
+    view() {
+      return VIEWS[this.viewIndex] || "drive";
+    },
+    canUpload() {
+      return this.view === "drive" && this.FOLDER_PERMISSION !== false;
+    },
+    utilization() {
+      return this.totalQuota > 0 ? Math.min(100, (this.usedQuota / this.totalQuota) * 100) : 0;
+    },
+    rootLabel() {
+      return { drive: "My Drive", shared: "Shared with me", trash: "Trash" }[this.view];
+    },
+    crumbs() {
+      return [{ text: this.rootLabel }].concat(
+        this.FOLDER_ARRAY.map(f => ({ text: f.text || f.Name || "Folder" }))
+      );
+    },
+    visibleFiles() {
+      const q = (this.search || "").toLowerCase().trim();
+      return (this.DRIVE_FILES || [])
+        .filter(f => !q || String(f.title || "").toLowerCase().indexOf(q) > -1)
+        .slice()
+        .sort((a, b) => {
+          const fa = this.isFolder(a) ? 0 : 1;
+          const fb = this.isFolder(b) ? 0 : 1;
+          return fa - fb || String(a.title).localeCompare(String(b.title));
+        });
+    },
+    listItems() {
+      return this.visibleFiles.map(f => ({
+        id: f.id,
+        title: f.title,
+        modified: this.fmtDate(f.modifiedDate),
+        size: this.isFolder(f) ? "-" : this.sizeText(f),
+        file: f
+      }));
     }
   },
+  watch: {
+    gapiInitError(v) {
+      if (v) this.initFailed = true;
+    },
+    errorMessage(v) {
+      if (v) {
+        this.hideLoading();
+        this.hideStatus();
+      }
+    },
+    viewMode(v) {
+      try {
+        localStorage.setItem("gds-drive-view", v);
+      } catch (e) {
+        /* storage unavailable */
+      }
+    }
+  },
+  created() {
+    try {
+      const saved = localStorage.getItem("gds-drive-view");
+      if (saved === "grid" || saved === "list") this.viewMode = saved;
+    } catch (e) {
+      /* storage unavailable */
+    }
+  },
+  mounted() {
+    this.init();
+  },
+  beforeDestroy() {
+    clearTimeout(this.initTimer);
+  },
   methods: {
+    /* ---------- connection ---------- */
+    async init() {
+      clearTimeout(this.initTimer);
+      this.initFailed = false;
+      this.gapiInitError = null;
+      this.notSignedIn = false;
+      this.errorMessage = false;
+      try {
+        await this.handleClientLoad();
+      } catch (e) {
+        this.initFailed = true;
+        return;
+      }
+      // Google never answers when the script is blocked or the origin is not allowed
+      this.initTimer = setTimeout(() => {
+        if (!this.driveBox && !this.notSignedIn) this.initFailed = true;
+      }, 15000);
+    },
+    async signIn() {
+      this.signingIn = true;
+      try {
+        await this.handleAuthClick();
+      } catch (e) {
+        const code = e && e.error;
+        const msg =
+          code === "popup_closed_by_user"
+            ? "The Google sign-in window was closed."
+            : code === "popup_blocked_by_browser"
+            ? "Your browser blocked the sign-in window. Please allow pop-ups and try again."
+            : "Google sign-in failed. Please try again.";
+        this.$gds.toast(msg, "error");
+      } finally {
+        this.signingIn = false;
+      }
+    },
+    async signOut() {
+      const ok = await this.$gds.confirm({
+        title: "Sign out of Google?",
+        text: "You will need to sign in again to browse the files.",
+        confirmText: "Sign out"
+      });
+      if (ok) this.handleSignoutClick(null, true);
+    },
+
+    /* ---------- listing (Drive logic unchanged) ---------- */
     afterButtonReload() {
       this.getDriveFiles();
     },
@@ -658,174 +480,53 @@ export default {
       this.showLoading();
       this.getDriveFiles();
     },
-    //authorize apps
     getDriveFiles() {
-      // console.log(gapi.load("drive", "v2", this.getFiles()));
       this.showStatus("Loading Google Drive files...");
       var _this = this;
-      gapi.load("client", function () {
+      gapi.load("client", function() {
         gapi.client.load("drive", "v2", _this.getFiles());
       });
     },
     showUserInfo() {
       let request = gapi.client.drive.about.get();
-
-      request.execute((resp) => {
+      request.execute(resp => {
         if (!resp.error) {
-          this.driveInfo = true;
           this.userName = resp.name;
           this.spanTotalQuota = this.formatBytes(resp.quotaBytesTotal);
           this.spanUsedQuota = this.formatBytes(resp.quotaBytesUsed);
-          this.totalQuota = resp.quotaBytesTotal;
-          this.usedQuota = resp.quotaBytesUsed;
+          this.totalQuota = Number(resp.quotaBytesTotal) || 0;
+          this.usedQuota = Number(resp.quotaBytesUsed) || 0;
         } else {
           this.showErrorMessage("Error: " + resp.error.message);
         }
       });
-      this.$store.dispatch("removeOverlay");
-    },
-
-    cloneObject(obj) {
-      if (obj === null || typeof obj !== "object") {
-        return obj;
-      }
-      var temp = obj.constructor();
-      for (var key in obj) {
-        temp[key] = this.cloneObject(obj[key]);
-      }
-      return temp;
-    },
-    ifShowSharedFiles() {
-      return this.ShowSharedFiles;
-    },
-    ifShowTrashFiles() {
-      return this.ShowTrashFiles;
-    },
-    isFileExtension(file) {
-      return;
-      file.fileExtension == "txt" ||
-        file.fileExtension == "xls" ||
-        file.fileExtension == "xlsx" ||
-        file.fileExtension == "pdf" ||
-        file.fileExtension == "ppt" ||
-        file.fileExtension == "pptx" ||
-        file.fileExtension == "csv" ||
-        file.fileExtension == "doc" ||
-        file.fileExtension == "docx";
-    },
-    hasPermission(file) {
-      return (
-        file.userPermission.role == "owner" ||
-        file.userPermission.role == "writter"
-      );
-    },
-
-    showFileData(event) {
-      console.log(event.target.dataset.id);
-      console.log(event.target.dataset.fileCounter);
-
-      const fileIndex = event.target.dataset.fileCounter;
-      // console.log(event.target.dataset["file-counter"])
-      this.fileCreatedDate = new Date(this.DRIVE_FILES[fileIndex].createdDate);
-      this.fileModifiedDate = new Date(
-        this.DRIVE_FILES[fileIndex].modifiedDate
-      );
-
-      this.fileCreatedDate = this.fileCreatedDate.toString(
-        "dddd, d MMMM yyyy h:mm:ss tt"
-      );
-
-      this.fileModifiedDate = this.fileModifiedDate.toString(
-        "dddd, d MMMM yyyy h:mm:ss tt"
-      );
-
-      this.fileOwner =
-        this.DRIVE_FILES[fileIndex].owners[0].displayName.length > 0
-          ? this.DRIVE_FILES[fileIndex].owners[0].displayName
-          : "";
-
-      this.fileTitle = this.DRIVE_FILES[fileIndex].title;
-      this.fileId = this.DRIVE_FILES[fileIndex].id;
-      this.fileSize =
-        this.DRIVE_FILES[fileIndex].fileSize == null
-          ? "N/A"
-          : this.formatBytes(this.DRIVE_FILES[fileIndex].fileSize);
-      this.fileExtension =
-        this.DRIVE_FILES[fileIndex].fileExtension == null
-          ? "N/A"
-          : this.DRIVE_FILES[fileIndex].fileExtension;
-      this.boxInfo = true;
-    },
-    hideFileInfo() {
-      this.boxInfo = false;
     },
     getFiles() {
       var query = "";
-      if (this.ifShowSharedFiles()) {
+      if (this.ShowSharedFiles) {
         this.optBtn = false;
-        this.trashBtn = false;
-        if (this.driveBreadcrumbLink == "Share") {
-          if (this.spanNavigation == "") {
-            this.driveBreadcrumbLink == "Share";
-          } else {
-            this.optBtn = false;
-            this.trashBtn = false;
-          }
-        } else {
-          this.driveBreadcrumbLink == "Share";
-        }
-
         this.DELETE_FROM_TRASH = false;
         query =
           this.FOLDER_ID == "root"
             ? "trashed=false and sharedWithMe"
             : "trashed=false and '" + this.FOLDER_ID + "' in parents";
-      } else if (this.ifShowTrashFiles()) {
+      } else if (this.ShowTrashFiles) {
         this.optBtn = false;
-        this.shareBtn = false;
         this.DELETE_FROM_TRASH = true;
-
-        if (this.driveBreadcrumbLink == "Trash") {
-          if (this.spanNavigation == "") {
-            this.driveBreadcrumbLink == "Trash";
-          } else {
-            this.optBtn = false;
-            this.shareBtn = false;
-          }
-        } else {
-          this.driveBreadcrumbLink == "Trash";
-        }
-
         query = "trashed=true";
-        //query = "starred=true";
-        //query = "trashed=true and mimeType='application/vnd.google-apps.folder'";
       } else {
-        if (this.driveBreadcrumbLink == "Trash") {
-          if (this.spanNavigation == "") {
-            this.driveBreadcrumbLink == "Root";
-          }
-        } else if (this.driveBreadcrumbLink == "Share") {
-          if (this.spanNavigation == "") {
-            this.driveBreadcrumbLink == "Root";
-          }
-        }
-
         this.DELETE_FROM_TRASH = false;
         query = "trashed=false and '" + this.FOLDER_ID + "' in parents";
         this.optBtn = true;
-        this.shareBtn = true;
-        this.trashBtn = true;
       }
-      // console.log('resp')
       var _this = this;
-      gapi.load("client", function () {
-        gapi.client.load("drive", "v2", function () {
+      gapi.load("client", function() {
+        gapi.client.load("drive", "v2", function() {
           var request = gapi.client.drive.files.list({
             maxResults: _this.NO_OF_FILES,
-            q: query,
+            q: query
           });
-          request.execute((resp) => {
-            // console.log(resp)
+          request.execute(resp => {
             if (!resp.error) {
               _this.showUserInfo();
               _this.DRIVE_FILES = resp.items;
@@ -840,959 +541,454 @@ export default {
       });
     },
     buildFiles() {
-      if (this.DRIVE_FILES.length > 0) {
+      if (this.DRIVE_FILES && this.DRIVE_FILES.length > 0) {
         for (var i = 0; i < this.DRIVE_FILES.length; i++) {
-          this.DRIVE_FILES[i].textContentURL = "";
-          this.DRIVE_FILES[i].level = (
-            parseInt(this.FOLDER_LEVEL) + 1
-          ).toString();
-          this.DRIVE_FILES[i].parentID =
-            this.DRIVE_FILES[i].parents.length > 0
-              ? this.DRIVE_FILES[i].parents[0].id
-              : "";
-          this.DRIVE_FILES[i].thumbnailLink =
-            this.DRIVE_FILES[i].thumbnailLink || "";
-          this.DRIVE_FILES[i].fileType =
-            this.DRIVE_FILES[i].fileExtension == null ? "folder" : "file";
-          this.DRIVE_FILES[i].permissionRole = this.DRIVE_FILES[
-            i
-          ].userPermission.role;
-          this.DRIVE_FILES[i].hasPermission =
-            this.DRIVE_FILES[i].permissionRole == "owner" ||
-            this.DRIVE_FILES[i].permissionRole == "writer";
-
-          if (this.DRIVE_FILES[i]["exportLinks"] != null) {
-            this.DRIVE_FILES[i].fileType = "file";
-            this.DRIVE_FILES[i].textContentURL = this.DRIVE_FILES[i][
-              "exportLinks"
-            ]["text/plain"];
+          const f = this.DRIVE_FILES[i];
+          f.textContentURL = "";
+          f.level = (parseInt(this.FOLDER_LEVEL) + 1).toString();
+          f.parentID = f.parents && f.parents.length > 0 ? f.parents[0].id : "";
+          f.thumbnailLink = f.thumbnailLink || "";
+          f.fileType = f.fileExtension == null ? "folder" : "file";
+          f.permissionRole = f.userPermission ? f.userPermission.role : "";
+          f.hasPermission = f.permissionRole == "owner" || f.permissionRole == "writer";
+          if (f["exportLinks"] != null) {
+            f.fileType = "file";
+            f.textContentURL = f["exportLinks"]["text/plain"];
           }
         }
       } else {
         this.DRIVE_FILES = [];
       }
     },
-
     OnErrorUpload() {
       this.getDriveFiles();
     },
     onCompleteDone() {
+      this.files = [];
       this.showStatus("Loading Google Drive files...");
       this.getDriveFiles();
     },
 
-    buttonRestore(event) {
-      this.showLoading();
-      this.showStatus("Restoring file in progress...");
-      var request = gapi.client.drive.files.untrash({
-        fileId: event.target.dataset.id,
-      });
-      var _this = this;
-      request.execute((resp) => {
-        _this.hideStatus();
-        if (resp.error) {
-          _this.showErrorMessage("Error: " + resp.error.message);
-        }
-        _this.getDriveFiles();
-      });
+    /* ---------- navigation ---------- */
+    setView(i) {
+      const v = VIEWS[i] || "drive";
+      this.search = "";
+      this.ShowSharedFiles = v === "shared";
+      this.ShowTrashFiles = v === "trash";
+      this.FOLDER_PERMISSION = true;
+      this.browseFolder();
     },
-    //browse folder
-    browseFolder(folder, index) {
-      // console.log(index)
-      var flag = index != null ? 0 : 1;
-      // console.log(folder.id);
-      // console.log(folder.title);
-      // console.log( parseInt(folder.level));
-      // console.log( index);
-      // console.log(this.hasPermission(folder));
-      //Clear all before Insert
-      this.fileCreatedDate = "";
-      this.fileModifiedDate = "";
-      this.fileOwner = "";
-      this.fileTitle = "";
-      this.fileId = "";
-      this.fileSize = "";
-      this.fileExtension = "";
-
-      if (typeof folder !== "undefined") {
-        this.FOLDER_ID = folder.id;
-        this.FOLDER_NAME = folder.title;
-        this.FOLDER_LEVEL = parseInt(folder.level);
-        this.FOLDER_PERMISSION = folder.hasPermission;
-
-        //-------------------------------------------------------------
-        if (flag == 0) {
-          this.FILE_COUNTER = index;
-
-          if (this.DRIVE_FILES[this.FILE_COUNTER] != null) {
-            var createdDate = new Date(
-              this.DRIVE_FILES[this.FILE_COUNTER].createdDate
-            );
-            var modifiedDate = new Date(
-              this.DRIVE_FILES[this.FILE_COUNTER].modifiedDate
-            );
-            this.fileCreatedDate = createdDate.toString(
-              "dddd, d MMMM yyyy h:mm:ss tt"
-            );
-
-            this.fileModifiedDat;
-            modifiedDate.toString("dddd, d MMMM yyyy h:mm:ss tt");
-
-            this.fileOwner =
-              this.DRIVE_FILES[this.FILE_COUNTER].owners[0].displayName.length >
-              0
-                ? this.DRIVE_FILES[this.FILE_COUNTER].owners[0].displayName
-                : "";
-
-            this.fileTitle = this.DRIVE_FILES[this.FILE_COUNTER].title;
-            this.fileId = this.DRIVE_FILES[this.FILE_COUNTER].title;
-            this.fileSize =
-              this.DRIVE_FILES[this.FILE_COUNTER].fileSize == null
-                ? "N/A"
-                : this.formatBytes(
-                    this.DRIVE_FILES[this.FILE_COUNTER].fileSize
-                  );
-
-            this.fileExtension = this.DRIVE_FILES[
-              this.FILE_COUNTER
-            ].fileExtension;
-          }
-        } else {
-          var createdDate = new Date(folder.createdDate);
-          var modifiedDate = new Date(folder.modifiedDate);
-          this.fileCreatedDate = createdDate.toString(
-            "dddd, d MMMM yyyy h:mm:ss tt"
-          );
-
-          this.fileModifiedDate = modifiedDate.toString(
-            "dddd, d MMMM yyyy h:mm:ss tt"
-          );
-
-          this.fileOwner = folder.owner;
-          this.FOLDER_PERMISSION = folder.folderPermission;
-
-          this.fileTitle = folder.title;
-          this.fileId = folder.title;
-          this.fileSize = this.formatBytes(folder.fileSize);
-
-          this.fileExtension = folder.fileExtension;
-        }
-      }
-      //-----------------------------------------------------------------------------------------------------------
-      if (
-        typeof this.FOLDER_NAME === "undefined" ||
-        typeof folder === "undefined"
-      ) {
+    browseFolder(folder) {
+      if (typeof folder === "undefined") {
         this.FOLDER_NAME = "";
         this.FOLDER_ID = "root";
         this.FOLDER_LEVEL = 0;
         this.FOLDER_PERMISSION = true;
         this.FOLDER_ARRAY = [];
-        this.boxInfo = false;
       } else {
-        if (
-          this.FOLDER_LEVEL == this.FOLDER_ARRAY.length &&
-          this.FOLDER_LEVEL > 0
-        ) {
-          //do nothing
+        this.FOLDER_ID = folder.id;
+        this.FOLDER_NAME = folder.title;
+        this.FOLDER_LEVEL = parseInt(folder.level);
+        this.FOLDER_PERMISSION = folder.hasPermission;
+        if (this.FOLDER_LEVEL == this.FOLDER_ARRAY.length && this.FOLDER_LEVEL > 0) {
+          // already the last crumb
         } else if (this.FOLDER_LEVEL < this.FOLDER_ARRAY.length) {
-          var tmpArray = this.cloneObject(this.FOLDER_ARRAY);
-          this.FOLDER_ARRAY = [];
-
-          for (var i = 0; i < tmpArray.length; i++) {
-            this.FOLDER_ARRAY.push(tmpArray[i]);
-            if (tmpArray[i].Level >= this.FOLDER_LEVEL) {
-              break;
-            }
+          const kept = [];
+          for (var i = 0; i < this.FOLDER_ARRAY.length; i++) {
+            kept.push(this.FOLDER_ARRAY[i]);
+            if (this.FOLDER_ARRAY[i].Level >= this.FOLDER_LEVEL) break;
           }
+          this.FOLDER_ARRAY = kept;
         } else {
-          //breadcrumb navigation data insert
-          var fd = {
+          this.FOLDER_ARRAY.push({
             Name: this.FOLDER_NAME,
             folderId: this.FOLDER_ID,
             Level: this.FOLDER_LEVEL,
             Permission: this.FOLDER_PERMISSION,
-
-            text: this.fileTitle,
-            createdDate: this.fileCreatedDate,
-            modifiedDate: this.fileModifiedDate,
-            Owner: this.fileOwner,
-
-            Size: this.fileSize,
-            Extension: this.fileExtension,
-          };
-          this.FOLDER_ARRAY.push(fd);
+            text: folder.title
+          });
         }
       }
-
-      this.initBread();
-      // console.log(this.items)
-      for (var i = 0; i < this.FOLDER_ARRAY.length; i++) {
-        this.items.push(this.FOLDER_ARRAY[i]);
-        // console.log(this.FOLDER_ARRAY[i])
-        // console.log(this.items)
-      }
-      // console.log(this.items)
-
+      this.search = "";
       this.showLoading();
       this.showStatus("Loading Google Drive files...");
       this.getDriveFiles();
     },
-    bb(event) {
-      if (event.target.attributes.spanTitle.value == "Root") {
-        this.browseFolder();
+    goCrumb(i) {
+      if (i === 0) return this.browseFolder();
+      const f = this.FOLDER_ARRAY[i - 1];
+      if (!f) return;
+      this.browseFolder({ id: f.folderId, title: f.text, level: f.Level, hasPermission: f.Permission });
+    },
+    openItem(f) {
+      if (this.isFolder(f)) {
+        this.browseFolder(f);
+      } else if (f.thumbnailLink && /image\//.test(f.mimeType || "")) {
+        this.previewFile = f;
+        this.previewDialog = true;
       } else {
-        const folder = {
-          id: event.target.dataset.id,
-          title: event.target.attributes.spanTitle.value,
-          level: event.target.dataset.level,
-          hasPermission: event.target.attributes.folderPermission
-            ? event.target.attributes.folderPermission.value
-            : false,
-          spanCreatedDate: event.target.attributes.spancreateddate.value,
-          spanModifiedDate: event.target.attributes.spanModifieddate.value,
-        };
-        this.browseFolder(folder);
+        this.showDetails(f);
       }
     },
-    initBread() {
-      this.items = [
-        {
-          text: this.driveBreadcrumbLink,
-        },
-      ];
-      return;
-    },
-    handleShareTrash(mode) {
-      this.driveBreadcrumbLink = mode;
-      if (mode == "Shared") {
-        this.ShowSharedFiles = !this.ShowSharedFiles;
-        this.ShowTrashFiles = false;
-      } else if (mode == "Trashed") {
-        this.ShowTrashFiles = !this.ShowTrashFiles;
-        this.ShowSharedFiles = false;
-      }
-      if (this.ShowTrashFiles == false && this.ShowSharedFiles == false) {
-        this.driveBreadcrumbLink = "Root";
-      }
-      this.getDriveFiles();
-    },
-  },
 
-  computed: {
-    message() {
-      return this.statusMessageTxt;
+    /* ---------- actions ---------- */
+    fileActions(f) {
+      const list = [];
+      if (this.isFolder(f)) list.push({ key: "open", icon: "mdi-folder-open-outline", label: "Open" });
+      else {
+        if (f.thumbnailLink && /image\//.test(f.mimeType || ""))
+          list.push({ key: "preview", icon: "mdi-eye-outline", label: "Preview" });
+        list.push({ key: "download", icon: "mdi-download-outline", label: "Download" });
+      }
+      list.push({ key: "details", icon: "mdi-information-outline", label: "Details" });
+      if (this.view === "trash" && f.hasPermission)
+        list.push({ key: "restore", icon: "mdi-delete-restore", label: "Restore" });
+      if (f.hasPermission)
+        list.push({
+          key: "delete",
+          icon: this.view === "trash" ? "mdi-delete-forever-outline" : "mdi-delete-outline",
+          label: this.view === "trash" ? "Delete forever" : "Move to trash",
+          danger: true,
+          confirmTitle: this.view === "trash" ? "Delete forever?" : "Move to trash?",
+          confirmText: this.view === "trash" ? "This permanently deletes \"" + f.title + "\"." : "\"" + f.title + "\" will be moved to the Google Drive trash."
+        });
+      return list;
     },
-    folderArray() {
-      // this.FOLDER_ARRAY.push(Promise)
+    async menuAction(key, f) {
+      if (key === "delete") {
+        const a = this.fileActions(f).find(x => x.key === "delete");
+        const ok = await this.$gds.confirm({
+          title: a.confirmTitle,
+          text: a.confirmText,
+          confirmText: a.label,
+          danger: true
+        });
+        if (!ok) return;
+      }
+      this.doAction(key, f);
     },
-    driveFiles() {
-      // this.DRIVE_FILES.push(Promise)
+    doAction(key, f) {
+      switch (key) {
+        case "open":
+          return this.browseFolder(f);
+        case "preview":
+          this.previewFile = f;
+          this.previewDialog = true;
+          return;
+        case "download":
+          return this.download(f);
+        case "details":
+          return this.showDetails(f);
+        case "restore":
+          return this.restoreFile(f);
+        case "delete":
+          return this.buttonDelete({ target: { dataset: { id: f.id } } }, true);
+      }
     },
-    utilization() {
-      return (this.usedQuota / this.totalQuota) * 100;
+    download(f) {
+      try {
+        if (f.webContentLink == null && !(f.exportLinks && f.exportLinks["text/plain"])) {
+          if (f.alternateLink) window.open(f.alternateLink, "_blank", "noopener");
+          else this.$gds.toast("This file cannot be downloaded.", "error");
+          return;
+        }
+        this.buttonDownload({ target: { dataset: { fileCounter: this.DRIVE_FILES.indexOf(f) } } });
+      } catch (e) {
+        this.$gds.toast("The download could not be started.", "error");
+      }
     },
-    spanNavigation() {
-      return this.items;
+    restoreFile(f) {
+      this.showLoading();
+      this.showStatus("Restoring file in progress...");
+      var request = gapi.client.drive.files.untrash({ fileId: f.id });
+      request.execute(resp => {
+        this.hideStatus();
+        if (resp.error) this.showErrorMessage("Error: " + resp.error.message);
+        this.getDriveFiles();
+      });
     },
-  },
+    showDetails(f) {
+      this.detailFile = f;
+      this.detailsDialog = true;
+    },
+    openFolderDialog() {
+      this.newFolderName = "";
+      this.folderDialog = true;
+      this.$nextTick(() => this.$refs.folderForm && this.$refs.folderForm.resetValidation());
+    },
+    createFolder() {
+      if (!this.$refs.folderForm.validate()) return;
+      this.newFolderName = this.newFolderName.trim();
+      this.folderDialog = false;
+      this.btnAddFolder();
+    },
 
-  created() {},
+    /* ---------- upload ---------- */
+    onPick(e) {
+      this.queueFiles(Array.from(e.target.files || []));
+      e.target.value = "";
+    },
+    onDrop(e) {
+      this.dragOver = false;
+      this.queueFiles(Array.from((e.dataTransfer && e.dataTransfer.files) || []));
+    },
+    queueFiles(list) {
+      this.files = this.files.concat(list);
+    },
+    startUpload() {
+      this.uploadDialog = false;
+      this.workerfUpload();
+    },
+
+    /* ---------- presentation helpers ---------- */
+    isFolder(f) {
+      return f.fileType === "folder" || f.mimeType === FOLDER_MIME;
+    },
+    fileIcon(f) {
+      if (this.isFolder(f)) return "mdi-folder";
+      const ext = String(f.fileExtension || "").toLowerCase();
+      const mime = String(f.mimeType || "");
+      if (/^image\//.test(mime) || ["jpg", "jpeg", "png", "gif", "bmp", "tif", "tiff", "webp"].indexOf(ext) > -1) return "mdi-file-image-outline";
+      if (/^video\//.test(mime)) return "mdi-file-video-outline";
+      if (ext === "pdf") return "mdi-file-pdf-box";
+      if (["doc", "docx"].indexOf(ext) > -1) return "mdi-file-word-outline";
+      if (["xls", "xlsx", "csv"].indexOf(ext) > -1) return "mdi-file-excel-outline";
+      if (["ppt", "pptx"].indexOf(ext) > -1) return "mdi-file-powerpoint-outline";
+      if (["zip", "rar", "7z"].indexOf(ext) > -1) return "mdi-folder-zip-outline";
+      if (ext === "txt") return "mdi-file-document-outline";
+      return "mdi-file-outline";
+    },
+    iconColor(f) {
+      if (this.isFolder(f)) return "amber darken-1";
+      const icon = this.fileIcon(f);
+      if (/pdf/.test(icon)) return "red darken-1";
+      if (/word/.test(icon)) return "blue darken-2";
+      if (/excel/.test(icon)) return "green darken-2";
+      if (/powerpoint/.test(icon)) return "orange darken-2";
+      if (/image|video/.test(icon)) return "teal";
+      return "grey darken-1";
+    },
+    sizeText(f) {
+      return f.fileSize == null ? "-" : this.formatBytes(Number(f.fileSize));
+    },
+    ownerOf(f) {
+      return f.owners && f.owners[0] && f.owners[0].displayName ? f.owners[0].displayName : "-";
+    },
+    fmtDate(d) {
+      const dt = d ? new Date(d) : null;
+      return dt && !isNaN(dt) ? dt.toLocaleString() : "-";
+    },
+    previewUrl(f) {
+      return String(f.thumbnailLink || "").replace(/=s\d+$/, "=s1000").replace("s220", "s800");
+    }
+  }
 };
 </script>
 
 <style lang="scss" scoped>
-.gdrive-logo {
-  height: 50px;
+.drive-signin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   text-align: center;
+  padding: 48px 16px;
 }
-.gdrive-breadcrumb {
-  background: light-blue;
+.drive-account {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  padding: 16px;
 }
-#login-box {
-  // font-size: medium;
-  text-align: center;
-  // padding-top: 40px;
-  // padding-bottom: 50px;
-  /* background-color: darkolivegreen; */
-  width: 400px;
-  // height: 200px;
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  box-shadow: 5px 10px #b4b4b4;
+.drive-account__info {
+  flex: 1;
+  min-width: 0;
 }
-
-.logout-link {
-  cursor: pointer;
+.drive-account__bar {
+  flex-basis: 100%;
 }
-/*************** END Google Login Box ***************/
-
-/*************** Google Drive Breadcrumb ***************/
-#drive-breadcrumb {
-  font-size: 14px;
+@media (min-width: 960px) {
+  .drive-account__bar {
+    flex-basis: 280px;
+  }
 }
-
-#drive-breadcrumb a {
-  cursor: pointer;
-  color: red;
+.drive-main {
+  overflow: hidden;
 }
-
-.breadcrumb-arrow {
-  background: url("../../../assets/images/arrow_right.png") no-repeat 0 7px;
-  display: inline-block;
-  height: 20px;
-  width: 15px;
+.drive-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
 }
-/*************** END Google Drive Breadcrumb ***************/
-
-/*************** Google Drive Box ***************/
-#drive-box {
-  /* padding: 10px;
-    margin: 10px;
-    width: 98%; */
-  box-sizing: border-box;
-  // display: none;
+.drive-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  flex: 1 1 240px;
+  min-width: 0;
+  gap: 2px;
+}
+.drive-crumbs__link {
+  min-height: 36px;
+  padding: 0 8px;
+  border-radius: 8px;
+  color: #138012;
+  font-weight: 500;
+  &:hover {
+    background: #e8f5e9;
+  }
+  &:focus-visible {
+    outline: 2px solid #138012;
+  }
+}
+.drive-crumbs__current {
+  padding: 0 8px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.drive-search {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+.drive-content {
+  padding: 8px 16px 20px;
+}
+.drive-tile {
   position: relative;
-  min-height: 150px;
+  height: 100%;
 }
-
-#transparent-wrapper {
-  display: none;
-  position: fixed;
-  top: 0%;
-  left: 0%;
+.drive-tile__main {
+  display: flex;
+  flex-direction: column;
   width: 100%;
   height: 100%;
-  background-color: #000;
-  z-index: 1001;
-  -moz-opacity: 0.35;
-  opacity: 0.35;
-  filter: alpha(opacity=35);
+  padding: 8px;
+  text-align: start;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 12px;
+  background: #fff;
+  transition: box-shadow 0.15s, border-color 0.15s;
+  &:hover {
+    border-color: #4caf50;
+    box-shadow: 0 4px 14px rgba(19, 128, 18, 0.12);
+  }
+  &:focus-visible {
+    outline: 2px solid #138012;
+    outline-offset: 2px;
+  }
 }
-
-#drive-content {
-  clear: both;
-  font-size: 15px;
-  height: 100%;
+.drive-tile__thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 110px;
+  border-radius: 8px;
+  background: #f4f7f4;
+  overflow: hidden;
+  &.is-folder {
+    background: #fff8e1;
+  }
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
 }
-
-.folder-box,
-.file-box {
-  float: left;
-  font-family: Arial;
-  width: 150px;
-  height: 150px;
-  text-align: center;
-  padding: 10px;
-  margin: 8px;
+.drive-tile__title {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  padding-inline-end: 24px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
 }
-
-.image-preview {
-  text-align: center;
-  height: 80px;
-}
-
-.image-preview img {
-  max-width: 100%;
-  height: 100%;
-  cursor: pointer;
-}
-
-.item-title {
-  word-wrap: break-word;
-  text-align: center;
+.drive-tile__meta {
   font-size: 12px;
-  color: blue;
-  white-space: nowrap;
-  width: 140px;
+  opacity: 0.6;
+}
+.drive-tile__menu {
+  position: absolute !important;
+  inset-inline-end: 6px;
+  inset-block-end: 6px;
+  width: 36px !important;
+  height: 36px !important;
+}
+.drive-row-name {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.drive-progress {
+  position: fixed;
+  inset-inline-end: 16px;
+  inset-block-end: 16px;
+  width: min(360px, calc(100vw - 32px));
+  z-index: 20;
+}
+.drive-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 32px 16px;
+  border: 2px dashed #a5d6a7;
+  border-radius: 14px;
+  background: #f6fbf6;
+  text-align: center;
+  &.is-over {
+    border-color: #138012;
+    background: #e8f5e9;
+  }
+}
+.drive-picker {
+  display: none;
+}
+.drive-files {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  li {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+  }
+}
+.drive-files__name {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
-
-#drive-menu {
-  display: inline-block;
-  float: right;
+.drive-details-title {
+  font-size: 1.1rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
-
-#drive-menu div:hover {
-  background-color: #fafccc;
-  border: solid 1px #000;
+.drive-dl {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 10px 12px;
+  margin: 0;
+  dt {
+    opacity: 0.6;
+  }
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
 }
-
-#button-share.flash {
-  background-color: green;
-  color: white;
-}
-
-#button-trash.flash {
-  background-color: orangered;
-  color: white;
-}
-
-.button-box {
-  padding-top: 10px;
-}
-
-.button-delete,
-.button-info,
-.button-download {
-  width: 20px;
-  height: 20px;
-  display: inline-block;
-  cursor: pointer;
-  margin-right: 5px;
-}
-
-/*************** END Google Drive Box ***************/
-
-/************* User Drive Information **************/
-#user-info {
-  position: absolute;
-  height: 100px;
-  right: 0;
-  width: 200px;
-  margin-top: -110px;
-  background: #338daf;
-  z-index: 99999999;
-  color: #fff;
-  padding: 5px;
-  box-sizing: border-box;
-  text-align: right;
-  font-size: 11px;
-  border-top-left-radius: 5px;
-  border-top-right-radius: 5px;
-}
-
-.user-item {
-  padding-bottom: 4px;
-}
-
-#drive-info {
-  position: absolute;
-  height: 90px;
-  right: 0;
-  width: 200px;
-  margin-top: -120px;
-  background: #338daf;
-  z-index: 99999999;
-  color: #fff;
-  padding: 5px;
-  box-sizing: border-box;
-  text-align: right;
-  font-size: 11px;
-  border-top-left-radius: 5px;
-  border-top-right-radius: 5px;
-}
-/************* END User Drive Information **************/
-
-/************* FLOATING BOX *********************/
-.float-box {
-  border-radius: 0px;
-  -webkit-box-shadow: 7px 7px 5px rgba(50, 50, 50, 0.75);
-  -moz-box-shadow: 7px 7px 5px rgba(50, 50, 50, 0.75);
-  box-shadow: 7px 7px 5px rgba(50, 50, 50, 0.75);
-  width: 400px;
-  padding: 7px 15px;
-  border: solid 1px #ccc;
-  position: fixed;
-  left: 50%;
-  margin-left: -200px;
-  top: 35%;
-  z-index: 1000000;
-  background-color: #fff;
-  display: none;
-}
-
-.close-x {
-  cursor: pointer;
-  position: absolute;
-  right: 10px;
-}
-
-.tbl-info {
-  border-left: solid 1px #ccc;
-  border-top: solid 1px #ccc;
-  margin-bottom: 10px;
-  width: 100%;
-}
-
-.tbl-info td {
-  border-right: solid 1px #ccc;
-  border-bottom: solid 1px #ccc;
-  padding: 5px 10px;
-  font-size: 11px;
-}
-
-.tbl-info td.label {
-  background: #5f5d5c;
-  color: #fff;
-  text-align: right;
-  width: 50%;
-}
-
-#text-content {
-  margin-bottom: 10px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  height: 180px;
-  border: solid 1px #ccc;
-}
-
-.text-input {
-  width: 100%;
-  margin-bottom: 10px;
-  color: forestgreen;
-  font-size: medium;
-}
-
-/************* END FLOATING BOX *********************/
-
-/*************** NOTIFICATION ******************/
-#loading-wrapper {
-  width: 100%;
-  height: 100%;
-  top: 50px;
-  left: 0;
-  position: absolute;
-}
-
-#loading {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  margin-left: -60px;
-  margin-top: -60px;
-  width: 120px;
-}
-
-#status-message {
-  // color: red;
-  // border: solid 1px #fbfbd4;
-  // background: #fbfbd4;
-  // border-radius: 5px;
-  // padding: 5px;
-  // /*position:absolute;*/
-  // right: 10px;
-  // bottom: 10px;
-  // z-index: 9999999999;
-  // font-size: 15px;
-}
-
-#error-message {
-  // border:solid 1px #f2fcb9;
-  // background:#d83813;
-  // border-radius:5px;
-  // color:#fff;
-  // padding:10px;
-  // /*position:absolute;*/
-  // left:10px;
-  // bottom:10px;
-  // z-index:9999999999;
-  // max-width:400px;
-  // border-radius:5px;
-  // display:none;
-}
-
-#upload-percentage {
-  position: absolute;
-  left: 46%;
-  top: 87%;
-  margin-left: -25px;
-  margin-top: -100px;
-  width: 301px;
-  height: 50px;
-  border-radius: 50px;
-  background: #297b07;
-  color: #fff;
-  text-align: center;
-  line-height: 50px;
-  font-weight: bold;
-  font-size: 15px;
-  display: none;
-}
-/*************** END NOTIFICATION ******************/
-
-/***************** MISC ************************/
-.button {
-  background: #3498db;
-  background-image: -webkit-linear-gradient(top, #3498db, #2980b9);
-  background-image: -moz-linear-gradient(top, #3498db, #2980b9);
-  background-image: -ms-linear-gradient(top, #3498db, #2980b9);
-  background-image: -o-linear-gradient(top, #3498db, #2980b9);
-  background-image: linear-gradient(to bottom, #3498db, #2980b9);
-  border: none;
-  -webkit-border-radius: 8;
-  -moz-border-radius: 8;
+.drive-preview {
+  max-width: 100%;
+  max-height: 70vh;
   border-radius: 8px;
-  font-family: Arial;
-  color: #ffffff;
-  font-size: 11px;
-  padding: 5px 10px;
-  text-decoration: none;
-  cursor: pointer;
-}
-
-.button:hover {
-  background: #3cb0fd;
-  background-image: -webkit-linear-gradient(top, #3cb0fd, #3498db);
-  background-image: -moz-linear-gradient(top, #3cb0fd, #3498db);
-  background-image: -ms-linear-gradient(top, #3cb0fd, #3498db);
-  background-image: -o-linear-gradient(top, #3cb0fd, #3498db);
-  background-image: linear-gradient(to bottom, #3cb0fd, #3498db);
-  text-decoration: none;
-  border: none;
-}
-
-.hide {
-  display: none;
-}
-
-.flash {
-  -webkit-animation-name: flash;
-  -webkit-animation-duration: 1s;
-  -webkit-animation-timing-function: linear;
-  -webkit-animation-iteration-count: infinite;
-  -moz-animation-name: flash;
-  -moz-animation-duration: 1s;
-  -moz-animation-timing-function: linear;
-  -moz-animation-iteration-count: infinite;
-  animation-name: flash;
-  animation-duration: 1s;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-}
-
-@-moz-keyframes flash {
-  0% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.5;
-  }
-
-  100% {
-    opacity: 1;
-  }
-}
-
-@-webkit-keyframes flash {
-  0% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.5;
-  }
-
-  100% {
-    opacity: 1;
-  }
-}
-
-@keyframes flash {
-  0% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.5;
-  }
-
-  100% {
-    opacity: 1;
-  }
-}
-/***************** END MISC ************************/
-
-.lightboxOverlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 9999;
-  background-color: black;
-  filter: progid:DXImageTransform.Microsoft.Alpha(Opacity=80);
-  opacity: 0.8;
-  display: none;
-}
-
-.lightbox {
-  position: absolute;
-  left: 0;
-  width: 100%;
-  z-index: 10000;
-  text-align: center;
-  line-height: 0;
-  font-weight: normal;
-}
-
-.lightbox .lb-image {
-  display: block;
-  height: auto;
-  max-width: inherit;
-  -webkit-border-radius: 3px;
-  -moz-border-radius: 3px;
-  -ms-border-radius: 3px;
-  -o-border-radius: 3px;
-  border-radius: 3px;
-}
-
-.lightbox a img {
-  border: none;
-}
-
-.lb-outerContainer {
-  position: relative;
-  background-color: white;
-  *zoom: 1;
-  width: 250px;
-  height: 250px;
-  margin: 0 auto;
-  -webkit-border-radius: 4px;
-  -moz-border-radius: 4px;
-  -ms-border-radius: 4px;
-  -o-border-radius: 4px;
-  border-radius: 4px;
-}
-
-.lb-outerContainer:after {
-  content: "";
-  display: table;
-  clear: both;
-}
-
-.lb-container {
-  padding: 4px;
-}
-
-.lb-loader {
-  position: absolute;
-  top: 43%;
-  left: 0;
-  height: 25%;
-  width: 100%;
-  text-align: center;
-  line-height: 0;
-}
-
-.lb-cancel {
-  display: block;
-  width: 32px;
-  height: 32px;
-  margin: 0 auto;
-  background: url(/../../../assets/images/loading.gif) no-repeat;
-}
-
-.lb-nav {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 100%;
-  width: 100%;
-  z-index: 10;
-}
-
-.lb-container > .nav {
-  left: 0;
-}
-
-.lb-nav a {
-  outline: none;
-  background-image: url("data:image/gif;base64,R0lGODlhAQABAPAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==");
-}
-
-.lb-prev,
-.lb-next {
-  height: 100%;
-  cursor: pointer;
-  display: block;
-}
-
-.lb-nav a.lb-prev {
-  width: 34%;
-  left: 0;
-  float: left;
-  background: url(/../../../assets/images/prev.png) left 48% no-repeat;
-  filter: progid:DXImageTransform.Microsoft.Alpha(Opacity=0);
-  opacity: 0;
-  -webkit-transition: opacity 0.6s;
-  -moz-transition: opacity 0.6s;
-  -o-transition: opacity 0.6s;
-  transition: opacity 0.6s;
-}
-
-.lb-nav a.lb-prev:hover {
-  filter: progid:DXImageTransform.Microsoft.Alpha(Opacity=100);
-  opacity: 1;
-}
-
-.lb-nav a.lb-next {
-  width: 64%;
-  right: 0;
-  float: right;
-  background: url(/../../../assets/images/next.png) right 48% no-repeat;
-  filter: progid:DXImageTransform.Microsoft.Alpha(Opacity=0);
-  opacity: 0;
-  -webkit-transition: opacity 0.6s;
-  -moz-transition: opacity 0.6s;
-  -o-transition: opacity 0.6s;
-  transition: opacity 0.6s;
-}
-
-.lb-nav a.lb-next:hover {
-  filter: progid:DXImageTransform.Microsoft.Alpha(Opacity=100);
-  opacity: 1;
-}
-
-.lb-dataContainer {
-  margin: 0 auto;
-  padding-top: 5px;
-  *zoom: 1;
-  width: 100%;
-  -moz-border-radius-bottomleft: 4px;
-  -webkit-border-bottom-left-radius: 4px;
-  border-bottom-left-radius: 4px;
-  -moz-border-radius-bottomright: 4px;
-  -webkit-border-bottom-right-radius: 4px;
-  border-bottom-right-radius: 4px;
-}
-
-.lb-dataContainer:after {
-  content: "";
-  display: table;
-  clear: both;
-}
-
-.lb-data {
-  padding: 0 4px;
-  color: #ccc;
-}
-
-.lb-data .lb-details {
-  width: 85%;
-  float: left;
-  text-align: left;
-  line-height: 1.1em;
-}
-
-.lb-data .lb-caption {
-  font-size: 13px;
-  font-weight: bold;
-  line-height: 1em;
-}
-
-.lb-data .lb-number {
-  display: block;
-  clear: left;
-  padding-bottom: 1em;
-  font-size: 12px;
-  color: #999999;
-}
-
-.lb-data .lb-close {
-  display: block;
-  float: right;
-  width: 30px;
-  height: 30px;
-  background: url(/../../../assets/images/close.png) top right no-repeat;
-  text-align: right;
-  outline: none;
-  filter: progid:DXImageTransform.Microsoft.Alpha(Opacity=70);
-  opacity: 0.7;
-  -webkit-transition: opacity 0.2s;
-  -moz-transition: opacity 0.2s;
-  -o-transition: opacity 0.2s;
-  transition: opacity 0.2s;
-}
-
-.lb-data .lb-close:hover {
-  cursor: pointer;
-  filter: progid:DXImageTransform.Microsoft.Alpha(Opacity=100);
-  opacity: 1;
-}
-.proress-upload {
-  position: fixed;
-  bottom: 20px;
-  right: 0;
-  left: 0;
-  width: 50%;
-  display: flex;
-  flex-direction: column;
-  z-index: 100;
-  justify-content: stretch;
-  z-index: 100;
-  justify-items: center;
-  align-content: center;
-  text-align: center;
-  transform: translateX(50%);
-}
-.file-info-value {
-  flex-grow: 2;
-  color: #338daf;
-}
-.file-info-title {
-  font-weight: bolder;
-}
-.notif-message {
-  position: fixed;
-  top: 60px;
-  /* left: 0; */
-  /* right: 0; */
-  transform: translate(50%, 50%);
-  width: 40vw;
-  z-index: 100;
-}
-.folder-name,
-.folder-name a {
-  color: rgb(11, 126, 126);
-}
-.file-upload {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-}
-.file-upload:nth-child(1) {
-  flex-grow: 4;
-}
-.file-upload:nth-child(3) {
-  flex-grow: 1;
-}
-.upload-btn:hover,
-.upload-btn:focus {
-  background: darkolivegreen;
-}
-@media screen and (max-width: 600px) {
-  .notif-message {
-    top: 50px;
-    width: 90vw;
-    left: 50%;
-    -ms-transform: translate(-50%, 50%);
-    -moz-transform: translate(-50%, 50%);
-    -webkit-transform: translate(-50%, 50%);
-    transform: translate(-50%, 50%);
-    // transform-origin: center;
-    z-index: 100;
-  }
-  .proress-upload {
-    width: 80%;
-    transform: translate(10%, 50%);
-  }
-}
-.w3-display-container {
-  display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-}
-.w3-display-container > :nth-child(1) {
-  flex-grow: 1;
-  flex-basis: 50%;
-  max-width: 50%;
-}
-.w3-display-container > :nth-child(2) {
-  flex-grow: 1;
-  align-self: center;
-  text-align: end;
 }
 </style>

@@ -1,7 +1,10 @@
+import { initialOpen } from "@/layouts/nav/sidebarPrefs";
+
 export const namespaced = true;
 export const state = {
     sidebarToggleProperties: {
-        isSideNavOpen: false,
+        // desktop: expanded (true) / rail (false); phones: drawer open (true)
+        isSideNavOpen: initialOpen(),
         isSecondarySideNavOpen: false,
         isActiveSecondarySideNav: false
     }
@@ -14,6 +17,11 @@ export const getters = {
 export const actions = {
     changeSidebarProperties({ commit }) {
         commit("toggleSidebarProperties");
+    },
+    setSidebarOpen({ commit, state }, open) {
+        if (state.sidebarToggleProperties.isSideNavOpen !== !!open) {
+            commit("toggleSidebarProperties");
+        }
     },
     changeSecondarySidebarProperties({ commit }) {
         commit("toggleSecondarySidebarProperties");

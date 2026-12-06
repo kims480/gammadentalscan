@@ -2,14 +2,9 @@
   <router-view></router-view>
 </template>
 <script>
-import TopNav from "./partials/TopNav";
-// import breadcumb from "./../components/breadcumb";
-import dashBreadCrumb from "@/components/dashBreadCrumb";
-import Sidebar from "./largeSidebar/Sidebar";
-import { PerfectScrollbar as VuePerfectScrollbar } from "vue2-perfect-scrollbar";
-// import Sidebar from "./largeSidebar/Sidebar";
-import appFooter from "./common/footer";
-import { mapGetters, mapActions } from "vuex";
+// the old Sidebar / breadcrumb / footer imports were removed: the shared shell
+// (layouts/nav/AppShell.vue) now owns them.
+import { mapGetters } from "vuex";
 export default {
   components: {},
   // middleware: "auth",

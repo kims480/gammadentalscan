@@ -1,20 +1,26 @@
 <template>
-    <div class="not-found-wrap text-center">
-        <h1 class="text-60">404</h1>
-        <p class="text-36 subheading mb-3">Error!</p>
-        <p class="mb-5 text-muted text-18">Sorry! The page you were looking for doesn't exist.</p><router-link class="btn btn-lg btn-primary btn-rounded" to="/">Go back to home</router-link>
-    </div>
+  <error-page :code="code" />
 </template>
 
 <script>
-    export default {
-        layout:'',
-        head:{
-            title:"Page Not Found"
-        }
-    }
+import ErrorPage from "@/components/auth/ErrorPage.vue";
+
+// Route /404 (and /error/:code when the lead adds it: 403, 404, 500).
+export default {
+  name: "NotFound",
+  components: { ErrorPage },
+  layout: "",
+  head() {
+    return { title: "Page Not Found" };
+  },
+  computed: {
+    code() {
+      const c = parseInt(
+        (this.$route && ((this.$route.params && this.$route.params.code) || (this.$route.meta && this.$route.meta.code))) || 404,
+        10
+      );
+      return [403, 404, 500].indexOf(c) !== -1 ? c : 404;
+    },
+  },
+};
 </script>
-
-<style lang="scss" scoped>
-
-</style>

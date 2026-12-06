@@ -100,6 +100,13 @@ export default {
     watch: {
         open(v) {
             if (v) this.fetch();
+        },
+        // lets the sidebar badge reuse this component's polling
+        unread: {
+            immediate: true,
+            handler(v) {
+                this.$emit("unread", v);
+            }
         }
     },
     mounted() {

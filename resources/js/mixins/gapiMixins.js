@@ -52,7 +52,8 @@ export default {
             dataLevel: "",
             dataId: 0,
             access_token: null,
-            notSignedIn: false
+            notSignedIn: false,
+            gapiInitError: null
         };
     },
     methods: {
@@ -114,7 +115,7 @@ export default {
                 })
                 .catch(err => {
                     // this.driveBox=false;
-                    console.log("err", err);
+                    this.gapiInitError = err || true;
                 });
         },
         isGoogleSigned() {
@@ -141,9 +142,8 @@ export default {
             this.handleClientLoad();
         },
 
-        handleSignoutClick(event) {
-            console.log("handleSignoutClick");
-            if (confirm("Are you sure you want to logout?")) {
+        handleSignoutClick(event, skipConfirm = false) {
+            if (skipConfirm || confirm("Are you sure you want to logout?")) {
                 gapi.auth2.getAuthInstance().signOut();
                 this.hidedriveBox();
                 this.notSignedIn = true;
@@ -382,8 +382,8 @@ export default {
             }, 1000);
         },
 
-        buttonDelete(event) {
-            var c = confirm("Are you sure to delete this?");
+        buttonDelete(event, skipConfirm = false) {
+            var c = skipConfirm || confirm("Are you sure to delete this?");
             var _this = this;
             if (c) {
                 this.showLoading();

@@ -1,12 +1,12 @@
 <template>
-  <div>
-
-  </div>
+  <notification-page />
 </template>
 
 <script>
-export default {};
-</script>
+import NotificationPage from "@/pages/admin/notification/index.vue";
 
-<style lang="scss" scoped>
-</style>
+export default {
+  name: "DoctorNotification",
+  components: { NotificationPage },
+};
+</script>
