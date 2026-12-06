@@ -1,0 +1,57 @@
+name: Android release (APK)
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  workflow_dispatch:
+
+env:
+  # server the app talks to
+  API_URL: https://gamma-dental-scan.dandywaves.com
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 18, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: android-actions/setup-android@v3
+
+      - run: npm ci --legacy-peer-deps
+      - name: Role/permission tests
+        run: npm test
+      - name: Generate native Android project
+        run: npx expo prebuild --platform android --no-install
+        env: { CI: '1', EXPO_NO_TELEMETRY: '1' }
+
+      - name: Signing key (from repository secrets)
+        run: |
+          echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > "$RUNNER_TEMP/release.keystore"
+          node scripts/configure-android-signing.js
+        env:
+          GDS_STORE_FILE: ${{ runner.temp }}/release.keystore
+          GDS_STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          GDS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          GDS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: Build release APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon
+
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk "gamma-dental-scan-${GITHUB_RUN_NUMBER}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gamma-dental-scan-apk
+          path: gamma-dental-scan-*.apk
+
+      - name: Publish a GitHub release on version tags
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: gamma-dental-scan-*.apk
