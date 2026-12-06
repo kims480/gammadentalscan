@@ -8,6 +8,15 @@
     <title>Gamma Dental Radio Scan</title>
     <!-- CSRF Token -->
     <meta name="robots" content="noindex, nofollow">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Gamma Dental Radiology Center">
+    <meta property="og:title" content="Gamma Dental Scan - Doctor Portal">
+    <meta property="og:description" content="Request dental and maxillofacial scans online and follow your results.">
+    <meta property="og:url" content="{{ url()->current() }}">
+    <meta property="og:image" content="{{ url('/landing/og-image.png') }}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta name="twitter:card" content="summary_large_image">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <!-- Fonts -->
     <meta hid="description" name="description"

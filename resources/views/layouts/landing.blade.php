@@ -23,15 +23,15 @@
     <meta property="og:description"
         content="Precise dental and maxillofacial imaging for dentists: 2D, 3D CBCT, 3D printing and implant planning. Request scans and receive results online.">
     <meta property="og:url" content="{{ url('/') }}">
-    <meta property="og:image" content="{{ url('/android-chrome-512x512.png') }}">
-    <meta property="og:image:width" content="512">
-    <meta property="og:image:height" content="512">
-    <meta property="og:image:alt" content="Gamma Dental Radiology Center logo">
-    <meta name="twitter:card" content="summary">
+    <meta property="og:image" content="{{ url("/landing/og-image.png") }}">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="Gamma Dental Radiology Center - dental and maxillofacial imaging online">
+    <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Gamma Dental Radiology Center">
     <meta name="twitter:description"
         content="Dental and maxillofacial imaging for dentists: panoramic, cephalometric, 3D CBCT, 3D printing and implant planning.">
-    <meta name="twitter:image" content="{{ url('/android-chrome-512x512.png') }}">
+    <meta name="twitter:image" content="{{ url("/landing/og-image.png") }}">
     <link rel="alternate" type="text/plain" href="{{ url('/llms.txt') }}" title="LLM summary">
 
     <link rel="icon" href="/favicon.ico" sizes="any">
