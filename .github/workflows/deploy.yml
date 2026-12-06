@@ -73,7 +73,7 @@ jobs:
           rsync -rlz --chmod=D755,F644 --human-readable --stats \
             -e "sshpass -e ssh -p $SSH_PORT -o StrictHostKeyChecking=yes" \
             --exclude='.git/' --exclude='.github/' --exclude='.idea/' --exclude='nbproject/' \
-            --exclude='node_modules/' --exclude='tests/' \
+            --exclude='node_modules/' --exclude='tests/' --exclude='mobile/' \
             --exclude='resources/js/' --exclude='resources/sass/' \
             --exclude='.env' --exclude='.env.*' --exclude='.phpunit.result.cache' --exclude='cmd.bat' --exclude='run-local.ps1' \
             --exclude='storage/logs/*' --exclude='storage/framework/cache/data/*' \

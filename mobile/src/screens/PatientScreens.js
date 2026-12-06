@@ -1,0 +1,212 @@
+import React, { useMemo, useState } from 'react';
+import { View, Text, FlatList, RefreshControl, Image, Platform, TouchableOpacity, Linking } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import * as DocumentPicker from 'expo-document-picker';
+import { Ionicons } from '@expo/vector-icons';
+import { Screen, Card, H, P, Row, Chip, SearchBox, Loading, ErrorState, Empty, Button, Field, Avatar, C, confirm, notify } from '../ui';
+import { useI18n } from '../i18n';
+import { useAuth } from '../auth/AuthContext';
+import { useLoad } from '../hooks';
+import { Patients } from '../api/client';
+import { friendlyError } from '../api/friendlyError';
+import { ORIGIN } from '../config';
+
+const pname = (p) => p.name_en || p.name_ar || p.name || '';
+
+export function PatientListScreen({ navigation }) {
+  const { t } = useI18n();
+  const { can } = useAuth();
+  const { data, error, loading, refreshing, refresh, reload } = useLoad(() => (can('requests.allScope') ? Patients.list() : Patients.mine()), []);
+  const [q, setQ] = useState('');
+  const rows = useMemo(() => {
+    const s = q.trim().toLowerCase();
+    return (data || []).filter((p) => !s || [p.name_en, p.name_ar, p.telephone, p.email].join(' ').toLowerCase().includes(s));
+  }, [data, q]);
+  if (loading && !data) return <Loading />;
+  if (error && !data) return <ErrorState message={error} onRetry={reload} />;
+  return (
+    <View style={{ flex: 1, backgroundColor: C.bg }}>
+      <View style={{ padding: 12 }}><SearchBox value={q} onChangeText={setQ} placeholder={t('search')} /></View>
+      <FlatList
+        data={rows}
+        keyExtractor={(p) => String(p.id)}
+        contentContainerStyle={{ padding: 12, paddingTop: 0, gap: 10 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.primary} />}
+        ListEmptyComponent={<Empty icon="people-outline" text={t('noResults')} action={can('patients.edit') ? <Button title={t('addPatient')} onPress={() => navigation.navigate('PatientForm')} /> : null} />}
+        renderItem={({ item: p }) => (
+          <Card onPress={() => navigation.navigate('PatientProfile', { id: p.id })}>
+            <Row>
+              <Avatar name={pname(p)} />
+              <View style={{ marginStart: 12, flex: 1 }}>
+                <Text style={{ fontWeight: '800', color: C.text, fontSize: 16 }} numberOfLines={1}>{pname(p)}</Text>
+                {p.name_ar && p.name_en ? <P muted numberOfLines={1}>{p.name_ar}</P> : null}
+                <P muted style={{ fontSize: 13 }}>{p.telephone || p.email || ''}</P>
+              </View>
+              <Ionicons name="chevron-forward" size={20} color={C.muted} />
+            </Row>
+          </Card>
+        )}
+      />
+      {can('patients.edit') && (
+        <TouchableOpacity onPress={() => navigation.navigate('PatientForm')} accessibilityRole="button" accessibilityLabel={t('addPatient')}
+          style={{ position: 'absolute', end: 18, bottom: 18, width: 56, height: 56, borderRadius: 28, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center', elevation: 6 }}>
+          <Ionicons name="add" size={30} color="#fff" />
+        </TouchableOpacity>
+      )}
+    </View>
+  );
+}
+
+const DOC_TYPES = ['id', 'photo', 'medical', 'other'];
+
+export function PatientProfileScreen({ route, navigation }) {
+  const { t } = useI18n();
+  const { can } = useAuth();
+  const id = route.params.id;
+  const { data, error, loading, refreshing, refresh, reload } = useLoad(() => Patients.profile(id), [id]);
+  const [busy, setBusy] = useState(false);
+  const [docType, setDocType] = useState('medical');
+
+  if (loading && !data) return <Loading />;
+  if (error && !data) return <ErrorState message={error} onRetry={reload} />;
+  const p = data.patient;
+  const docs = data.documents || [];
+
+  const upload = async (asset) => {
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append('type', docType);
+      form.append('title', asset.name || 'Document');
+      if (Platform.OS === 'web' && asset.file) form.append('file', asset.file, asset.name);
+      else form.append('file', { uri: asset.uri, name: asset.name || 'upload.jpg', type: asset.mimeType || 'application/octet-stream' });
+      await Patients.uploadDocument(id, form);
+      notify(t('uploaded'));
+      reload();
+    } catch (e) { notify(friendlyError(e)); } finally { setBusy(false); }
+  };
+  const pickImage = async (camera) => {
+    const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted && Platform.OS !== 'web') return notify(t('err.403'));
+    const res = await (camera ? ImagePicker.launchCameraAsync({ quality: 0.8 }) : ImagePicker.launchImageLibraryAsync({ quality: 0.8 }));
+    if (!res.canceled && res.assets && res.assets[0]) {
+      const a = res.assets[0];
+      upload({ uri: a.uri, name: a.fileName || `photo-${Date.now()}.jpg`, mimeType: a.mimeType || 'image/jpeg', file: a.file });
+    }
+  };
+  const pickFile = async () => {
+    const res = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true });
+    if (!res.canceled && res.assets && res.assets[0]) {
+      const a = res.assets[0];
+      upload({ uri: a.uri, name: a.name, mimeType: a.mimeType, file: a.file });
+    }
+  };
+  const removeDoc = (d) => confirm(t('confirm'), async () => {
+    try { await Patients.removeDocument(d.id); reload(); } catch (e) { notify(friendlyError(e)); }
+  }, t);
+
+  const Line = ({ icon, v }) => (v ? <Row style={{ marginTop: 6 }}><Ionicons name={icon} size={18} color={C.muted} /><P style={{ marginStart: 10 }}>{v}</P></Row> : null);
+
+  return (
+    <Screen onRefresh={refresh} refreshing={refreshing}>
+      <Card>
+        <Row>
+          <Avatar name={pname(p)} size={64} />
+          <View style={{ marginStart: 14, flex: 1 }}>
+            <Text style={{ fontSize: 20, fontWeight: '800', color: C.dark }}>{p.name_en}</Text>
+            {p.name_ar ? <P muted>{p.name_ar}</P> : null}
+          </View>
+        </Row>
+        <View style={{ marginTop: 10 }}>
+          <Line icon="call" v={p.telephone} />
+          <Line icon="logo-whatsapp" v={p.whatsapp} />
+          <Line icon="mail" v={p.email} />
+          <Line icon="calendar" v={p.dob} />
+          <Line icon="male-female" v={p.gender} />
+          {p.referrer ? <Line icon="medkit" v={`${t('referredBy')}: ${p.referrer.name}`} /> : null}
+        </View>
+        <Row style={{ gap: 10, marginTop: 14 }}>
+          {can('requests.create') && <Button style={{ flex: 1 }} icon="add-circle" title={t('more.newRequest')} onPress={() => navigation.navigate('NewRequest', { patient: { id: p.id, name: `${p.name_en} : ${p.name_ar || p.name_en}` } })} />}
+          {can('patients.edit') && <Button style={{ flex: 1 }} kind="outline" icon="create" title={t('edit')} onPress={() => navigation.navigate('PatientForm', { id: p.id })} />}
+        </Row>
+      </Card>
+
+      {can('patients.documents') && (
+        <Card>
+          <H>{t('documents')}</H>
+          <Row style={{ marginTop: 10, flexWrap: 'wrap' }}>
+            {DOC_TYPES.map((d) => <Chip key={d} label={d} active={docType === d} onPress={() => setDocType(d)} />)}
+          </Row>
+          <Row style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+            <Button kind="outline" icon="camera" title={t('takePhoto')} onPress={() => pickImage(true)} disabled={busy || Platform.OS === 'web'} />
+            <Button kind="outline" icon="image" title={t('chooseImage')} onPress={() => pickImage(false)} disabled={busy} />
+            <Button kind="outline" icon="document" title={t('chooseFile')} onPress={pickFile} disabled={busy} />
+          </Row>
+          {busy ? <P muted style={{ marginTop: 8 }}>{t('uploading')}</P> : null}
+          <View style={{ marginTop: 12, gap: 8 }}>
+            {docs.length === 0 ? <P muted>{t('noDocuments')}</P> : docs.map((d) => (
+              <Row key={d.id} style={{ borderTopWidth: 1, borderTopColor: '#eef3ee', paddingTop: 8 }}>
+                {d.is_image && Platform.OS !== 'web' ? null : <Ionicons name={d.is_image ? 'image' : 'document-text'} size={26} color={C.primary} />}
+                <TouchableOpacity style={{ flex: 1, marginStart: 10 }} onPress={() => Linking.openURL(d.url || `${ORIGIN}/api/patient-documents/${d.id}/file`)}>
+                  <Text style={{ color: C.text, fontWeight: '600' }} numberOfLines={1}>{d.title || d.original_name}</Text>
+                  <P muted style={{ fontSize: 12 }}>{d.type} · {Math.max(1, Math.round((d.size || 0) / 1024))} KB</P>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => removeDoc(d)} hitSlop={10} accessibilityLabel={t('delete')}><Ionicons name="trash" size={22} color={C.danger} /></TouchableOpacity>
+              </Row>
+            ))}
+          </View>
+        </Card>
+      )}
+    </Screen>
+  );
+}
+
+export function PatientFormScreen({ route, navigation }) {
+  const { t } = useI18n();
+  const { can } = useAuth();
+  const id = route.params && route.params.id;
+  const existing = useLoad(() => (id ? Patients.profile(id) : Promise.resolve(null)), [id]);
+  const [f, setF] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const base = existing.data && existing.data.patient;
+  const form = f || (base ? { name_en: base.name_en || '', name_ar: base.name_ar || '', phone: base.telephone || '', whatsapp: base.whatsapp || '', email: base.email || '', dob: base.dob || '', gender: base.gender || 'Male' }
+    : { name_en: '', name_ar: '', phone: '', whatsapp: '', email: '', dob: '', gender: 'Male' });
+  const set = (k) => (v) => setF({ ...form, [k]: v });
+  if (id && existing.loading) return <Loading />;
+
+  const save = async () => {
+    setErr('');
+    if (!form.name_en.trim() || !form.phone.trim()) return setErr(t('err.422'));
+    setBusy(true);
+    try {
+      const clean = {};
+      Object.keys(form).forEach((k) => { if (String(form[k]).trim() !== '') clean[k] = String(form[k]).trim(); });
+      clean.name_ar = clean.name_ar || clean.name_en;
+      if (id) await Patients.update(id, { ...clean, telephone: clean.phone }); else await Patients.create(clean);
+      notify(t('saved'));
+      navigation.goBack();
+    } catch (e) { setErr(friendlyError(e)); } finally { setBusy(false); }
+  };
+  const remove = () => confirm(t('confirm'), async () => {
+    try { await Patients.remove(id); navigation.popToTop(); } catch (e) { notify(friendlyError(e)); }
+  }, t);
+
+  return (
+    <Screen>
+      {err ? <View style={{ backgroundColor: '#fdecea', padding: 12, borderRadius: 10 }}><Text style={{ color: C.danger }} accessibilityRole="alert">{err}</Text></View> : null}
+      <Card>
+        <Field label={t('nameEn')} value={form.name_en} onChangeText={set('name_en')} autoCapitalize="words" />
+        <Field label={t('nameAr')} value={form.name_ar} onChangeText={set('name_ar')} autoCapitalize="words" />
+        <Field label={t('phone')} value={form.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
+        <Field label={t('whatsapp')} value={form.whatsapp} onChangeText={set('whatsapp')} keyboardType="phone-pad" />
+        <Field label={t('email')} value={form.email} onChangeText={set('email')} keyboardType="email-address" />
+        <Field label={t('dob')} value={form.dob} onChangeText={set('dob')} />
+        <Text style={{ fontSize: 13, fontWeight: '600', color: C.muted, marginBottom: 6 }}>{t('gender')}</Text>
+        <Row>{['Male', 'Female'].map((g) => <Chip key={g} label={t(g.toLowerCase())} active={form.gender === g} onPress={() => setF({ ...form, gender: g })} />)}</Row>
+      </Card>
+      <Button title={t('save')} onPress={save} loading={busy} />
+      {id && can('patients.delete') ? <Button kind="danger" title={t('deletePatient')} onPress={remove} /> : null}
+    </Screen>
+  );
+}
