@@ -85,3 +85,57 @@ Route::middleware('auth:sanctum')->get('/user', function (Request $request) {
 });
 //  ->where('any','.*');
 //  ->where('any', '^(?!api\/)[\/\w\.\,-]*')
+
+// ---- SEO / AI discovery files (generated so they always carry the live domain) ----
+Route::get('/robots.txt', function () {
+    $u = rtrim(url('/'), '/');
+    $ai = ['GPTBot', 'ChatGPT-User', 'OAI-SearchBot', 'ClaudeBot', 'Claude-User', 'Claude-SearchBot', 'anthropic-ai', 'PerplexityBot', 'Perplexity-User', 'Google-Extended', 'Applebot-Extended', 'CCBot', 'Bingbot'];
+    $body = "User-agent: *\nAllow: /\nDisallow: /dashboard\nDisallow: /api/\nDisallow: /storage/\n\n";
+    foreach ($ai as $bot) {
+        $body .= "User-agent: {$bot}\nAllow: /\nDisallow: /dashboard\nDisallow: /api/\n\n";
+    }
+    $body .= "Sitemap: {$u}/sitemap.xml\n";
+    return response($body, 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
+});
+Route::get('/sitemap.xml', function () {
+    $u = rtrim(url('/'), '/');
+    $mod = date('Y-m-d', @filemtime(resource_path('views/home.blade.php')) ?: time());
+    $xml = '<?xml version="1.0" encoding="UTF-8"?>' . "\n"
+        . '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' . "\n"
+        . "  <url><loc>{$u}/</loc><lastmod>{$mod}</lastmod><changefreq>monthly</changefreq><priority>1.0</priority></url>\n"
+        . '</urlset>' . "\n";
+    return response($xml, 200, ['Content-Type' => 'application/xml; charset=UTF-8']);
+});
+Route::get('/llms.txt', function () {
+    $u = rtrim(url('/'), '/');
+    $t = <<<TXT
+# Gamma Dental Radiology Center (Gamma Dental Scan)
+
+> Dental and maxillofacial radiology center serving dentists in Egypt and the Middle East. Dentists request scans through an online portal, follow each request's status, and receive results online.
+
+## What we do
+- Digital 2D imaging: panoramic, lateral/frontal cephalometric, cephalometric analysis, Water's view, hand-wrist
+- 3D CBCT (cone-beam CT) imaging for impacted teeth, endodontic and treatment assessment, lesions, orthodontics
+- 3D printing of models and surgical guides from scan data
+- Implant planning and guided surgery support
+- TMJ (temporomandibular joint) imaging
+- Clinical photography (intra-oral and extra-oral)
+
+## How it works
+1. A dentist registers a doctor account on the portal.
+2. They submit a request: patient details, purpose, scans required.
+3. The center performs and processes the scan.
+4. Results are delivered online as a cloud link, plus soft or hard copy on request. Request status is visible in the dashboard.
+
+## Who it is for
+Dentists and doctors with a registered account. Patient data stays inside the doctor's account and is handled only by the center's administration team.
+
+## Links
+- Website: {$u}/
+- Doctor portal sign-in: {$u}/dashboard/signin
+- Doctor registration: {$u}/dashboard/register
+
+Languages: English, Arabic.
+TXT;
+    return response($t, 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
+});

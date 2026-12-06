@@ -1,5 +1,9 @@
 @extends('layouts.landing')
 
+@push('head')
+    @include('parts.seo-jsonld')
+@endpush
+
 @section('content')
     {{-- SVG icon sprite --}}
     <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">

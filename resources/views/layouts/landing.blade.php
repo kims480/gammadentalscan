@@ -14,14 +14,25 @@
     <meta name="theme-color" content="#06120a">
     <link rel="canonical" href="{{ url('/') }}">
 
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
     <meta property="og:type" content="website">
-    <meta property="og:site_name" content="Gamma Dental Scan">
-    <meta property="og:title" content="Gamma Dental Radiology Center">
+    <meta property="og:site_name" content="Gamma Dental Radiology Center">
+    <meta property="og:locale" content="en_US">
+    <meta property="og:locale:alternate" content="ar_AR">
+    <meta property="og:title" content="@yield('title', 'Gamma Dental Radiology Center | Dental &amp; Maxillofacial Scans')">
     <meta property="og:description"
         content="Precise dental and maxillofacial imaging for dentists: 2D, 3D CBCT, 3D printing and implant planning. Request scans and receive results online.">
     <meta property="og:url" content="{{ url('/') }}">
-    <meta property="og:image" content="{{ url('/landing/logo.svg') }}">
+    <meta property="og:image" content="{{ url('/android-chrome-512x512.png') }}">
+    <meta property="og:image:width" content="512">
+    <meta property="og:image:height" content="512">
+    <meta property="og:image:alt" content="Gamma Dental Radiology Center logo">
     <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="Gamma Dental Radiology Center">
+    <meta name="twitter:description"
+        content="Dental and maxillofacial imaging for dentists: panoramic, cephalometric, 3D CBCT, 3D printing and implant planning.">
+    <meta name="twitter:image" content="{{ url('/android-chrome-512x512.png') }}">
+    <link rel="alternate" type="text/plain" href="{{ url('/llms.txt') }}" title="LLM summary">
 
     <link rel="icon" href="/favicon.ico" sizes="any">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">

@@ -7,6 +7,7 @@
 
     <title>Gamma Dental Radio Scan</title>
     <!-- CSRF Token -->
+    <meta name="robots" content="noindex, nofollow">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <!-- Fonts -->
     <meta hid="description" name="description"
