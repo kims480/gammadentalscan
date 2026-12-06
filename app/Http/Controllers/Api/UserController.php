@@ -42,6 +42,8 @@ class UserController extends Controller
         $this->middleware('auth:sanctum', ['except' => ['login', 'signin', 'signup']]);
         // directory/role data is for the admin team only
         $this->middleware('role:SUPER_ADMIN|DEVELOPER|ADMIN')->only(['index', 'getUsers', 'getUserRolesById', 'getUserPermissionsById', 'getAllRoles', 'getAllPermissions', 'getAllRolesPremissions']);
+        // destructive / account-creating actions: SUPER_ADMIN only (the UI already hides them from everyone else)
+        $this->middleware('role:SUPER_ADMIN')->only(['store', 'destroy', 'force_destroy', 'restore']);
     }
     public function index()
     {

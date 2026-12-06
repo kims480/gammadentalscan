@@ -21,8 +21,8 @@ use Illuminate\Validation\ValidationException;
 
 Route::post('/register', ['App\\Http\\Controllers\\Api\\Auth\\RegisterController', 'register']);
 Route::post('/login',   ['App\\Http\\Controllers\\Api\\Auth\\LoginController', 'login']);
-Route::post('/forgot',   ['App\\Http\\Controllers\\Api\\PasswordController', 'forgot']);
-Route::post('/reset',   ['App\\Http\\Controllers\\Api\\PasswordController', 'reset']);
+Route::post('/forgot',   ['App\\Http\\Controllers\\Api\\PasswordController', 'forgot'])->middleware('throttle:password-reset');
+Route::post('/reset',   ['App\\Http\\Controllers\\Api\\PasswordController', 'reset'])->middleware('throttle:password-reset');
 // Route::post('/user',   ['App\\Http\\Controllers\\Api\\Auth\\LoginController','user']); // this not work without middleware
 Route::middleware('auth:sanctum')->group(function () {
     // ---- Dashboard (begin) ----

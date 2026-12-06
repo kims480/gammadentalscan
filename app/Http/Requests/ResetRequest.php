@@ -25,8 +25,8 @@ class ResetRequest extends FormRequest
     {
         return [
             //
-            'token'=>'required',
-            'password'=>'required',
+            'token'=>'required|string',
+            'password'=>'required|string|min:8',
             'password_confirmation'=>'required|same:password'
         ];
     }

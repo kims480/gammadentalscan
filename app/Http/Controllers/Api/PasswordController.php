@@ -5,85 +5,120 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ResetRequest;
 use App\Models\User;
-// use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Message;
-use Symfony\Component\Console\Input\Input;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
+
 class PasswordController extends Controller
 {
-    //
-    public function forgot(Request $request){
+    /** Minutes a reset link stays valid. */
+    private const LINK_LIFETIME_MINUTES = 60;
 
-        $email=$request->input('email');
-        $token=Str::random(60);
-        if(!$user=User::where('email', $email)->first()){
-            return response()->json([
-                'message'=>'User Not Found',
-            ],
-            Response::HTTP_NOT_FOUND);
+    /**
+     * Start a password reset.
+     *
+     * The response is always the same neutral message: it must never reveal whether an
+     * account exists, and it must NEVER contain the reset token (that only travels by e-mail).
+     */
+    public function forgot(Request $request)
+    {
+        $request->validate(['email' => 'required|email|max:255']);
+
+        $email = strtolower(trim((string) $request->input('email')));
+        $neutral = response()->json([
+            'message' => 'If an account exists for this e-mail address, a reset link has been sent.',
+        ], Response::HTTP_OK);
+
+        $user = User::where('email', $email)->first();
+        if (! $user || ! $user->active) {
+            return $neutral;
         }
-        $user->remember_token=$token;
-        $user->save();
+
+        // only the hash is stored, so a database leak does not reveal usable links
+        $token = Str::random(64);
+        DB::table('password_resets')->where('email', $email)->delete();
         DB::table('password_resets')->insert([
-            'email'=>$email,
-            'token'=>$token
+            'email' => $email,
+            'token' => hash('sha256', $token),
+            'created_at' => now(),
         ]);
 
-        Mail::send('reset', [
-            'email'=>$email,
-            'token'=>$token
-        ], function (Message $message) use ($email) {
-            // $message->from('mail2@localhost.org', 'John Doe');
+        if (! $this->mailConfigured()) {
+            Log::warning('Password reset requested but no real SMTP server is configured; link not sent.');
+            return $neutral;
+        }
 
-            $message->to($email, 'Karim Salih');
+        try {
+            Mail::send('reset', ['email' => $email, 'token' => $token], function (Message $message) use ($email, $user) {
+                $message->to($email, $user->name);
+                $message->subject('Reset your Gamma Dental Scan password');
+            });
+        } catch (\Throwable $e) {
+            Log::warning('Password reset e-mail failed: ' . $e->getMessage());
+        }
 
-            // $message->replyTo('email2@localhost.org', 'John Doe');
-            $message->subject('no-reply | Reset Your password');
-            // $message->priority(3);
-            // $message->attach('pathToFile');
-        });
-        return response()->json([ 'message'=>'Check Your Email','token' => $token ,'email'=>$email ],200);
+        return $neutral;
     }
 
+    /**
+     * Finish a password reset with the token from the e-mail.
+     */
     public function reset(ResetRequest $request)
     {
-        # code...
-        $passwordReset=DB::table('password_resets')->where('token',$request->input('token'))->first();
-        if(!$user=User::where('email',$passwordReset->email)->first()){
-            //DB::table('users')->
-            // throw new NotFoundHttpException('User Not Found');
-            //['message'=>'User Not Found','user'=>$user]
+        $row = DB::table('password_resets')
+            ->where('token', hash('sha256', (string) $request->input('token')))
+            ->first();
+
+        $expired = $row && strtotime((string) $row->created_at) < now()->subMinutes(self::LINK_LIFETIME_MINUTES)->getTimestamp();
+        $user = $row && ! $expired ? User::where('email', $row->email)->first() : null;
+
+        if (! $user) {
+            if ($row) {
+                DB::table('password_resets')->where('email', $row->email)->delete();
+            }
             return response()->json([
-                'message'=>'User Not Found',
-                'token' => $passwordReset ,
-                'email'=>$passwordReset->email,
-                'user'=>$user ],
-            Response::HTTP_NOT_FOUND);
+                'message' => 'This reset link is invalid or has expired. Please request a new one.',
+            ], Response::HTTP_NOT_FOUND);
         }
-        $user->password= Hash::make($request->input('password'));
+
+        // the User model hashes the password itself (mutator): assign the plain value
+        $user->password = $request->input('password');
         $user->save();
-        $email=$user->email;
-        Mail::send('newpassword', [
-            'password'=>$request->input('password'),
 
-        ], function (Message $message) use($email)  {
-            // $message->from('mail2@localhost.org', 'John Doe');
+        // single use, and sign the account out everywhere
+        DB::table('password_resets')->where('email', $user->email)->delete();
+        try {
+            $user->tokens()->delete();
+        } catch (\Throwable $e) {
+            Log::warning('Could not revoke tokens after password reset: ' . $e->getMessage());
+        }
 
-            $message->to($email, 'Karim Salih');
+        if ($this->mailConfigured()) {
+            try {
+                Mail::send('newpassword', [], function (Message $message) use ($user) {
+                    $message->to($user->email, $user->name);
+                    $message->subject('Your Gamma Dental Scan password was changed');
+                });
+            } catch (\Throwable $e) {
+                Log::warning('Password changed e-mail failed: ' . $e->getMessage());
+            }
+        }
 
-            // $message->replyTo('email2@localhost.org', 'John Doe');
-            $message->subject('no-reply | Password Reset Successfuly!');
-            // $message->priority(3);
-            // $message->attach('pathToFile');
-        });
-        return response()->json([
-            'message' => 'Password reset Successfuly'
-        ],Response::HTTP_ACCEPTED);
+        return response()->json(['message' => 'Password reset successfully'], Response::HTTP_ACCEPTED);
+    }
+
+    /** True when outgoing mail can really be delivered (the sample .env hosts cannot). */
+    private function mailConfigured(): bool
+    {
+        $mailer = config('mail.default');
+        if (in_array($mailer, ['log', 'array', 'failover'], true)) {
+            return true;
+        }
+        $host = strtolower((string) config('mail.mailers.smtp.host'));
+        return $mailer !== 'smtp' || ! in_array($host, ['', 'localhost', 'localhost.org', '127.0.0.1', 'smtp.mailgun.org'], true);
     }
 }

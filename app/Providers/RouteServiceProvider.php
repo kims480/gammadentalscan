@@ -47,6 +47,11 @@ class RouteServiceProvider extends ServiceProvider
      */
     public function boot()
     {
+        // forgot/reset password: its own counter (the api group's limiter must not double-count), 5 tries a minute per IP
+        RateLimiter::for('password-reset', function (Request $request) {
+            return Limit::perMinute(5)->by('pwreset|' . $request->ip());
+        });
+
         RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });

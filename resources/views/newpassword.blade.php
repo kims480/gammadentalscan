@@ -1,6 +1,2 @@
-<div class="container">
-    <div class="row">
-        Your Password has been successfuly changed <br>
-        New Password is : <code style="color: green">{{$password}}</code>
-    </div>
-</div>
+<p>Hello,</p>
+<p>Your Gamma Dental Scan password was just changed. If this was not you, contact the administrator immediately.</p>
