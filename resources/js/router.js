@@ -351,6 +351,15 @@ const routes = [
         name: "storage"
     },
     {
+        path: "/admin/storage-settings",
+        component: () =>
+            import(
+                /* webpackChunkName: 'admin-storage-settings' */ "@/pages/admin/storage/settings.vue"
+            ),
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
+        name: "storage-settings"
+    },
+    {
         path: "/admin/gdrive",
         component: () =>
             import(

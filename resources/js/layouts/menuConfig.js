@@ -131,6 +131,12 @@ export const MENU = [
                         label: "nav.item.googleDrive",
                         to: { name: "gdrive" },
                         match: ["gdrive-test"]
+                    },
+                    {
+                        id: "storage-settings",
+                        icon: "mdi-swap-horizontal-circle-outline",
+                        label: "nav.item.storageSettings",
+                        to: { name: "storage-settings" }
                     }
                 ]
             }

@@ -50,6 +50,7 @@ export default {
         storage: "التخزين",
         files: "الملفات",
         googleDrive: "جوجل درايف",
+        storageSettings: "إعدادات التخزين",
         communication: "التواصل",
         notifications: "الإشعارات",
         messages: "الرسائل",

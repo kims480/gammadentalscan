@@ -22,7 +22,7 @@ class ScanResults extends Model
      */
     protected $fillable = [
 
-        'request_id',  'file_categ', 'folder_id', 'file_id', 'file_name',
+        'request_id',  'file_categ', 'folder_id', 'file_id', 'storage', 's3_key', 'size', 'file_name',
         'file_downloadLink', 'file_ext', 'downloadtimes', 'delivered',    'uploaded_by', 'comment'
     ];
 
@@ -55,6 +55,9 @@ class ScanResults extends Model
      */
     public function getDownloadLinkAttribute()
     {
+        if ($this->storage === 's3') {
+            return \App\Services\ScanFileStorage::presignGet((string) $this->s3_key, (string) $this->file_name, true);
+        }
         return "https://drive.google.com/uc?id={$this->file_id}&export=download";
     }
     /**
@@ -64,6 +67,9 @@ class ScanResults extends Model
      */
     public function getViewLinkAttribute()
     {
+        if ($this->storage === 's3') {
+            return \App\Services\ScanFileStorage::presignGet((string) $this->s3_key, (string) $this->file_name, false);
+        }
         return "https://drive.google.com/file/d/{$this->file_id}/preview?usp=drivesdk";
     }
 

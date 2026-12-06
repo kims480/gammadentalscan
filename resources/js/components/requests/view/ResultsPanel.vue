@@ -24,7 +24,7 @@
             {{ showAdmin ? "Hide upload tools" : "Upload / manage" }}
           </v-btn>
         </template>
-        <span>Upload result files to Google Drive and link them to this request</span>
+        <span>Upload result files ({{ storageName }}) and link them to this request</span>
       </v-tooltip>
     </header>
 
@@ -75,11 +75,11 @@
                   v-on="on"
                 >
                   <v-icon left small>mdi-open-in-new</v-icon>
-                  <span class="d-none d-sm-inline">Open in Google Drive</span>
+                  <span class="d-none d-sm-inline">{{ f.storage === "s3" ? "Open file" : "Open in Google Drive" }}</span>
                   <span class="d-sm-none">Open</span>
                 </v-btn>
               </template>
-              <span>Open in Google Drive</span>
+              <span>{{ f.storage === "s3" ? "Open file" : "Open in Google Drive" }}</span>
             </v-tooltip>
             <v-tooltip bottom>
               <template v-slot:activator="{ on, attrs }">
@@ -99,7 +99,7 @@
               <span>Download</span>
             </v-tooltip>
             <template v-if="canManage">
-              <v-tooltip bottom v-if="driveState === 'ready'">
+              <v-tooltip bottom v-if="driveState === 'ready' && f.storage !== 's3'">
                 <template v-slot:activator="{ on, attrs }">
                   <v-btn icon small aria-label="Share with link" v-bind="attrs" v-on="on" @click="grant(f)">
                     <v-icon small>mdi-fingerprint</v-icon>
@@ -107,7 +107,7 @@
                 </template>
                 <span>Allow anyone with the link to view</span>
               </v-tooltip>
-              <v-tooltip bottom v-if="driveState === 'ready'">
+              <v-tooltip bottom v-if="driveState === 'ready' && f.storage !== 's3'">
                 <template v-slot:activator="{ on, attrs }">
                   <v-btn icon small aria-label="Stop link sharing" v-bind="attrs" v-on="on" @click="revoke(f)">
                     <v-icon small color="orange darken-2">mdi-link-variant-off</v-icon>
@@ -121,7 +121,7 @@
                     <v-icon small color="red darken-1">mdi-delete-outline</v-icon>
                   </v-btn>
                 </template>
-                <span>Remove from this request (the Drive file is kept)</span>
+                <span>Remove from this request (the stored file is kept)</span>
               </v-tooltip>
             </template>
           </div>
@@ -129,7 +129,9 @@
       </ul>
 
       <div v-if="canManage && showAdmin" class="mt-4 no-print">
+        <s3-uploader v-if="storageDriver === 's3'" :id="requestId" @saved="$emit('refresh')" />
         <results-admin
+          v-else
           ref="admin"
           :id="requestId"
           :rq-num="rqNum"
@@ -142,6 +144,7 @@
 </template>
 
 <script>
+import ServicesConst from "@/services/ServicesConst";
 import { fileIcon, formatDateTime, apiError } from "./viewModel";
 
 export default {
@@ -149,6 +152,7 @@ export default {
   components: {
     // loaded only for admins that open the upload tools (pulls in the Google API code)
     ResultsAdmin: () => import("./ResultsAdmin.vue"),
+    S3Uploader: () => import("./S3Uploader.vue"),
   },
   props: {
     results: { type: Array, default: () => [] },
@@ -157,7 +161,23 @@ export default {
     rqNum: { type: String, default: "" },
   },
   data() {
-    return { showAdmin: false, driveState: "idle" };
+    return { showAdmin: false, driveState: "idle", storageDriver: "gdrive" };
+  },
+  computed: {
+    storageName() {
+      return this.storageDriver === "s3" ? "to Amazon S3" : "to Google Drive";
+    },
+  },
+  created() {
+    // which storage new uploads use (admins can switch it under Storage > Storage settings)
+    if (this.canManage) {
+      ServicesConst.myApiClient
+        .get("storage-settings")
+        .then((res) => {
+          this.storageDriver = res.data.driver === "s3" ? "s3" : "gdrive";
+        })
+        .catch(() => {});
+    }
   },
   methods: {
     icon(f) {
@@ -176,7 +196,7 @@ export default {
       this.$swal
         .fire({
           title: "Remove this file from the request?",
-          text: f.file_name + " will no longer be listed here. The file stays on Google Drive.",
+          text: f.file_name + " will no longer be listed here. The stored file is kept.",
           icon: "warning",
           showCancelButton: true,
           confirmButtonText: "Remove",

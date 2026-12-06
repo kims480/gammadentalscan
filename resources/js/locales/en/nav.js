@@ -50,6 +50,7 @@ export default {
         storage: "Storage",
         files: "Files",
         googleDrive: "Google Drive",
+        storageSettings: "Storage settings",
         communication: "Communication",
         notifications: "Notifications",
         messages: "Messages",
