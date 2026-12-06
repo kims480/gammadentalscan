@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
-import { I18nManager, Platform } from 'react-native';
+import { Alert, BackHandler, I18nManager, Platform } from 'react-native';
 import { getItem, setItem } from './storage';
 
 const EN = {
@@ -122,10 +122,11 @@ export function I18nProvider({ children }) {
   const [lang, setLangState] = useState('en');
   const [ready, setReady] = useState(false);
 
-  // Direction comes from the language chosen IN the app, never from the phone's system language.
-  // Native auto-RTL is switched off (otherwise an Arabic phone flips the English UI too) and the
-  // root view applies `direction` explicitly - no restart needed.
-  const applyDirection = useCallback((l) => {
+  // Direction comes from the language chosen IN the app, never from the phone's system language:
+  // system auto-RTL is off (allowRTL(false)) and RTL is forced only for Arabic. Native layout reads
+  // this at start-up, so a change asks to reopen the app; the root view also sets `direction` so
+  // the switch is visible straight away.
+  const applyDirection = useCallback((l, notify) => {
     currentLang = l;
     if (Platform.OS === 'web') {
       if (typeof document !== 'undefined') {
@@ -135,8 +136,14 @@ export function I18nProvider({ children }) {
       return;
     }
     try {
+      const rtl = l === 'ar';
       I18nManager.allowRTL(false);
-      I18nManager.forceRTL(false);
+      I18nManager.forceRTL(rtl);
+      if (notify && I18nManager.isRTL !== rtl) {
+        Alert.alert(translate('language', l), translate('restartRtl', l), [
+          { text: 'OK', onPress: () => BackHandler.exitApp() },
+        ], { cancelable: false });
+      }
     } catch (e) { /* ignore */ }
   }, []);
 
@@ -151,7 +158,7 @@ export function I18nProvider({ children }) {
 
   const setLang = useCallback(
     async (l) => {
-      applyDirection(l);
+      applyDirection(l, true);
       setLangState(l);
       await setItem(LANG_KEY, l);
     },

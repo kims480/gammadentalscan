@@ -2,7 +2,7 @@
   "expo": {
     "name": "Gamma Dental Scan",
     "slug": "gamma-dental-scan",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "orientation": "portrait",
     "scheme": "gammadentalscan",
     "userInterfaceStyle": "light",
@@ -34,7 +34,7 @@
         "CAMERA",
         "READ_EXTERNAL_STORAGE"
       ],
-      "versionCode": 3
+      "versionCode": 4
     },
     "web": {
       "bundler": "webpack",
