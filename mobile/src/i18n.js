@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
-import { I18nManager, Platform, Alert } from 'react-native';
+import { I18nManager, Platform } from 'react-native';
 import { getItem, setItem } from './storage';
 
 const EN = {
@@ -122,22 +122,22 @@ export function I18nProvider({ children }) {
   const [lang, setLangState] = useState('en');
   const [ready, setReady] = useState(false);
 
+  // Direction comes from the language chosen IN the app, never from the phone's system language.
+  // Native auto-RTL is switched off (otherwise an Arabic phone flips the English UI too) and the
+  // root view applies `direction` explicitly - no restart needed.
   const applyDirection = useCallback((l) => {
-    const rtl = l === 'ar';
     currentLang = l;
     if (Platform.OS === 'web') {
       if (typeof document !== 'undefined') {
-        document.documentElement.dir = rtl ? 'rtl' : 'ltr';
+        document.documentElement.dir = l === 'ar' ? 'rtl' : 'ltr';
         document.documentElement.lang = l;
       }
-      return false;
+      return;
     }
-    I18nManager.allowRTL(true);
-    if (I18nManager.isRTL !== rtl) {
-      I18nManager.forceRTL(rtl);
-      return true; // needs a restart to take effect on device
-    }
-    return false;
+    try {
+      I18nManager.allowRTL(false);
+      I18nManager.forceRTL(false);
+    } catch (e) { /* ignore */ }
   }, []);
 
   useEffect(() => {
@@ -151,10 +151,9 @@ export function I18nProvider({ children }) {
 
   const setLang = useCallback(
     async (l) => {
-      const needsRestart = applyDirection(l);
+      applyDirection(l);
       setLangState(l);
       await setItem(LANG_KEY, l);
-      if (needsRestart) Alert.alert('', translate('restartRtl', l));
     },
     [applyDirection]
   );
