@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View, Text, TouchableOpacity } from 'react-native';
+import { Checkbox, TouchableRipple, ProgressBar } from 'react-native-paper';
 import { Screen, Card, H, P, Row, Chip, Button, Field, SearchBox, Loading, ErrorState, C, notify } from '../ui';
 import { useI18n } from '../i18n';
 import { useAuth } from '../auth/AuthContext';
@@ -13,13 +14,12 @@ const STEPS = 4;
 
 function Toggle({ label, on, onPress }) {
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.8} accessibilityRole="checkbox" accessibilityState={{ checked: on }}
-      style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#eef3ee' }}>
-      <View style={{ width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: on ? C.primary : '#b7c7b7', backgroundColor: on ? C.primary : '#fff', alignItems: 'center', justifyContent: 'center', marginEnd: 12 }}>
-        {on ? <Text style={{ color: '#fff', fontWeight: '900', fontSize: 14 }}>✓</Text> : null}
+    <TouchableRipple onPress={onPress} rippleColor="rgba(26,107,30,0.12)" accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={{ borderRadius: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 4, paddingHorizontal: 4 }}>
+        <Checkbox.Android status={on ? 'checked' : 'unchecked'} onPress={onPress} color={C.primary} />
+        <Text style={{ color: C.text, fontSize: 15, flex: 1, marginStart: 6 }}>{label}</Text>
       </View>
-      <Text style={{ color: C.text, fontSize: 15, flex: 1 }}>{label}</Text>
-    </TouchableOpacity>
+    </TouchableRipple>
   );
 }
 
@@ -87,9 +87,7 @@ export default function NewRequestScreen({ navigation, route }) {
         <H>{t('step')} {step}/{STEPS}</H>
         <P muted>{totalSelected(s)} ✓</P>
       </Row>
-      <View style={{ flexDirection: 'row', gap: 4 }}>
-        {Array.from({ length: STEPS }).map((_, i) => <View key={i} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i < step ? C.primary : '#dfe7df' }} />)}
-      </View>
+      <ProgressBar progress={step / STEPS} color={C.primary} style={{ height: 6, borderRadius: 3, backgroundColor: '#dde5d9' }} />
       {err ? <View style={{ backgroundColor: '#fdecea', padding: 12, borderRadius: 10 }}><Text style={{ color: C.danger }} accessibilityRole="alert">{err}</Text></View> : null}
 
       {step === 1 && (
@@ -147,7 +145,7 @@ export default function NewRequestScreen({ navigation, route }) {
                   const on = s.threeD[toothKey(q2.code, n)];
                   return (
                     <TouchableOpacity key={n} onPress={() => flip('threeD', toothKey(q2.code, n))} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={`${q2.code}${n}`}
-                      style={{ width: 38, height: 44, borderRadius: 8, borderWidth: 2, borderColor: on ? C.primary : C.line, backgroundColor: on ? C.primary : '#fff', alignItems: 'center', justifyContent: 'center' }}>
+                      style={{ width: 38, height: 46, borderRadius: 12, borderWidth: 1.5, borderColor: on ? C.primary : C.line, backgroundColor: on ? C.primary : '#fff', alignItems: 'center', justifyContent: 'center' }}>
                       <Text style={{ color: on ? '#fff' : C.text, fontWeight: '700' }}>{n}</Text>
                     </TouchableOpacity>
                   );

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { View, Text, FlatList, RefreshControl, TouchableOpacity, Linking } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../ui/icons';
 import { Screen, Card, H, P, Row, Button, Field, Chip, Avatar, Loading, ErrorState, Empty, C, confirm, notify } from '../ui';
 import { useI18n } from '../i18n';
 import { useAuth } from '../auth/AuthContext';
@@ -36,7 +36,7 @@ export function NotificationsScreen({ navigation }) {
         <Chip label={t('deleteRead')} onPress={delRead} />
       </Row>
       <FlatList data={list} keyExtractor={(n) => String(n.id)} contentContainerStyle={{ padding: 12, paddingTop: 0, gap: 10 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { refresh(); reloadBadge(); }} tintColor={C.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { refresh(); reloadBadge(); }} colors={[C.primary]} />}
         ListEmptyComponent={<Empty icon="notifications-off-outline" text={t('noNotifications')} />}
         renderItem={({ item: n }) => (
           <Card onPress={() => open(n)} style={!n.read ? { borderStartWidth: 4, borderStartColor: C.primary } : null}>

@@ -1,14 +1,17 @@
 import React from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, Image } from 'react-native';
 import { NavigationContainer, DefaultTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
-import { Ionicons } from '@expo/vector-icons';
+import { Appbar, BottomNavigation } from 'react-native-paper';
+import { CommonActions } from '@react-navigation/native';
 import { useI18n } from './i18n';
 import { useAuth } from './auth/AuthContext';
 import { useUnread } from './hooks';
 import { tabsFor, can } from './permissions';
-import { C, Loading } from './ui';
+import { C, Loading, IconBadge } from './ui';
+import { Ionicons, iconName } from './ui/icons';
+import { colors } from './theme';
 import { LoginScreen, ForgotScreen, RegisterScreen } from './screens/AuthScreens';
 import HomeScreen from './screens/HomeScreen';
 import { RequestListScreen, RequestDetailScreen } from './screens/RequestScreens';
@@ -20,14 +23,29 @@ import { NotificationsScreen, ProfileScreen, MoreScreen } from './screens/Accoun
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-const theme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, primary: C.primary, background: C.bg, card: '#fff', text: C.text, border: C.line } };
-const headerOpts = { headerStyle: { backgroundColor: C.dark }, headerTintColor: '#fff', headerTitleStyle: { fontWeight: '800' } };
+const navTheme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, primary: C.primary, background: C.bg, card: colors.surface, text: C.text, border: 'transparent' } };
 
 const TAB_ICON = {
   home: ['home', 'home-outline'], requests: ['document-text', 'document-text-outline'], patients: ['people', 'people-outline'],
   notifications: ['notifications', 'notifications-outline'], profile: ['person', 'person-outline'], more: ['menu', 'menu-outline'],
 };
 const TAB_SCREEN = { home: HomeScreen, requests: RequestListScreen, patients: PatientListScreen, notifications: NotificationsScreen, profile: ProfileScreen, more: MoreScreen };
+
+/** Material 3 top app bar: logo on Home, titles elsewhere, back arrow on pushed screens. */
+function TopBar({ navigation, route, options, back }) {
+  const logo = route.name === 'home';
+  return (
+    <Appbar.Header mode="center-aligned" elevated={false} style={{ backgroundColor: colors.surface }} statusBarHeight={undefined}>
+      {back ? <Appbar.BackAction onPress={navigation.goBack} /> : null}
+      {logo ? (
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <Image source={require('../assets/logo.png')} style={{ height: 36, width: 100 }} resizeMode="contain" accessibilityLabel="Gamma Dental Scan" />
+        </View>
+      ) : <Appbar.Content title={options.title || route.name} titleStyle={{ fontWeight: '800', color: C.dark, fontSize: 20 }} />}
+      {back ? <View style={{ width: 48 }} /> : null}
+    </Appbar.Header>
+  );
+}
 
 /** The tab bar is built from the role: each role only gets the tabs its privileges allow. */
 function Tabs() {
@@ -36,21 +54,32 @@ function Tabs() {
   const { unread } = useUnread();
   const tabs = tabsFor(roles);
   return (
-    <Tab.Navigator screenOptions={({ route }) => ({
-      ...headerOpts,
-      tabBarActiveTintColor: C.primary,
-      tabBarInactiveTintColor: '#8a9a8a',
-      tabBarLabelStyle: { fontSize: 11, fontWeight: '700' },
-      tabBarStyle: { height: 62, paddingBottom: 6, paddingTop: 4 },
-      tabBarIcon: ({ focused, color, size }) => <Ionicons name={TAB_ICON[route.name][focused ? 0 : 1]} size={size} color={color} />,
-    })}>
+    <Tab.Navigator
+      screenOptions={{ header: (p) => <TopBar {...p} />, lazy: true }}
+      tabBar={({ navigation, state, descriptors, insets }) => (
+        <BottomNavigation.Bar
+          navigationState={state}
+          safeAreaInsets={insets}
+          style={{ backgroundColor: colors.elevation.level2 }}
+          activeIndicatorStyle={{ backgroundColor: colors.secondaryContainer }}
+          onTabPress={({ route, preventDefault }) => {
+            const e = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
+            if (e.defaultPrevented) preventDefault();
+            else navigation.dispatch({ ...CommonActions.navigate(route.name, route.params), target: state.key });
+          }}
+          renderIcon={({ route, focused, color }) => {
+            const badge = route.name === 'notifications' && unread > 0;
+            return <Ionicons name={TAB_ICON[route.name][focused ? 0 : 1]} size={24} color={color} />;
+          }}
+          getBadge={({ route }) => (route.name === 'notifications' && unread > 0 ? unread : false)}
+          getLabelText={({ route }) => descriptors[route.key].options.tabBarLabel}
+        />
+      )}
+    >
       {tabs.map((name) => (
         <Tab.Screen key={name} name={name} component={TAB_SCREEN[name]}
-          options={{
-            title: name === 'requests' && !can(roles, 'requests.allScope') ? t('requests.mine') : t('tab.' + name),
-            tabBarBadge: name === 'notifications' && unread > 0 ? (unread > 99 ? '99+' : unread) : undefined,
-            headerTitle: name === 'home' ? t('appName') : undefined,
-          }} />
+          options={{ title: name === 'requests' && !can(roles, 'requests.allScope') ? t('requests.mine') : t('tab.' + name),
+            tabBarLabel: name === 'requests' && !can(roles, 'requests.allScope') ? t('requests.mine') : t('tab.' + name) }} />
       ))}
     </Tab.Navigator>
   );
@@ -59,7 +88,10 @@ function Tabs() {
 function Guard({ ok, children }) {
   const { t } = useI18n();
   if (ok) return children;
-  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}><Text style={{ color: C.muted, textAlign: 'center' }}>{t('err.403')}</Text></View>;
+  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 12, backgroundColor: C.bg }}>
+    <IconBadge icon="close-circle" size={80} bg={colors.errorContainer} fg={colors.onErrorContainer} />
+    <Text style={{ color: C.muted, textAlign: 'center' }}>{t('err.403')}</Text>
+  </View>;
 }
 
 export default function Navigation() {
@@ -69,15 +101,15 @@ export default function Navigation() {
   // Every screen is also guarded, so a deep link or stale navigation state cannot show a forbidden view.
   const g = (cap, Comp) => (props) => <Guard ok={can(roles, cap)}><Comp {...props} /></Guard>;
   return (
-    <NavigationContainer theme={theme}>
+    <NavigationContainer theme={navTheme}>
       {!user ? (
-        <Stack.Navigator screenOptions={{ headerShown: false }}>
+        <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade_from_bottom' }}>
           <Stack.Screen name="Login" component={LoginScreen} />
           <Stack.Screen name="Forgot" component={ForgotScreen} />
           <Stack.Screen name="Register" component={RegisterScreen} />
         </Stack.Navigator>
       ) : (
-        <Stack.Navigator screenOptions={headerOpts}>
+        <Stack.Navigator screenOptions={{ header: (p) => <TopBar {...p} />, animation: 'slide_from_right' }}>
           <Stack.Screen name="Main" component={Tabs} options={{ headerShown: false }} />
           <Stack.Screen name="RequestDetail" component={g('requests.view', RequestDetailScreen)} options={{ title: t('requests.title') }} />
           <Stack.Screen name="NewRequest" component={g('requests.create', NewRequestScreen)} options={{ title: t('newRequest') }} />

@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, FlatList, RefreshControl } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons } from '../ui/icons';
 import { Screen, Card, H, P, Row, Chip, SearchBox, Loading, ErrorState, Empty, Avatar, Stat, StatusChip, C } from '../ui';
 import { useI18n } from '../i18n';
 import { useLoad } from '../hooks';
@@ -17,7 +17,7 @@ export function DoctorListScreen({ navigation }) {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={{ padding: 12 }}><SearchBox value={q} onChangeText={setQ} placeholder={t('search')} /></View>
       <FlatList data={rows} keyExtractor={(d) => String(d.id)} contentContainerStyle={{ padding: 12, paddingTop: 0, gap: 10 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[C.primary]} />}
         ListEmptyComponent={<Empty icon="medkit-outline" text={t('noResults')} />}
         renderItem={({ item: d }) => (
           <Card onPress={() => navigation.navigate('DoctorDetail', { id: d.id })}>
@@ -83,7 +83,7 @@ export function UserListScreen() {
         </Row>
       </View>
       <FlatList data={rows} keyExtractor={(u) => String(u.id)} contentContainerStyle={{ padding: 12, paddingTop: 0, gap: 10 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[C.primary]} />}
         ListEmptyComponent={<Empty icon="people-outline" text={t('noResults')} />}
         renderItem={({ item: u }) => (
           <Card>

@@ -2,8 +2,8 @@ import React, { useMemo, useState } from 'react';
 import { View, Text, FlatList, RefreshControl, Image, Platform, TouchableOpacity, Linking } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
-import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, H, P, Row, Chip, SearchBox, Loading, ErrorState, Empty, Button, Field, Avatar, C, confirm, notify } from '../ui';
+import { Ionicons } from '../ui/icons';
+import { Fab, Screen, Card, H, P, Row, Chip, SearchBox, Loading, ErrorState, Empty, Button, Field, Avatar, C, confirm, notify } from '../ui';
 import { useI18n } from '../i18n';
 import { useAuth } from '../auth/AuthContext';
 import { useLoad } from '../hooks';
@@ -30,8 +30,8 @@ export function PatientListScreen({ navigation }) {
       <FlatList
         data={rows}
         keyExtractor={(p) => String(p.id)}
-        contentContainerStyle={{ padding: 12, paddingTop: 0, gap: 10 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.primary} />}
+        contentContainerStyle={{ padding: 12, paddingTop: 0, paddingBottom: 96, gap: 10 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[C.primary]} />}
         ListEmptyComponent={<Empty icon="people-outline" text={t('noResults')} action={can('patients.edit') ? <Button title={t('addPatient')} onPress={() => navigation.navigate('PatientForm')} /> : null} />}
         renderItem={({ item: p }) => (
           <Card onPress={() => navigation.navigate('PatientProfile', { id: p.id })}>
@@ -47,12 +47,7 @@ export function PatientListScreen({ navigation }) {
           </Card>
         )}
       />
-      {can('patients.edit') && (
-        <TouchableOpacity onPress={() => navigation.navigate('PatientForm')} accessibilityRole="button" accessibilityLabel={t('addPatient')}
-          style={{ position: 'absolute', end: 18, bottom: 18, width: 56, height: 56, borderRadius: 28, backgroundColor: C.primary, alignItems: 'center', justifyContent: 'center', elevation: 6 }}>
-          <Ionicons name="add" size={30} color="#fff" />
-        </TouchableOpacity>
-      )}
+      {can('patients.edit') && <Fab icon="account-plus" label={t('addPatient')} onPress={() => navigation.navigate('PatientForm')} />}
     </View>
   );
 }

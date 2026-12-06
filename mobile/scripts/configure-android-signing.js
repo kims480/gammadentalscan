@@ -10,7 +10,7 @@ if (missing.length) { console.error('Missing env: ' + missing.join(', ')); proce
 const props = path.join(dir, 'gradle.properties');
 let p = fs.readFileSync(props, 'utf8');
 if (!p.includes('GDS_STORE_FILE')) {
-  p += '\n' + need.map((k) => `${k}=${process.env[k].replace(/\/g, '/')}`).join('\n') + '\norg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g\n';
+  p += '\n' + need.map((k) => `${k}=${process.env[k].split('\\').join('/')}`).join('\n') + '\norg.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g\n';
   fs.writeFileSync(props, p);
 }
 const gradle = path.join(dir, 'app', 'build.gradle');

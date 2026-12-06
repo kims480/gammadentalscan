@@ -1,80 +1,92 @@
-import React, { useState } from 'react';
-import {
-  View, Text, TextInput, TouchableOpacity, ActivityIndicator, ScrollView, RefreshControl,
-  StyleSheet, KeyboardAvoidingView, Platform, Alert,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, Animated, Easing, ScrollView, RefreshControl, KeyboardAvoidingView, Platform, Alert, StyleSheet } from 'react-native';
+import { Button as PButton, TextInput, Searchbar, Chip as PChip, Avatar as PAvatar, ActivityIndicator, FAB as PFAB, TouchableRipple } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useI18n } from '../i18n';
 import { STATUS } from '../permissions';
+import { colors, tone } from '../theme';
+import { iconName, Ionicons } from './icons';
 
+// Static aliases kept for the screens that still reference them.
 export const C = {
-  primary: '#138012', dark: '#0b3d0b', accent: '#4caf50', soft: '#e8f5e9', bg: '#f1f6f1',
-  card: '#ffffff', text: '#1b2a1b', muted: '#667766', line: '#dde7dd', danger: '#d32f2f', warn: '#f57c00', info: '#1e88e5',
+  primary: colors.primary, dark: '#0f3d12', accent: '#4caf50', soft: colors.primaryContainer, bg: colors.background, card: '#ffffff',
+  text: colors.onSurface, muted: colors.onSurfaceVariant, line: colors.outlineVariant, danger: colors.error, warn: '#b25e00', info: '#1565c0',
+  container: colors.primaryContainer, onContainer: colors.onPrimaryContainer, tonal: colors.secondaryContainer, variant: colors.surfaceVariant,
 };
+export { Ionicons };
 
 export const confirm = (title, onYes, t) =>
   Platform.OS === 'web'
     ? window.confirm(title) && onYes()
-    : Alert.alert('', title, [{ text: t('cancel'), style: 'cancel' }, { text: t('yes'), style: 'destructive', onPress: onYes }]);
+    : Alert.alert('', title, [{ text: t('cancel'), style: 'cancel' }, { text: t('yes'), style: 'destructive', onPress: onYes }], { cancelable: true });
 
 export const notify = (msg) => (Platform.OS === 'web' ? window.alert(msg) : Alert.alert('', msg));
 
-/** Scrollable page with pull-to-refresh. */
-export function Screen({ children, onRefresh, refreshing, scroll = true, padded = true, style }) {
+/** Fade + rise on mount (Material "emphasized decelerate" feel). */
+export function FadeIn({ children, delay = 0, style, distance = 14 }) {
+  const v = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(v, { toValue: 1, duration: 320, delay, easing: Easing.out(Easing.cubic), useNativeDriver: Platform.OS !== 'web' }).start();
+  }, [v, delay]);
+  return (
+    <Animated.View style={[{ opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [distance, 0] }) }] }, style]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+/** Scrollable page with pull-to-refresh; children rise in one after another. */
+export function Screen({ children, onRefresh, refreshing, scroll = true, padded = true, style, bottom = 24 }) {
+  // flatten fragments so every section gets its own spacing and entrance
+  const flat = (c) => React.Children.toArray(c).flatMap((k) => (k && k.type === React.Fragment ? flat(k.props.children) : [k]));
+  const kids = flat(children).filter(Boolean);
   const body = (
-    <View style={[padded && { padding: 16, gap: 12 }, style]}>{children}</View>
+    <View style={[padded && { padding: 16, gap: 12 }, style]}>
+      {kids.map((k, i) => <FadeIn key={k.key || i} delay={Math.min(i, 8) * 45}>{k}</FadeIn>)}
+    </View>
   );
   return (
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       {scroll ? (
-        <ScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingBottom: 32 }}
-          refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={C.primary} /> : undefined}
-        >
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: bottom }}
+          refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} colors={[C.primary]} progressBackgroundColor="#fff" /> : undefined}>
           {body}
         </ScrollView>
-      ) : (
-        body
-      )}
+      ) : body}
     </View>
   );
 }
 
-export const Card = ({ children, style, onPress }) => {
-  const Comp = onPress ? TouchableOpacity : View;
-  return (
-    <Comp onPress={onPress} activeOpacity={0.7} style={[s.card, style]} accessibilityRole={onPress ? 'button' : undefined}>
-      {children}
-    </Comp>
-  );
+/** Elevated Material card; pressable cards get a ripple. */
+export const Card = ({ children, style, onPress, tonal, animate = true }) => {
+  const inner = <View style={{ padding: 16 }}>{children}</View>;
+  const box = [s.card, tonal && { backgroundColor: tonal === true ? colors.secondaryContainer : tonal, elevation: 0, shadowOpacity: 0 }, style];
+  const content = onPress ? (
+    <View style={[box, { padding: 0, overflow: 'hidden' }]}>
+      <TouchableRipple onPress={onPress} borderless={false} rippleColor="rgba(26,107,30,0.12)" accessibilityRole="button" style={{ padding: 16 }}>
+        <View>{children}</View>
+      </TouchableRipple>
+    </View>
+  ) : <View style={[box, { padding: 0 }]}>{inner}</View>;
+  return animate ? <FadeIn distance={10}>{content}</FadeIn> : content;
 };
 
 export const H = ({ children, style }) => <Text style={[s.h, style]} accessibilityRole="header">{children}</Text>;
 export const P = ({ children, style, muted, numberOfLines }) => (
-  <Text numberOfLines={numberOfLines} style={[{ color: muted ? C.muted : C.text, fontSize: 15 }, style]}>{children}</Text>
+  <Text numberOfLines={numberOfLines} style={[{ color: muted ? C.muted : C.text, fontSize: 15, lineHeight: 22 }, style]}>{children}</Text>
 );
 
 export function Button({ title, onPress, kind = 'primary', loading, disabled, icon, style }) {
-  const bg = kind === 'primary' ? C.primary : kind === 'danger' ? C.danger : 'transparent';
-  const fg = kind === 'ghost' || kind === 'outline' ? C.primary : '#fff';
+  const mode = kind === 'outline' ? 'outlined' : kind === 'ghost' ? 'text' : kind === 'tonal' ? 'contained-tonal' : 'contained';
+  const danger = kind === 'danger';
   return (
-    <TouchableOpacity
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      disabled={disabled || loading}
-      onPress={onPress}
-      activeOpacity={0.8}
-      style={[s.btn, { backgroundColor: bg, opacity: disabled ? 0.5 : 1 }, kind === 'outline' && { borderWidth: 1.5, borderColor: C.primary }, style]}
-    >
-      {loading ? <ActivityIndicator color={fg} /> : (
-        <View style={s.row}>
-          {icon ? <Ionicons name={icon} size={18} color={fg} style={{ marginHorizontal: 6 }} /> : null}
-          <Text style={{ color: fg, fontWeight: '700', fontSize: 15 }}>{title}</Text>
-        </View>
-      )}
-    </TouchableOpacity>
+    <PButton mode={mode} onPress={onPress} loading={loading} disabled={disabled || loading} icon={icon ? ({ size, color }) => <Ionicons name={icon} size={size} color={color} /> : undefined}
+      buttonColor={danger ? colors.error : undefined} textColor={danger ? '#fff' : undefined}
+      style={[{ borderRadius: 100 }, style]} contentStyle={{ minHeight: 48, paddingHorizontal: 6 }} labelStyle={{ fontSize: 15, fontWeight: '700', letterSpacing: 0.2 }}
+      accessibilityLabel={title}>
+      {title}
+    </PButton>
   );
 }
 
@@ -82,127 +94,109 @@ export function Field({ label, value, onChangeText, error, secure, keyboardType,
   const [hidden, setHidden] = useState(!!secure);
   const { t } = useI18n();
   return (
-    <View style={{ marginBottom: 12 }}>
-      {label ? <Text style={s.label}>{label}</Text> : null}
-      <View style={[s.input, error && { borderColor: C.danger }, !editable && { backgroundColor: '#f3f5f3' }]}>
-        <TextInput
-          style={[{ flex: 1, fontSize: 16, color: C.text, paddingVertical: 12 }, Platform.OS === 'web' && { outlineStyle: 'none' }, multiline && { minHeight: 80, textAlignVertical: 'top' }]}
-          value={value}
-          onChangeText={onChangeText}
-          secureTextEntry={hidden}
-          keyboardType={keyboardType}
-          multiline={multiline}
-          placeholder={placeholder}
-          placeholderTextColor="#9aa89a"
-          autoCapitalize={autoCapitalize}
-          autoCorrect={false}
-          editable={editable}
-          accessibilityLabel={label}
-        />
-        {secure ? (
-          <TouchableOpacity onPress={() => setHidden((h) => !h)} accessibilityLabel={hidden ? t('showPassword') : t('hidePassword')} hitSlop={10}>
-            <Ionicons name={hidden ? 'eye-outline' : 'eye-off-outline'} size={22} color={C.muted} />
-          </TouchableOpacity>
-        ) : right}
-      </View>
-      {error ? <Text style={{ color: C.danger, fontSize: 12, marginTop: 4 }}>{error}</Text> : null}
+    <View style={{ marginBottom: 14 }}>
+      <TextInput mode="outlined" label={label} value={value} onChangeText={onChangeText} secureTextEntry={hidden} keyboardType={keyboardType}
+        multiline={multiline} placeholder={placeholder} autoCapitalize={autoCapitalize} autoCorrect={false} editable={editable} error={!!error}
+        outlineStyle={{ borderRadius: 14 }} style={{ backgroundColor: '#fff', fontSize: 16 }} activeOutlineColor={C.primary}
+        right={secure ? <TextInput.Icon icon={hidden ? 'eye-outline' : 'eye-off-outline'} onPress={() => setHidden((h) => !h)} forceTextInputFocus={false} accessibilityLabel={hidden ? t('showPassword') : t('hidePassword')} /> : right} />
+      {error ? <Text style={{ color: C.danger, fontSize: 12, marginTop: 4, marginStart: 14 }}>{error}</Text> : null}
     </View>
   );
 }
 
 export function SearchBox({ value, onChangeText, placeholder }) {
-  return (
-    <View style={[s.input, { backgroundColor: '#fff' }]}>
-      <Ionicons name="search" size={20} color={C.muted} style={{ marginEnd: 8 }} />
-      <TextInput
-        style={[{ flex: 1, fontSize: 15, color: C.text, paddingVertical: 10 }, Platform.OS === 'web' && { outlineStyle: 'none' }]}
-        value={value} onChangeText={onChangeText} placeholder={placeholder} placeholderTextColor="#9aa89a" autoCorrect={false} autoCapitalize="none"
-        accessibilityLabel={placeholder}
-      />
-      {value ? <TouchableOpacity onPress={() => onChangeText('')} hitSlop={10}><Ionicons name="close-circle" size={20} color={C.muted} /></TouchableOpacity> : null}
-    </View>
-  );
+  return <Searchbar value={value} onChangeText={onChangeText} placeholder={placeholder} elevation={0} style={{ backgroundColor: colors.surfaceVariant, borderRadius: 28, height: 52 }}
+    inputStyle={{ minHeight: 0, fontSize: 15 }} iconColor={C.muted} />;
 }
 
 export function StatusChip({ id }) {
   const { t } = useI18n();
   const m = STATUS[id] || { key: 'dispatched', color: '#607d8b' };
   return (
-    <View style={[s.chip, { backgroundColor: m.color }]}>
-      <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>{t('status.' + m.key)}</Text>
+    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: m.color + '1f', borderRadius: 100, paddingHorizontal: 10, paddingVertical: 4, alignSelf: 'flex-start' }}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: m.color, marginEnd: 6 }} />
+      <Text style={{ color: m.color, fontSize: 12, fontWeight: '800' }}>{t('status.' + m.key)}</Text>
     </View>
   );
 }
 
-export function Chip({ label, active, onPress, color }) {
+export function Chip({ label, active, onPress }) {
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.8} style={[s.pill, active && { backgroundColor: color || C.primary, borderColor: color || C.primary }]} accessibilityRole="button" accessibilityState={{ selected: !!active }}>
-      <Text style={{ color: active ? '#fff' : C.text, fontWeight: '600', fontSize: 13 }}>{label}</Text>
-    </TouchableOpacity>
+    <PChip selected={!!active} showSelectedCheck onPress={onPress} mode={active ? 'flat' : 'outlined'} style={{ marginEnd: 8, backgroundColor: active ? colors.secondaryContainer : 'transparent' }}
+      textStyle={{ fontWeight: '600' }} accessibilityState={{ selected: !!active }}>
+      {label}
+    </PChip>
   );
 }
 
-export const Row = ({ children, style }) => <View style={[s.row, style]}>{children}</View>;
+export const Row = ({ children, style }) => <View style={[{ flexDirection: 'row', alignItems: 'center' }, style]}>{children}</View>;
 
+/** Round tonal container that holds an icon (Material "icon in tonal circle"). */
+export function IconBadge({ icon, size = 44, bg = colors.primaryContainer, fg = colors.onPrimaryContainer }) {
+  return <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}><Ionicons name={icon} size={size * 0.5} color={fg} /></View>;
+}
+
+const TONES = { '#1a6b1e': 'green', '#138012': 'green', '#00897b': 'teal', '#1e88e5': 'blue', '#fb8c00': 'orange', '#43a047': 'green', '#1b5e20': 'dark', '#3949ab': 'indigo' };
 export function Stat({ icon, label, value, color = C.primary }) {
+  const [bg, fg] = tone[TONES[color] || 'green'];
   return (
-    <View style={s.stat}>
-      <View style={[s.statIcon, { backgroundColor: color + '22' }]}><Ionicons name={icon} size={20} color={color} /></View>
-      <Text style={{ color: C.muted, fontSize: 12, marginTop: 8 }} numberOfLines={1}>{label}</Text>
-      <Text style={{ color: C.text, fontSize: 24, fontWeight: '800' }}>{value}</Text>
-    </View>
+    <FadeIn style={{ flexBasis: '47%', flexGrow: 1 }}>
+      <View style={[s.stat, { backgroundColor: bg }]}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Text style={{ color: fg, fontSize: 30, fontWeight: '800' }}>{value}</Text>
+          <Ionicons name={icon} size={26} color={fg} style={{ opacity: 0.8 }} />
+        </Row>
+        <Text style={{ color: fg, fontSize: 13, fontWeight: '600', marginTop: 6, opacity: 0.85 }} numberOfLines={1}>{label}</Text>
+      </View>
+    </FadeIn>
   );
 }
 
 export function Loading() {
-  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40 }}><ActivityIndicator size="large" color={C.primary} /></View>;
+  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 40, backgroundColor: C.bg }}><ActivityIndicator size="large" color={C.primary} /></View>;
 }
 
 export function Empty({ icon = 'file-tray-outline', text, action }) {
   return (
-    <View style={{ alignItems: 'center', padding: 32, gap: 10 }}>
-      <Ionicons name={icon} size={48} color="#b7c7b7" />
+    <FadeIn style={{ alignItems: 'center', padding: 32, gap: 14 }}>
+      <IconBadge icon={icon} size={88} bg={colors.secondaryContainer} fg={colors.onSecondaryContainer} />
       <Text style={{ color: C.muted, fontSize: 15, textAlign: 'center' }}>{text}</Text>
       {action}
-    </View>
+    </FadeIn>
   );
 }
 
 export function ErrorState({ message, onRetry }) {
   const { t } = useI18n();
   return (
-    <View style={{ alignItems: 'center', padding: 32, gap: 12 }}>
-      <Ionicons name="cloud-offline-outline" size={48} color={C.danger} />
+    <FadeIn style={{ alignItems: 'center', padding: 32, gap: 14, flex: 1, justifyContent: 'center', backgroundColor: C.bg }}>
+      <IconBadge icon="cloud-offline-outline" size={88} bg={colors.errorContainer} fg={colors.onErrorContainer} />
       <Text style={{ color: C.text, fontSize: 15, textAlign: 'center' }}>{message}</Text>
-      {onRetry ? <Button title={t('retry')} onPress={onRetry} kind="outline" /> : null}
-    </View>
+      {onRetry ? <Button title={t('retry')} onPress={onRetry} kind="tonal" icon="refresh" /> : null}
+    </FadeIn>
   );
 }
 
 export function Avatar({ name = '?', size = 44, color = C.primary }) {
   const letters = String(name).trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
-  return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: color + '22', alignItems: 'center', justifyContent: 'center' }}>
-      <Text style={{ color, fontWeight: '800', fontSize: size / 2.6 }}>{letters}</Text>
-    </View>
-  );
+  const tones = { '#00897b': tone.teal, '#3949ab': tone.indigo, '#ffffff': ['#ffffff33', '#ffffff'] };
+  const [bg, fg] = tones[color] || [colors.primaryContainer, colors.onPrimaryContainer];
+  return <PAvatar.Text size={size} label={letters} style={{ backgroundColor: bg }} color={fg} labelStyle={{ fontWeight: '800' }} />;
+}
+
+export function Fab({ icon, label, onPress, style }) {
+  return <PFAB icon={({ size, color }) => <Ionicons name={icon} size={size} color={color} />} label={label} onPress={onPress} mode="elevated" color={colors.onPrimaryContainer}
+    style={[{ position: 'absolute', end: 16, bottom: 16, backgroundColor: colors.primaryContainer, borderRadius: 18 }, style]} accessibilityLabel={label} />;
 }
 
 export function Form({ children }) {
   return <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>{children}</KeyboardAvoidingView>;
 }
 
-export { SafeAreaView };
+export { SafeAreaView, MaterialCommunityIcons, iconName };
 
 const s = StyleSheet.create({
-  card: { backgroundColor: C.card, borderRadius: 14, padding: 14, shadowColor: '#0b3d0b', shadowOpacity: 0.08, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 2 },
-  h: { fontSize: 18, fontWeight: '800', color: C.dark },
-  btn: { minHeight: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 18 },
-  row: { flexDirection: 'row', alignItems: 'center' },
-  label: { fontSize: 13, fontWeight: '600', color: C.muted, marginBottom: 6 },
-  input: { flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderColor: C.line, borderRadius: 12, paddingHorizontal: 12, backgroundColor: '#fff', minHeight: 48 },
-  chip: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, alignSelf: 'flex-start' },
-  pill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 18, borderWidth: 1.5, borderColor: C.line, backgroundColor: '#fff', marginEnd: 8 },
-  stat: { flexBasis: '47%', flexGrow: 1, backgroundColor: '#fff', borderRadius: 14, padding: 14 },
-  statIcon: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  card: { backgroundColor: '#ffffff', borderRadius: 20, shadowColor: '#0b3d0b', shadowOpacity: 0.1, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  h: { fontSize: 18, fontWeight: '800', color: '#0f3d12', letterSpacing: 0.1 },
+  stat: { borderRadius: 22, padding: 16 },
 });

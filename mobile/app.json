@@ -2,29 +2,52 @@
   "expo": {
     "name": "Gamma Dental Scan",
     "slug": "gamma-dental-scan",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "scheme": "gammadentalscan",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
-    "splash": { "image": "./assets/splash.png", "resizeMode": "contain", "backgroundColor": "#0b3d0b" },
-    "assetBundlePatterns": ["**/*"],
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#08300c"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.dandywaves.gammadentalscan",
       "infoPlist": {
         "NSCameraUsageDescription": "Take photos of patients' IDs and documents to attach to their file.",
         "NSPhotoLibraryUsageDescription": "Choose images to attach to a patient's file."
-      }
+      },
+      "buildNumber": "2"
     },
     "android": {
       "package": "com.dandywaves.gammadentalscan",
-      "adaptiveIcon": { "foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "#0b3d0b" },
-      "permissions": ["CAMERA", "READ_EXTERNAL_STORAGE"]
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0f5f13"
+      },
+      "permissions": [
+        "CAMERA",
+        "READ_EXTERNAL_STORAGE"
+      ],
+      "versionCode": 2
     },
-    "web": { "bundler": "webpack", "favicon": "./assets/favicon.png" },
+    "web": {
+      "bundler": "webpack",
+      "favicon": "./assets/favicon.png"
+    },
     "plugins": [
-      ["expo-image-picker", { "photosPermission": "Choose images to attach to a patient's file.", "cameraPermission": "Take photos of patients' documents." }]
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose images to attach to a patient's file.",
+          "cameraPermission": "Take photos of patients' documents."
+        }
+      ]
     ]
   }
 }

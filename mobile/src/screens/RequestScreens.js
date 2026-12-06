@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { View, Text, FlatList, ScrollView, RefreshControl } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { Screen, Card, H, P, Row, StatusChip, Chip, SearchBox, Loading, ErrorState, Empty, Button, C, confirm, notify } from '../ui';
+import { Ionicons } from '../ui/icons';
+import { Fab, Screen, Card, H, P, Row, StatusChip, Chip, SearchBox, Loading, ErrorState, Empty, Button, C, confirm, notify } from '../ui';
 import { useI18n } from '../i18n';
 import { useAuth } from '../auth/AuthContext';
 import { useLoad } from '../hooks';
@@ -44,8 +44,8 @@ export function RequestListScreen({ navigation }) {
       <FlatList
         data={rows}
         keyExtractor={(r) => String(r.id)}
-        contentContainerStyle={{ padding: 12, paddingTop: 0, gap: 10 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={C.primary} />}
+        contentContainerStyle={{ padding: 12, paddingTop: 0, paddingBottom: 96, gap: 10 }}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[C.primary]} />}
         ListEmptyComponent={<Empty text={t('noRequests')} action={can('requests.create') ? <Button title={t('more.newRequest')} onPress={() => navigation.navigate('NewRequest')} /> : null} />}
         renderItem={({ item: r }) => (
           <Card onPress={() => navigation.navigate('RequestDetail', { id: r.id })}>
@@ -61,6 +61,7 @@ export function RequestListScreen({ navigation }) {
           </Card>
         )}
       />
+      {can('requests.create') && <Fab icon="add" label={t('more.newRequest')} onPress={() => navigation.navigate('NewRequest')} />}
     </View>
   );
 }
