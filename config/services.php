@@ -30,4 +30,10 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    // Google Drive DICOM viewing: an API key (Drive API enabled, restricted to this site) lets OHIF read
+    // files that are shared as "anyone with the link". Leave empty when only Amazon S3 is used.
+    'google_drive' => [
+        'api_key' => env('GOOGLE_DRIVE_API_KEY'),
+    ],
+
 ];

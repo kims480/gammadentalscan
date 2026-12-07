@@ -139,3 +139,13 @@ Languages: English, Arabic.
 TXT;
     return response($t, 200, ['Content-Type' => 'text/plain; charset=UTF-8']);
 });
+
+// OHIF Viewer (static app installed in public/ohif, see docs/OHIF.md): serve its index for client-side routes.
+Route::get('/ohif/{any?}', function () {
+    $index = public_path('ohif/index.html');
+    abort_unless(is_file($index), 404);
+    return response()->file($index, ['Content-Type' => 'text/html; charset=UTF-8']);
+})->where('any', '^(?!.*\.[A-Za-z0-9]+$).*');
+
+// Signed, short-lived manifest that OHIF reads (opened from the dashboard's "View in OHIF").
+Route::get('/dicom/manifest/{requestId}', 'Api\DicomController@manifest')->middleware('signed')->name('dicom.manifest');

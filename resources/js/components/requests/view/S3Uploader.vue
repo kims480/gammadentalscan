@@ -11,7 +11,16 @@
     </v-card-title>
     <v-divider></v-divider>
     <v-card-text>
+      <v-checkbox
+        v-model="dicom"
+        dense
+        hide-details
+        color="indigo"
+        class="mt-0 mb-3"
+        label="These are DICOM images (.dcm) - open them in the viewer"
+      ></v-checkbox>
       <v-select
+        v-if="!dicom"
         v-model="categ"
         :items="categs"
         label="File category"
@@ -23,6 +32,7 @@
         class="mb-3"
       ></v-select>
       <v-text-field
+        v-if="!dicom"
         v-model="comment"
         label="Comment (optional)"
         maxlength="100"
@@ -76,6 +86,7 @@ export default {
       categ: { categ_name: "General", id: 1 },
       categs: [],
       comment: "",
+      dicom: false,
       files: [],
       busy: false,
       percent: 0,
@@ -111,9 +122,69 @@ export default {
         xhr.send(file);
       });
     },
+    // DICOM: upload every file to storage, then let the server read the headers and index the study for OHIF.
+    async uploadDicom(list) {
+      const keys = [];
+      const total = list.reduce((n, f) => n + f.size, 0) || 1;
+      let done = 0;
+      for (let i = 0; i < list.length; i += 50) {
+        const chunk = list.slice(i, i + 50);
+        const { data } = await ServicesConst.myApiClient.post("dicom/presign", {
+          request_id: this.id,
+          files: chunk.map((f) => ({ name: f.name })),
+        });
+        let next = 0;
+        const worker = async () => {
+          while (next < chunk.length) {
+            const k = next++;
+            this.progressText = "Uploading " + (i + k + 1) + " of " + list.length;
+            await this.put(data.files[k].url, chunk[k], "application/dicom", () => {});
+            done += chunk[k].size;
+            this.percent = Math.round((done / total) * 90);
+            keys.push({ storage: "s3", key: data.files[k].key, name: chunk[k].name });
+          }
+        };
+        await Promise.all([worker(), worker(), worker(), worker()]);
+      }
+      let registered = 0;
+      const problems = [];
+      for (let i = 0; i < keys.length; i += 25) {
+        this.progressText = "Reading DICOM headers " + Math.min(i + 25, keys.length) + " of " + keys.length;
+        try {
+          const res = await ServicesConst.myApiClient.post("dicom/register", { request_id: this.id, items: keys.slice(i, i + 25) });
+          registered += res.data.registered;
+          (res.data.errors || []).forEach((e) => problems.push(e.name + ": " + e.message));
+        } catch (e) {
+          const d = e.response && e.response.data;
+          (d && d.errors ? d.errors : []).forEach((x) => problems.push(x.name + ": " + x.message));
+          if (!d || !d.errors) throw e;
+        }
+        this.percent = 90 + Math.round(((i + 25) / keys.length) * 10);
+      }
+      this.percent = 100;
+      this.progressText = registered + " DICOM image(s) ready to view" + (problems.length ? ". Skipped " + problems.length + " file(s)." : ".");
+      if (problems.length) this.error = problems.slice(0, 5).join("  |  ");
+      this.files = [];
+      this.$emit("saved");
+    },
     async upload() {
       const list = Array.from(this.files || []);
       if (!list.length) return;
+      if (this.dicom) {
+        this.busy = true;
+        this.error = "";
+        this.percent = 0;
+        this.progressText = "Preparing...";
+        try {
+          await this.uploadDicom(list);
+        } catch (e) {
+          this.error = this.message(e, "The DICOM upload failed.");
+          this.progressText = "";
+        } finally {
+          this.busy = false;
+        }
+        return;
+      }
       this.busy = true;
       this.error = "";
       this.percent = 0;

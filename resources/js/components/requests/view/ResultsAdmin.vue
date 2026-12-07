@@ -160,6 +160,9 @@
               <v-btn small color="green darken-2" dark depressed :disabled="selectedRequestFiles.length === 0" @click="saveFiles">
                 <v-icon left small>mdi-file-cloud</v-icon> Save selected to this request
               </v-btn>
+              <v-btn small outlined color="indigo" :loading="dicomBusy" :disabled="selectedRequestFiles.length === 0" @click="saveAsDicom">
+                <v-icon left small>mdi-image-multiple-outline</v-icon> Save as DICOM study (viewer)
+              </v-btn>
             </div>
           </v-tab-item>
 
@@ -236,6 +239,7 @@
 // methods); only the presentation changed and every call is guarded so a
 // blocked / unauthorised Google sign-in degrades to a friendly message.
 import gapiMixins from "@/mixins/gapiMixins.js";
+import ServicesConst from "@/services/ServicesConst";
 import { fileIcon } from "./viewModel";
 
 export default {
@@ -252,6 +256,7 @@ export default {
       fileCateg: { categ_name: "General", id: 1 },
       fileCategItems: [],
       selectedRequestFiles: [],
+      dicomBusy: false,
       saveComment: "",
       FOLDER_ID: process.env.MIX_GDRIVE_FOLDER_ID ?? "root",
       pollTimer: null,
@@ -437,6 +442,55 @@ export default {
         }
       } catch (e) {
         console.log(e);
+      }
+    },
+    // Shares one Drive file as "anyone with the link" (the viewer reads it through the Drive API), without toasts.
+    grantQuiet(fileId) {
+      return new Promise((resolve) => {
+        try {
+          gapi.load("client", () => {
+            gapi.client.load("drive", "v2", () => {
+              gapi.client.drive.permissions
+                .insert({ fileId: fileId, resource: { type: "anyone", role: "reader", withLink: true } })
+                .execute((e) => resolve(!(e && e.error)));
+            });
+          });
+        } catch (e) {
+          resolve(false);
+        }
+      });
+    },
+    // DICOM files already chosen from Drive: share them, then let the server read their headers and index the study for OHIF.
+    async saveAsDicom() {
+      this.dicomBusy = true;
+      const files = this.selectedRequestFiles.slice();
+      let registered = 0;
+      const problems = [];
+      try {
+        for (let i = 0; i < files.length; i += 10) {
+          const batch = files.slice(i, i + 10);
+          await Promise.all(batch.map((f) => this.grantQuiet(f.id)));
+          try {
+            const res = await ServicesConst.myApiClient.post("dicom/register", {
+              request_id: this.id,
+              items: batch.map((f) => ({ storage: "gdrive", file_id: f.id, name: f.name })),
+            });
+            registered += res.data.registered;
+            (res.data.errors || []).forEach((e) => problems.push(e.name + ": " + e.message));
+          } catch (e) {
+            const d = e.response && e.response.data;
+            if (d && d.errors && d.errors.length) d.errors.forEach((x) => problems.push(x.name + ": " + x.message));
+            else problems.push((d && d.message) || "Could not index the files.");
+          }
+        }
+        if (registered) {
+          this.$toasted.success(registered + " DICOM image(s) ready to view", { position: "top-center" }).goAway(3500);
+          this.selectedRequestFiles = [];
+          this.$emit("saved");
+        }
+        if (problems.length) this.showErrorMessage(problems.slice(0, 3).join("  |  "), 9000);
+      } finally {
+        this.dicomBusy = false;
       }
     },
     async saveFiles() {

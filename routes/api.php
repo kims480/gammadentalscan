@@ -80,6 +80,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/results/s3/save', 'Api\ScanResultsController@s3Save');
     // ---- Scan file storage (end) ----
 
+    // ---- DICOM viewer (OHIF) (begin) ----
+    Route::post('/dicom/presign', 'Api\DicomController@presign');
+    Route::post('/dicom/register', 'Api\DicomController@register');
+    Route::get('/dicom/studies', 'Api\DicomController@studies');
+    Route::get('/dicom/viewer-url', 'Api\DicomController@viewerUrl');
+    Route::delete('/dicom/studies', 'Api\DicomController@destroyStudy');
+    // ---- DICOM viewer (OHIF) (end) ----
+
     Route::apiResources([
 
         'notifications' => 'Api\\NotificationsController',

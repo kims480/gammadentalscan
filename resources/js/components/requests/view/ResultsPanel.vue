@@ -29,7 +29,7 @@
     </header>
 
     <div class="gdv-card__body">
-      <div v-if="results.length === 0" class="gdv-empty">
+      <div v-if="results.length === 0 && dicomStudies.length === 0" class="gdv-empty">
         <v-icon size="44" color="green lighten-3">mdi-file-search-outline</v-icon>
         <div class="gdv-empty__title">No results uploaded yet</div>
         <div class="caption grey--text text--darken-1">
@@ -128,14 +128,43 @@
         </li>
       </ul>
 
+      <div v-if="dicomStudies.length" class="gdv-dicom mt-4 no-print">
+        <div class="gdv-dicom__head">
+          <v-icon small color="indigo darken-2" class="mr-1">mdi-image-multiple-outline</v-icon>
+          <strong>DICOM studies</strong>
+          <span class="caption grey--text text--darken-1 ml-2">Opens in the OHIF viewer</span>
+        </div>
+        <div v-for="s in dicomStudies" :key="s.study_uid" class="gdv-dicom__row">
+          <div class="gdv-dicom__main">
+            <div class="gdv-file__name">{{ s.description }}</div>
+            <div class="gdv-file__meta">
+              <v-chip x-small label class="mr-1" v-for="m in s.modalities" :key="m">{{ m }}</v-chip>
+              {{ s.series_count }} series - {{ s.instance_count }} images
+              <span v-if="s.size"> - {{ sizeText(s.size) }}</span>
+            </div>
+          </div>
+          <v-btn small depressed color="indigo darken-2" dark :loading="openingUid === s.study_uid" :disabled="!viewerInstalled" @click="openViewer(s)">
+            <v-icon left small>mdi-eye-outline</v-icon> View in OHIF
+          </v-btn>
+          <v-tooltip bottom v-if="canManage">
+            <template v-slot:activator="{ on, attrs }">
+              <v-btn icon small aria-label="Remove DICOM study" v-bind="attrs" v-on="on" @click="removeStudy(s)">
+                <v-icon small color="red darken-1">mdi-delete-outline</v-icon>
+              </v-btn>
+            </template>
+            <span>Remove from the viewer (the files are kept)</span>
+          </v-tooltip>
+        </div>
+      </div>
+
       <div v-if="canManage && showAdmin" class="mt-4 no-print">
-        <s3-uploader v-if="storageDriver === 's3'" :id="requestId" @saved="$emit('refresh')" />
+        <s3-uploader v-if="storageDriver === 's3'" :id="requestId" @saved="saved" />
         <results-admin
           v-else
           ref="admin"
           :id="requestId"
           :rq-num="rqNum"
-          @saved="$emit('refresh')"
+          @saved="saved"
           @state="driveState = $event"
         />
       </div>
@@ -161,7 +190,7 @@ export default {
     rqNum: { type: String, default: "" },
   },
   data() {
-    return { showAdmin: false, driveState: "idle", storageDriver: "gdrive" };
+    return { showAdmin: false, driveState: "idle", storageDriver: "gdrive", dicomStudies: [], viewerInstalled: true, openingUid: null };
   },
   computed: {
     storageName() {
@@ -169,6 +198,7 @@ export default {
     },
   },
   created() {
+    this.loadDicom();
     // which storage new uploads use (admins can switch it under Storage > Storage settings)
     if (this.canManage) {
       ServicesConst.myApiClient
@@ -180,6 +210,54 @@ export default {
     }
   },
   methods: {
+    saved() {
+      this.loadDicom();
+      this.$emit("refresh");
+    },
+    loadDicom() {
+      ServicesConst.myApiClient
+        .get("dicom/studies", { params: { request_id: this.requestId } })
+        .then((res) => {
+          this.dicomStudies = res.data.studies || [];
+          this.viewerInstalled = res.data.viewer_installed !== false;
+        })
+        .catch(() => {});
+    },
+    sizeText(b) {
+      return b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB";
+    },
+    openViewer(s) {
+      this.openingUid = s.study_uid;
+      ServicesConst.myApiClient
+        .get("dicom/viewer-url", { params: { request_id: this.requestId, study_uid: s.study_uid } })
+        .then((res) => {
+          window.open(res.data.url, "_blank", "noopener");
+        })
+        .catch((err) => {
+          this.$toasted.error(apiError(err), { position: "top-center" }).goAway(4000);
+        })
+        .finally(() => {
+          this.openingUid = null;
+        });
+    },
+    removeStudy(s) {
+      this.$swal
+        .fire({
+          title: "Remove this study from the viewer?",
+          text: "The DICOM files stay in storage; they just stop being listed for viewing.",
+          icon: "warning",
+          showCancelButton: true,
+          confirmButtonText: "Remove",
+          confirmButtonColor: "#d33",
+        })
+        .then((r) => {
+          if (!r.isConfirmed) return null;
+          return ServicesConst.myApiClient
+            .delete("dicom/studies", { data: { request_id: this.requestId, study_uid: s.study_uid } })
+            .then(() => this.loadDicom())
+            .catch((err) => this.$toasted.error(apiError(err), { position: "top-center" }).goAway(4000));
+        });
+    },
     icon(f) {
       return fileIcon(f.file_ext);
     },
@@ -236,6 +314,27 @@ export default {
 }
 .gdv-file:last-child {
   border-bottom: 0;
+}
+.gdv-dicom {
+  border: 1px solid #c5cae9;
+  background: #f5f6ff;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.gdv-dicom__head {
+  display: flex;
+  align-items: center;
+  margin-bottom: 6px;
+}
+.gdv-dicom__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+}
+.gdv-dicom__main {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 .gdv-file__icon {
   flex: none;
