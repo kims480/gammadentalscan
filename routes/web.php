@@ -157,3 +157,6 @@ Route::match(['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS'], '/files-gateway', func
         ->handle($request->getRealMethod(), $request->query(), $request->header('Range'), $request->header('Origin'));
     return $body instanceof \Closure ? response()->stream($body, $status, $headers) : response((string) $body, $status, $headers);
 })->withoutMiddleware('web');
+
+// The page a recipient of shared result files opens (signed, expiring).
+Route::get('/shared/results/{requestId}', 'Api\ResultShareController@page')->middleware('signed')->name('results.shared');

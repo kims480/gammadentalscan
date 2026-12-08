@@ -23,6 +23,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot()
     {
-        //
+        // values saved under Admin > Integrations override config/.env
+        \App\Support\Integrations::apply();
     }
 }

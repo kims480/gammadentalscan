@@ -41,6 +41,26 @@ return [
 
     'google_drive' => [
         'api_key' => env('GOOGLE_DRIVE_API_KEY'),
+        // browser sign-in and the folder uploads go to (also editable under Admin > Integrations)
+        'client_id' => env('GOOGLE_DRIVE_CLIENT_ID'),
+        'folder_id' => env('GOOGLE_DRIVE_FOLDER_ID'),
+    ],
+
+    'whatsapp' => [
+        'enabled' => env('WHATSAPP_ENABLED'),
+        'phone_number_id' => env('WHATSAPP_PHONE_NUMBER_ID'),
+        'token' => env('WHATSAPP_TOKEN'),
+        'template' => env('WHATSAPP_TEMPLATE'),
+        'language' => env('WHATSAPP_LANGUAGE', 'en'),
+    ],
+
+    'sms' => [
+        'provider' => env('SMS_PROVIDER'),
+        'twilio_sid' => env('TWILIO_SID'),
+        'twilio_token' => env('TWILIO_TOKEN'),
+        'twilio_from' => env('TWILIO_FROM'),
+        'http_url' => env('SMS_HTTP_URL'),
+        'http_auth' => env('SMS_HTTP_AUTH'),
     ],
 
 ];

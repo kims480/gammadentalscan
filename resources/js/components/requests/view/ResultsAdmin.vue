@@ -258,7 +258,7 @@ export default {
       selectedRequestFiles: [],
       dicomBusy: false,
       saveComment: "",
-      FOLDER_ID: process.env.MIX_GDRIVE_FOLDER_ID ?? "root",
+      FOLDER_ID: (window.GDS && window.GDS.driveFolderId) || (process.env.MIX_GDRIVE_FOLDER_ID ?? "root"),
       pollTimer: null,
     };
   },

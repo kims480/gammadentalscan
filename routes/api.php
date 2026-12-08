@@ -80,6 +80,17 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/results/upload/save', 'Api\ScanResultsController@uploadSave');
     // ---- Scan file storage (end) ----
 
+    // ---- Admin > Integrations and roles ----
+    Route::get('/integrations', 'Api\IntegrationsController@show');
+    Route::put('/integrations/{group}', 'Api\IntegrationsController@update');
+    Route::post('/integrations/{group}/test', 'Api\IntegrationsController@test');
+    Route::get('/admin/roles', 'Api\RolesController@index');
+    Route::put('/admin/roles/{role}/members', 'Api\RolesController@member');
+
+    // ---- Share result files ----
+    Route::get('/results/share-info', 'Api\ResultShareController@info');
+    Route::post('/results/share', 'Api\ResultShareController@share');
+
     // ---- DICOM viewer (OHIF) (begin) ----
     Route::post('/dicom/presign', 'Api\DicomController@presign');
     Route::post('/dicom/register', 'Api\DicomController@register');

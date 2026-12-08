@@ -7,6 +7,9 @@
         {{ results.length }}
       </v-chip>
       <v-spacer></v-spacer>
+      <v-btn v-if="results.length" small outlined color="green darken-2" class="no-print mr-2" @click="share([])">
+        <v-icon left small>mdi-share-variant-outline</v-icon> Share
+      </v-btn>
       <v-tooltip bottom v-if="canManage">
         <template v-slot:activator="{ on, attrs }">
           <v-btn
@@ -83,6 +86,14 @@
             </v-tooltip>
             <v-tooltip bottom>
               <template v-slot:activator="{ on, attrs }">
+                <v-btn icon small :href="f.view_link" target="_blank" rel="noopener" aria-label="Preview" v-bind="attrs" v-on="on">
+                  <v-icon small color="blue darken-1">mdi-eye-outline</v-icon>
+                </v-btn>
+              </template>
+              <span>Preview</span>
+            </v-tooltip>
+            <v-tooltip bottom>
+              <template v-slot:activator="{ on, attrs }">
                 <v-btn
                   icon
                   small
@@ -98,8 +109,16 @@
               </template>
               <span>Download</span>
             </v-tooltip>
+            <v-tooltip bottom>
+              <template v-slot:activator="{ on, attrs }">
+                <v-btn icon small aria-label="Share file" v-bind="attrs" v-on="on" @click="share([f.id])">
+                  <v-icon small color="green darken-2">mdi-share-variant-outline</v-icon>
+                </v-btn>
+              </template>
+              <span>Share by email, WhatsApp or SMS</span>
+            </v-tooltip>
             <template v-if="canManage">
-              <v-tooltip bottom v-if="driveState === 'ready' && onDrive(f)">
+              <v-tooltip bottom v-if="onDrive(f)">
                 <template v-slot:activator="{ on, attrs }">
                   <v-btn icon small aria-label="Share with link" v-bind="attrs" v-on="on" @click="grant(f)">
                     <v-icon small>mdi-fingerprint</v-icon>
@@ -107,7 +126,7 @@
                 </template>
                 <span>Allow anyone with the link to view</span>
               </v-tooltip>
-              <v-tooltip bottom v-if="driveState === 'ready' && onDrive(f)">
+              <v-tooltip bottom v-if="onDrive(f)">
                 <template v-slot:activator="{ on, attrs }">
                   <v-btn icon small aria-label="Stop link sharing" v-bind="attrs" v-on="on" @click="revoke(f)">
                     <v-icon small color="orange darken-2">mdi-link-variant-off</v-icon>
@@ -158,7 +177,7 @@
       </div>
 
       <div v-if="canManage && showAdmin" class="mt-4 no-print">
-        <direct-uploader v-if="storageDriver !== 'gdrive'" :id="requestId" :storage="storageDriver" @saved="saved" />
+        <direct-uploader v-if="storageDriver !== 'gdrive' && !driveTools" :id="requestId" :storage="storageDriver" @saved="saved" />
         <results-admin
           v-else
           ref="admin"
@@ -169,6 +188,7 @@
         />
       </div>
     </div>
+    <share-dialog v-model="shareOpen" :request-id="requestId" :files="results" :initial="shareIds" />
   </section>
 </template>
 
@@ -182,6 +202,7 @@ export default {
     // loaded only for admins that open the upload tools (pulls in the Google API code)
     ResultsAdmin: () => import("./ResultsAdmin.vue"),
     DirectUploader: () => import("./DirectUploader.vue"),
+    ShareDialog: () => import("./ShareDialog.vue"),
   },
   props: {
     results: { type: Array, default: () => [] },
@@ -190,7 +211,17 @@ export default {
     rqNum: { type: String, default: "" },
   },
   data() {
-    return { showAdmin: false, driveState: "idle", storageDriver: "gdrive", dicomStudies: [], viewerInstalled: true, openingUid: null };
+    return { showAdmin: false, driveState: "idle", storageDriver: "gdrive", dicomStudies: [], viewerInstalled: true, openingUid: null, shareOpen: false, shareIds: [], driveTools: false, pendingDrive: null };
+  },
+  watch: {
+    // run the sharing change that was asked for before Google Drive was connected
+    driveState(state) {
+      const job = this.pendingDrive;
+      if (state === "ready" && job) {
+        this.pendingDrive = null;
+        this.$nextTick(() => this.$refs.admin && this.$refs.admin[job.method](job.fileId));
+      }
+    },
   },
   computed: {
     storageName() {
@@ -268,11 +299,25 @@ export default {
     fmt(v) {
       return formatDateTime(v);
     },
+    share(ids) {
+      this.shareIds = ids;
+      this.shareOpen = true;
+    },
     grant(f) {
-      if (this.$refs.admin) this.$refs.admin.GivePermission_Gdrive(f.file_id);
+      this.driveAction("GivePermission_Gdrive", f.file_id);
     },
     revoke(f) {
-      if (this.$refs.admin) this.$refs.admin.removePermission_Gdrive(f.file_id);
+      this.driveAction("removePermission_Gdrive", f.file_id);
+    },
+    driveAction(method, fileId) {
+      if (this.driveState === "ready" && this.$refs.admin) {
+        this.$refs.admin[method](fileId);
+        return;
+      }
+      this.pendingDrive = { method, fileId };
+      this.driveTools = true;
+      this.showAdmin = true;
+      this.$toasted.show("Connect Google Drive below; the change is applied right after.", { position: "top-center" }).goAway(5000);
     },
     remove(f) {
       this.$swal

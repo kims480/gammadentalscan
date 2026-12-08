@@ -21,7 +21,9 @@ export default {
                 "profile",
                 "https://www.googleapis.com/auth/drive.file"
             ],
+            // set under Admin > Integrations (injected by the page), else the built-in project
             CLIENT_ID:
+                (window.GDS && window.GDS.driveClientId) ||
                 "909780462877-7uqkksfdop3v16avj4ae077134aluoim.apps.googleusercontent.com",
             FOLDER_NAME: "",
             FOLDER_ID: "1Yzzo2skepl_U5Xirv9FwBEyEx_tzgWGE",

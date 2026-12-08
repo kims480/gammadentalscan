@@ -83,28 +83,43 @@ export const MENU = [
     {
         id: "access",
         icon: "mdi-shield-account-outline",
-        label: "nav.item.usersAccess",
-        roles: OWNER_ROLES,
+        label: "nav.item.administration",
+        roles: ADMIN_ROLES,
         children: [
             {
-                id: "access-users",
-                icon: "mdi-account-cog-outline",
-                label: "nav.item.users",
-                children: [
-                    {
-                        id: "access-users-list",
-                        icon: "mdi-account-group-outline",
-                        label: "nav.item.userList",
-                        to: { name: "users" },
-                        match: ["edit-user", "admin-users-name"]
-                    },
-                    {
-                        id: "access-users-add",
-                        icon: "mdi-account-plus-outline",
-                        label: "nav.item.addUser",
-                        to: { name: "add-user" }
-                    }
-                ]
+                id: "access-users-list",
+                icon: "mdi-account-group-outline",
+                label: "nav.item.userList",
+                roles: OWNER_ROLES,
+                to: { name: "users" },
+                match: ["edit-user", "admin-users-name"]
+            },
+            {
+                id: "access-users-add",
+                icon: "mdi-account-plus-outline",
+                label: "nav.item.addUser",
+                roles: OWNER_ROLES,
+                to: { name: "add-user" }
+            },
+            {
+                id: "access-roles",
+                icon: "mdi-account-key-outline",
+                label: "nav.item.roles",
+                roles: OWNER_ROLES,
+                to: { name: "roles" }
+            },
+            {
+                id: "access-integrations",
+                icon: "mdi-connection",
+                label: "nav.item.integrations",
+                roles: OWNER_ROLES,
+                to: { name: "integrations" }
+            },
+            {
+                id: "storage-settings",
+                icon: "mdi-swap-horizontal-circle-outline",
+                label: "nav.item.storageSettings",
+                to: { name: "storage-settings" }
             }
         ]
     },
@@ -131,12 +146,6 @@ export const MENU = [
                         label: "nav.item.googleDrive",
                         to: { name: "gdrive" },
                         match: ["gdrive-test"]
-                    },
-                    {
-                        id: "storage-settings",
-                        icon: "mdi-swap-horizontal-circle-outline",
-                        label: "nav.item.storageSettings",
-                        to: { name: "storage-settings" }
                     }
                 ]
             }
