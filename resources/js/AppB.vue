@@ -67,7 +67,9 @@ export default {
       // console.dir(this.$store.getters["configM/getThemeMode"].layout);
       // return this.$store.getters["configM/getThemeMode"].layout +'-layout';
       // return (this.$route.meta.layout  || this.$store.getters["configM/getThemeMode"].layout )+'-layout';
-      return (this.$route.meta.layout || this.getThemeMode.layout) + "-layout";
+      const name = (this.$route.meta.layout || this.getThemeMode.layout) + "-layout";
+      // the doctor and admin layouts are the same shell; one component keeps the open tabs alive
+      return name === "doctor-layout" ? "large-sidebar-layout" : name;
       // this.$store.getters["configM/getThemeMode"].layout
       //     ? "large-sidebar"
       //     : " ";

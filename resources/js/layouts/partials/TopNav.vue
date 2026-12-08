@@ -1,5 +1,5 @@
 <template>
-  <header id="main-header" class="topnav main-header gds-topbar" role="banner">
+  <header id="main-header" class="topnav main-header gds-topbar" :class="{ 'gds-topbar--tabs': tabsOn }" role="banner">
     <div class="gds-topbar__inner">
       <!-- burger: click toggles / pins, hover opens the sidebar -->
       <div
@@ -24,12 +24,14 @@
         <logo-main />
       </router-link>
 
+      <top-tabs v-if="tabsOn" />
+
       <div class="header-part-right gds-topbar__right">
         <template v-if="isAuth">
           <!-- primary action -->
           <template v-if="action">
             <v-btn
-              class="gds-topbar__cta d-none d-sm-inline-flex"
+              :class="['gds-topbar__cta d-none', tabsOn ? 'd-xl-inline-flex' : 'd-sm-inline-flex']"
               rounded
               depressed
               color="white"
@@ -42,7 +44,7 @@
             <v-tooltip bottom>
               <template v-slot:activator="{ on, attrs }">
                 <v-btn
-                  class="d-sm-none"
+                  :class="tabsOn ? 'd-xl-none' : 'd-sm-none'"
                   icon
                   color="white"
                   :to="action.to"
@@ -152,15 +154,21 @@ import { navState, watchViewport } from "@/layouts/nav/navState";
 import { saveMode } from "@/layouts/nav/sidebarPrefs";
 import { toggleLocale } from "@/layouts/nav/lang";
 import { primaryAction } from "@/layouts/menuConfig";
+import TopTabs from "@/layouts/nav/TopTabs";
+import { tabsState } from "@/layouts/nav/tabs";
 
 export default {
   name: "TopNav",
   components: {
     NotificationMenu,
+    TopTabs,
     "logo-main": LogoMain,
   },
   computed: {
     ...mapGetters(["isAuth", "loggedUser"]),
+    tabsOn() {
+      return this.isAuth && tabsState.enabled;
+    },
     roles() {
       try {
         const r = this.$store.getters.userPermissions;

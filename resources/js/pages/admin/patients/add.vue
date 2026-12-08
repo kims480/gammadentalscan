@@ -194,6 +194,7 @@
 </template>
 
 <script>
+import { tabsState } from "@/layouts/nav/tabs";
 import { friendlyError } from "@/utils/friendlyError";
 
 const ADMIN_ROLES = ["SUPER_ADMIN", "DEVELOPER", "ADMIN"];
@@ -330,7 +331,7 @@ export default {
     clearTimeout(this.emailTimer);
   },
   beforeRouteLeave(to, from, next) {
-    if (this.embedded || !this.dirty || this.saving) return next();
+    if (this.embedded || !this.dirty || this.saving || tabsState.enabled) return next(); // a tab keeps the form
     this.$gds
       .confirm({
         title: "Discard changes?",

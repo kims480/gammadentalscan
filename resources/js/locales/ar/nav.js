@@ -52,6 +52,7 @@ export default {
         googleDrive: "جوجل درايف",
         administration: "الإدارة",
         integrations: "الربط والإعدادات",
+        settings: "الإعدادات",
         roles: "الأدوار",
         queue: "طابور المرضى",
         myRewards: "مكافآتي",

@@ -52,6 +52,7 @@ export default {
         googleDrive: "Google Drive",
         administration: "Administration",
         integrations: "Integrations",
+        settings: "Settings",
         roles: "Roles",
         queue: "Patient queue",
         myRewards: "My rewards",

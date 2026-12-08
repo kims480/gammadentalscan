@@ -248,6 +248,13 @@ export const MENU = [
                 to: { name: "roles" }
             },
             {
+                id: "access-settings",
+                icon: "mdi-cog-outline",
+                label: "nav.item.settings",
+                roles: OWNER_ROLES,
+                to: { name: "settings" }
+            },
+            {
                 id: "access-integrations",
                 icon: "mdi-connection",
                 label: "nav.item.integrations",

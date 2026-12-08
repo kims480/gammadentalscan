@@ -9,7 +9,15 @@
       <div class="gds-page">
         <dash-bread-crumb />
         <div id="page-content" class="gds-content" tabindex="-1">
-          <transition name="page" mode="out-in">
+          <template v-if="tabbed">
+            <tab-pane
+              v-for="t in openTabs"
+              :key="t.key + '#' + t.version"
+              :tab="t"
+              :active="t.key === activeTab"
+            />
+          </template>
+          <transition v-else name="page" mode="out-in">
             <router-view></router-view>
           </transition>
         </div>
@@ -102,12 +110,14 @@ import { hoverState } from "@/layouts/sidebarHover";
 import { navState, watchViewport } from "@/layouts/nav/navState";
 import { toggleLocale } from "@/layouts/nav/lang";
 import { quickActions } from "@/layouts/menuConfig";
+import TabPane from "@/layouts/nav/TabPane";
+import { tabsState, startTabs, syncTab, clearTabs } from "@/layouts/nav/tabs";
 
 // One shell for every signed-in layout (admin + doctor): header, sidebar,
 // breadcrumb row, page content, slim footer and the floating quick actions.
 export default {
   name: "AppShell",
-  components: { TopNav, AppSidebar, DashBreadCrumb, appFooter, LogoMain },
+  components: { TopNav, AppSidebar, DashBreadCrumb, appFooter, LogoMain, TabPane },
   data: () => ({ fab: false }),
   computed: {
     ...mapGetters({ isAuth: "isAuth", overlay: "isOverlay" }),
@@ -119,6 +129,10 @@ export default {
         return [];
       }
     },
+    // pages that get no tab (sign out, not found) still use the plain router view
+    tabbed: () => tabsState.enabled && !!tabsState.active,
+    openTabs: () => tabsState.list.filter((t) => t.opened),
+    activeTab: () => tabsState.active,
     fabItems() {
       return quickActions(this.roles);
     },
@@ -139,11 +153,18 @@ export default {
       return { "gds-shell--anon": !this.isAuth };
     },
   },
+  watch: {
+    $route(route) {
+      syncTab(route);
+    },
+  },
   created() {
     this.stopViewport = watchViewport();
+    startTabs(this.$router, this.$store.state.loggedInUserID);
   },
   beforeDestroy() {
     if (this.stopViewport) this.stopViewport();
+    if (!this.$store.getters.isAuth) clearTabs(); // signed out
   },
   methods: {
     skipToContent() {

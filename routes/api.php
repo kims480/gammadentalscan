@@ -80,6 +80,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/results/upload/save', 'Api\ScanResultsController@uploadSave');
     // ---- Scan file storage (end) ----
 
+    // ---- Admin > Settings ----
+    Route::get('/app-settings', 'Api\AppSettingsController@show');
+    Route::put('/app-settings', 'Api\AppSettingsController@update');
+
     // ---- Admin > Integrations and roles ----
     Route::get('/integrations', 'Api\IntegrationsController@show');
     Route::put('/integrations/{group}', 'Api\IntegrationsController@update');

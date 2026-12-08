@@ -693,6 +693,10 @@ export default {
   },
   computed: {
     ...mapGetters({ user: ["User"] }),
+    // an open tab asks before closing a request that was started but not dispatched
+    dirty() {
+      return this.autosaveEnabled && (!!this.state.patient || this.cnt.total > 0);
+    },
     isDoctor() {
       return this.mode === "doctor";
     },

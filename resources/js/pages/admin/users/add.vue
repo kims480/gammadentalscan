@@ -172,6 +172,7 @@
 </template>
 
 <script>
+import { tabsState } from "@/layouts/nav/tabs";
 import PermissionPicker from "@/components/users/PermissionPicker.vue";
 import { roleMeta, toNames, passwordStrength, fieldErrors } from "@/components/users/userUtils";
 
@@ -230,7 +231,7 @@ export default {
     this.init();
   },
   beforeRouteLeave(to, from, next) {
-    if (this.dirty && !this.leaving && this.canManage) {
+    if (this.dirty && !this.leaving && this.canManage && !tabsState.enabled) {
       this.$gds.confirm({ title: "Discard changes?", text: "Your edits have not been saved.", confirmText: "Discard", danger: true }).then(ok => next(ok));
     } else {
       next();
