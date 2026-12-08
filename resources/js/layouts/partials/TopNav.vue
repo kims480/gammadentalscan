@@ -59,6 +59,8 @@
             </v-tooltip>
           </template>
 
+          <quick-menu />
+
           <v-tooltip bottom>
             <template v-slot:activator="{ on, attrs }">
               <v-btn
@@ -155,6 +157,7 @@ import { saveMode } from "@/layouts/nav/sidebarPrefs";
 import { toggleLocale } from "@/layouts/nav/lang";
 import { primaryAction } from "@/layouts/menuConfig";
 import TopTabs from "@/layouts/nav/TopTabs";
+import QuickMenu from "@/layouts/nav/QuickMenu";
 import { tabsState } from "@/layouts/nav/tabs";
 
 export default {
@@ -162,6 +165,7 @@ export default {
   components: {
     NotificationMenu,
     TopTabs,
+    QuickMenu,
     "logo-main": LogoMain,
   },
   computed: {

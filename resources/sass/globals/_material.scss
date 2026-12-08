@@ -1,0 +1,187 @@
+// =============================================================================
+// Material 3 look for the whole dashboard (Vuetify 2): white page, outlined surfaces,
+// rounded fields and pill buttons. Loaded after the theme and the UI kit, so it covers
+// every page and form without touching them one by one.
+// =============================================================================
+
+:root {
+    --gds-bg: #ffffff;
+    --gds-surface: #ffffff;
+    --gds-text: #17211b;
+    --gds-muted: #5b675f;
+    --gds-line: #e2e8e4;
+    --gds-tint: #f6f9f7; // table heads, hover, quiet panels
+    --gds-radius: 16px;
+    --gds-radius-sm: 12px;
+    --gds-shadow: 0 1px 2px rgba(16, 40, 26, 0.05);
+    --gds-shadow-hover: 0 2px 6px rgba(16, 40, 26, 0.08), 0 10px 24px rgba(16, 40, 26, 0.08);
+}
+
+// ---- white page --------------------------------------------------------------
+.v-application,
+.v-application .gds-shell,
+.layout-sidebar-large .gds-shell .main-content-wrap.gds-main,
+.layout-sidebar-large .gds-shell .gds-footer {
+    background: #fff !important;
+}
+body {
+    background: #fff;
+}
+
+// ---- type: the old global rules made every <span> extra bold -------------------
+.v-application,
+.v-application span {
+    letter-spacing: 0.1px;
+}
+.v-application span:not([class*="font-weight"]) {
+    font-weight: inherit;
+}
+.v-application {
+    font-weight: 400;
+    color: var(--gds-text);
+}
+
+// ---- surfaces ------------------------------------------------------------------
+.v-application {
+    .gds-card,
+    .gds-mcard,
+    .gds-table.v-data-table,
+    .v-card.v-sheet:not(.v-dialog > .v-card):not(.v-sheet--tile),
+    .card {
+        border: 1px solid var(--gds-line) !important;
+        border-radius: var(--gds-radius) !important;
+        box-shadow: var(--gds-shadow) !important;
+    }
+    // a card inside a card needs no second shadow
+    .gds-card .gds-card,
+    .gds-card .v-card.v-sheet {
+        box-shadow: none !important;
+    }
+    .gds-formcard__head,
+    .gds-factions,
+    .gds-mcard__actions {
+        background: #fff;
+    }
+    .v-dialog > .v-card,
+    .v-dialog > form > .v-card,
+    .v-dialog > * > .v-card {
+        border-radius: 24px !important;
+    }
+    .v-dialog:not(.v-dialog--fullscreen) {
+        border-radius: 24px;
+    }
+    .v-menu__content {
+        border-radius: var(--gds-radius-sm);
+    }
+    .v-alert {
+        border-radius: var(--gds-radius-sm);
+    }
+}
+
+// ---- buttons --------------------------------------------------------------------
+.v-application {
+    .v-btn:not(.v-btn--icon):not(.v-btn--fab):not(.v-btn--tile):not(.v-btn-toggle > .v-btn) {
+        border-radius: 999px !important;
+        text-transform: none;
+        letter-spacing: 0.1px;
+        font-weight: 600;
+    }
+    .v-btn.v-size--default:not(.v-btn--icon):not(.v-btn--fab) {
+        min-height: 40px;
+        padding-inline: 20px;
+    }
+    .v-btn--is-elevated:not(.v-btn--fab) {
+        box-shadow: none;
+        &:hover {
+            box-shadow: 0 1px 3px rgba(16, 40, 26, 0.25);
+        }
+    }
+    .v-btn--outlined {
+        border-color: #c5d0c9;
+    }
+}
+
+// ---- fields ----------------------------------------------------------------------
+.v-application {
+    .v-text-field--outlined {
+        fieldset,
+        .v-input__slot {
+            border-radius: var(--gds-radius-sm) !important;
+        }
+        &:not(.v-input--has-state):not(.v-input--is-focused) fieldset {
+            border-color: #cbd5ce;
+        }
+        &.v-input--is-focused fieldset {
+            border-width: 2px;
+        }
+    }
+    .v-text-field--filled > .v-input__control > .v-input__slot,
+    .v-text-field--solo > .v-input__control > .v-input__slot {
+        border-radius: var(--gds-radius-sm) !important;
+    }
+    .v-text-field--solo > .v-input__control > .v-input__slot {
+        border: 1px solid #cbd5ce;
+        box-shadow: none !important;
+    }
+    .v-label {
+        color: var(--gds-muted);
+    }
+    // older Bootstrap forms
+    .form-control,
+    .custom-select {
+        min-height: 40px;
+        border: 1px solid #cbd5ce;
+        border-radius: var(--gds-radius-sm);
+        background-color: #fff;
+        &:focus {
+            border-color: var(--v-primary-base);
+            box-shadow: 0 0 0 1px var(--v-primary-base);
+        }
+    }
+    .btn {
+        border-radius: 999px;
+        font-weight: 600;
+    }
+}
+
+// ---- tables -----------------------------------------------------------------------
+.v-application .v-data-table > .v-data-table__wrapper > table {
+    > thead > tr > th,
+    > thead > tr > th span {
+        color: var(--gds-muted) !important;
+        font-size: 0.8125rem !important;
+        font-weight: 600 !important;
+        text-transform: none !important;
+        letter-spacing: 0.1px !important;
+    }
+    > thead > tr > th {
+        background: var(--gds-tint) !important;
+        border: 0 !important;
+        border-bottom: 1px solid var(--gds-line) !important;
+        height: 48px;
+    }
+    > tbody > tr > td {
+        border-left: 0 !important;
+        border-right: 0 !important;
+        border-bottom: 1px solid #edf1ee !important;
+    }
+    > tbody > tr:last-child > td {
+        border-bottom: 0 !important;
+    }
+    > tbody > tr:hover:not(.v-data-table__expanded__content):not(.v-data-table__empty-wrapper) {
+        background: var(--gds-tint) !important;
+    }
+}
+
+// ---- chips and tabs -----------------------------------------------------------------
+.v-application {
+    .v-chip.v-chip--label,
+    .v-chip.v-size--small {
+        border-radius: 8px !important;
+    }
+    .v-tab {
+        text-transform: none;
+        letter-spacing: 0.1px;
+        font-weight: 600;
+    }
+}

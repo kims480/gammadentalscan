@@ -20,6 +20,21 @@ try {
 
 const opts = {
     rtl: saved === "ar",
+    // one green palette for every "primary" button, field focus and switch
+    theme: {
+        options: { customProperties: true },
+        themes: {
+            light: {
+                primary: "#1e6b3f",
+                secondary: "#455a4d",
+                accent: "#2e7d50",
+                success: "#2e7d32",
+                info: "#1769aa",
+                warning: "#ef8b00",
+                error: "#c62828"
+            }
+        }
+    },
     icons: {
         iconfont: "mdi" // default - only for display purposes
     },

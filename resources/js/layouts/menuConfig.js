@@ -370,6 +370,32 @@ export function primaryAction(roles = []) {
     return null;
 }
 
+// Top bar "quick access" grid
+export function quickMenu(roles = []) {
+    const home = { label: "nav.ui.home", icon: "mdi-home-outline", to: { name: "home" } };
+    if (hasAny(roles, ADMIN_ROLES)) {
+        const owner = hasAny(roles, OWNER_ROLES);
+        return [
+            home,
+            owner && { label: "nav.item.userList", icon: "mdi-account-check-outline", to: { name: "users" } },
+            owner && { label: "nav.item.doctors", icon: "mdi-doctor", to: { name: "doctors" } },
+            { label: "nav.item.patients", icon: "mdi-account-heart-outline", to: { name: "patients" } },
+            { label: "nav.item.requests", icon: "mdi-file-document-multiple-outline", to: { name: "request-list" } },
+            { label: "nav.item.storage", icon: "mdi-folder-multiple-outline", to: { name: "storage" } }
+        ].filter(Boolean);
+    }
+    if (roles.includes("DOCTOR")) {
+        return [
+            home,
+            { label: "nav.item.myPatients", icon: "mdi-account-heart-outline", to: { name: "doctor-patients" } },
+            { label: "nav.item.casesList", icon: "mdi-file-document-multiple-outline", to: { name: "doctor-request-list" } },
+            { label: "nav.item.newCase", icon: "mdi-file-plus-outline", to: { name: "doctor-request-new" } },
+            { label: "nav.item.myRewards", icon: "mdi-gift-outline", to: { name: "doctor-rewards" } }
+        ];
+    }
+    return [home];
+}
+
 // Floating speed-dial entries (tooltip = i18n key, target = existing route name)
 export function quickActions(roles = []) {
     if (isDoctorOnly(roles)) {
