@@ -93,43 +93,33 @@ class Pricing
     }
 
     /**
-     * 3D imaging: teeth are charged one by one, but a quadrant never costs more than the quadrant price,
-     * and the whole selection never more than the full-mouth price.
+     * 3D imaging: every tooth has its own price. A complete quadrant (all 8 teeth) is charged the quadrant
+     * price instead, and all 32 teeth the full-mouth price. Without a quadrant or full-mouth price
+     * (service removed or switched off) the smaller items are added up.
      */
     private static function cbct(array $keys, $byCode, array &$lines, array &$missing): void
     {
-        $count = array_fill_keys(array_keys(self::QUADRANTS), 0);
+        $chosen = array_fill_keys(array_keys(self::QUADRANTS), []);
         foreach ($keys as $k) {
-            if (preg_match('/^GammaTeeth(UR|UL|LR|LL)[1-8]$/', $k, $m)) $count[$m[1]]++;
+            if (preg_match('/^GammaTeeth(UR|UL|LR|LL)([1-8])$/', $k, $m)) $chosen[$m[1]][(int) $m[2]] = true;
         }
-        $teeth = array_sum($count);
+        $teeth = array_sum(array_map('count', $chosen));
         if (!$teeth) return;
 
-        $price = function (string $code) use ($byCode) {
+        $line = function (string $code) use ($byCode, &$lines) {
             $s = $byCode->get($code);
-            return $s && $s->price !== null ? (float) $s->price : null;
+            if (!$s || $s->price === null) return false;
+            $lines[] = ['code' => $code, 'label' => $s->name, 'category' => '3D Imaging (CBCT)', 'qty' => 1, 'unit' => (float) $s->price, 'amount' => (float) $s->price];
+            return true;
         };
-        $tooth = $price('cbct.tooth');
-        $found = [];
-        foreach ($count as $q => $n) {
-            if (!$n) continue;
-            $quad = $price('cbct.' . $q);
-            $single = $tooth === null ? null : $tooth * $n;
-            if ($quad !== null && ($single === null || $quad <= $single || $n === 8)) {
-                $found[] = ['cbct.' . $q, 'CBCT - ' . self::QUADRANTS[$q] . ' Quadrant (' . $n . ' ' . ($n === 1 ? 'tooth' : 'teeth') . ')', 1, $quad];
-            } elseif ($single !== null) {
-                $found[] = ['cbct.tooth', 'CBCT - ' . self::QUADRANTS[$q] . ': single teeth', $n, $tooth];
-            } else {
-                $missing[] = 'CBCT - ' . self::QUADRANTS[$q];
+
+        if ($teeth === 32 && $line('cbct.full')) return;
+        foreach ($chosen as $q => $numbers) {
+            if (count($numbers) === 8 && $line('cbct.' . $q)) continue;
+            ksort($numbers);
+            foreach (array_keys($numbers) as $n) {
+                if (!$line('cbct.tooth.' . $q . $n)) $missing[] = 'CBCT - ' . self::QUADRANTS[$q] . ' tooth ' . $n;
             }
-        }
-        $full = $price('cbct.full');
-        $sum = array_sum(array_map(fn ($f) => $f[2] * $f[3], $found));
-        if ($full !== null && ($teeth === 32 || ($found && $full < $sum))) {
-            $found = [['cbct.full', 'CBCT - Full Mouth (' . $teeth . ' teeth)', 1, $full]];
-        }
-        foreach ($found as [$code, $label, $qty, $unit]) {
-            $lines[] = ['code' => $code, 'label' => $label, 'category' => '3D Imaging (CBCT)', 'qty' => $qty, 'unit' => $unit, 'amount' => round($unit * $qty, 3)];
         }
     }
 

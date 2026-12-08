@@ -12,7 +12,16 @@
     </gds-page-header>
 
     <div class="gds-card">
-      <v-data-table :headers="headers" :items="services" :loading="loading" :items-per-page="25" no-data-text="No services yet. Add the first one.">
+      <div class="d-flex flex-wrap align-center pa-3" style="gap: 10px">
+        <v-text-field v-model="search" prepend-inner-icon="mdi-magnify" label="Search services" dense outlined hide-details clearable style="max-width: 260px"></v-text-field>
+        <v-select v-model="category" :items="categories" label="Category" dense outlined hide-details clearable style="max-width: 240px"></v-select>
+        <v-spacer></v-spacer>
+        <v-text-field v-model="bulkPrice" label="New price" type="number" min="0" dense outlined hide-details style="max-width: 130px"></v-text-field>
+        <v-btn outlined color="green darken-2" :disabled="!(search || category) || bulkPrice === '' || !shown.length" :loading="bulkBusy" @click="applyBulk">
+          Set price for {{ search || category ? shown.length : 0 }} shown
+        </v-btn>
+      </div>
+      <v-data-table :headers="headers" :items="shown" :loading="loading" :items-per-page="25" no-data-text="No services yet. Add the first one.">
         <template v-slot:item.name="{ item }">
           <b>{{ item.name }}</b><div class="gds-caption" v-if="item.name_ar">{{ item.name_ar }}</div>
         </template>
@@ -70,12 +79,22 @@ export default {
   name: "AdminServices",
   data() {
     return {
+      search: "", category: null, bulkPrice: "", bulkBusy: false,
       loading: true, services: [], currency: "EGP", dialog: false, busy: false, error: "", form: blank(),
       headers: [
         { text: "Service", value: "name" }, { text: "Category", value: "category" }, { text: "Price", value: "price" },
         { text: "Available", value: "available" }, { text: "On website", value: "on_website" }, { text: "", value: "actions", sortable: false, align: "end" },
       ],
     };
+  },
+  computed: {
+    categories() {
+      return [...new Set(this.services.map((s) => s.category).filter(Boolean))];
+    },
+    shown() {
+      const q = (this.search || "").trim().toLowerCase();
+      return this.services.filter((s) => (!this.category || s.category === this.category) && (!q || s.name.toLowerCase().indexOf(q) !== -1));
+    },
   },
   created() {
     this.load();
@@ -105,6 +124,23 @@ export default {
     },
     toggle(item, field) {
       this.request({ ...item, [field]: !item[field] }).then(() => this.load()).catch((e) => toast(this, errorText(e), true));
+    },
+    applyBulk() {
+      const items = this.shown.slice();
+      const price = this.bulkPrice;
+      confirmThen(this, "Change " + items.length + " prices?", "Each of them becomes " + price + " " + this.currency + ".", async () => {
+        this.bulkBusy = true;
+        try {
+          await api.myApiClient.put("content/service-prices", { ids: items.map((i) => i.id), price });
+          toast(this, items.length + " prices changed.");
+          this.bulkPrice = "";
+        } catch (e) {
+          toast(this, errorText(e), true);
+        } finally {
+          this.bulkBusy = false;
+          this.load();
+        }
+      });
     },
     remove(item) {
       confirmThen(this, "Delete this service?", item.name, () =>

@@ -51,6 +51,18 @@ class ContentController extends Controller
         return response()->json(['success' => true, 'message' => 'Service saved.', 'service' => $service], $id ? 200 : 201);
     }
 
+    /** One price for many services at once (one request, so the API rate limit does not cut it short). */
+    public function savePrices(Request $request)
+    {
+        $data = $request->validate([
+            'ids' => 'required|array|min:1|max:500',
+            'ids.*' => 'integer',
+            'price' => 'required|numeric|min:0|max:9999999',
+        ]);
+        $changed = Services::whereIn('id', $data['ids'])->update(['price' => $data['price']]);
+        return response()->json(['success' => true, 'changed' => $changed]);
+    }
+
     public function deleteService($id)
     {
         Services::findOrFail($id)->delete();

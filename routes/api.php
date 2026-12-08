@@ -92,6 +92,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/content/services', 'Api\ContentController@saveService');
     Route::put('/content/services/{id}', 'Api\ContentController@saveService');
     Route::delete('/content/services/{id}', 'Api\ContentController@deleteService');
+    Route::put('/content/service-prices', 'Api\ContentController@savePrices');
     Route::put('/content/currency', 'Api\ContentController@saveCurrency');
     Route::get('/content/offers', 'Api\ContentController@offers');
     Route::post('/content/offers', 'Api\ContentController@saveOffer');
