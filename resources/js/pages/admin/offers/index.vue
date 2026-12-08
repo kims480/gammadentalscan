@@ -43,7 +43,11 @@
             <v-col cols="12" sm="4"><v-text-field v-model="form.discount" label="Discount %" type="number" min="1" max="100" outlined dense></v-text-field></v-col>
             <v-col cols="12"><v-select v-model="form.audience" :items="audiences" label="Who is it for?" outlined dense></v-select></v-col>
             <v-col v-if="form.audience === 'selected'" cols="12">
-              <v-autocomplete v-model="form.doctor_ids" :items="doctors" item-text="name" item-value="id" label="Doctors" multiple chips small-chips outlined dense></v-autocomplete>
+              <v-autocomplete v-model="form.doctor_ids" :items="doctors" item-text="name" item-value="id" label="Subscribed doctors" multiple chips small-chips outlined dense></v-autocomplete>
+              <v-autocomplete v-model="form.patient_ids" :items="patients" item-text="name_en" item-value="id" label="Subscribed patients" multiple chips small-chips outlined dense></v-autocomplete>
+            </v-col>
+            <v-col cols="12">
+              <v-select v-model="form.categories" :items="categories" label="Discount applies to (empty: everything)" multiple chips small-chips outlined dense></v-select>
             </v-col>
             <v-col cols="12">
               <v-switch v-model="form.on_website" :disabled="form.audience !== 'all'" label="Publish on the public website" class="mt-0"
@@ -68,14 +72,15 @@ import { confirmThen, errorText, toast } from "@/pages/admin/content/helpers";
 
 // the local calendar day (toISOString would give yesterday just after midnight east of Greenwich)
 const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
-const blank = () => ({ title: "", title_ar: "", description: "", description_ar: "", discount: null, starts_on: today(), ends_on: today(), audience: "all", doctor_ids: [], on_website: true });
+const blank = () => ({ title: "", title_ar: "", description: "", description_ar: "", discount: null, starts_on: today(), ends_on: today(), audience: "all", doctor_ids: [], patient_ids: [], categories: [], on_website: true });
 
 export default {
   name: "AdminOffers",
   data() {
     return {
       loading: true, offers: [], doctors: [], dialog: false, busy: false, error: "", form: blank(),
-      audiences: [{ text: "Everyone", value: "all" }, { text: "All doctors", value: "doctors" }, { text: "Selected doctors", value: "selected" }],
+      patients: [], categories: [],
+      audiences: [{ text: "Everyone", value: "all" }, { text: "All doctors", value: "doctors" }, { text: "All patients", value: "patients" }, { text: "Subscribed doctors and patients", value: "selected" }],
     };
   },
   created() {
@@ -84,7 +89,7 @@ export default {
   methods: {
     load() {
       api.myApiClient.get("content/offers")
-        .then((r) => { this.offers = r.data.offers; this.doctors = r.data.doctors; })
+        .then((r) => { this.offers = r.data.offers; this.doctors = r.data.doctors; this.patients = r.data.patients; this.categories = r.data.categories; })
         .catch((e) => toast(this, errorText(e), true))
         .finally(() => (this.loading = false));
     },
@@ -94,11 +99,11 @@ export default {
       return { text: "Running", color: "green darken-2" };
     },
     audienceText(o) {
-      if (o.audience === "selected") return (o.doctor_ids || []).length + " selected doctor(s)";
-      return o.audience === "doctors" ? "All doctors" : "Everyone";
+      if (o.audience === "selected") return (o.doctor_ids || []).length + " doctor(s), " + (o.patient_ids || []).length + " patient(s)";
+      return { doctors: "All doctors", patients: "All patients" }[o.audience] || "Everyone";
     },
     edit(o) {
-      this.form = o ? { ...o, doctor_ids: o.doctor_ids || [] } : blank();
+      this.form = o ? { ...o, doctor_ids: o.doctor_ids || [], patient_ids: o.patient_ids || [], categories: o.categories || [] } : blank();
       this.error = "";
       this.dialog = true;
     },

@@ -118,6 +118,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/queue/{id}/notify', 'Api\QueueController@notify');
     Route::delete('/queue/{id}', 'Api\QueueController@destroy');
 
+    // ---- Request prices (permission "view prices") ----
+    Route::get('/pricing/access', 'Api\PricingController@access');
+    Route::post('/pricing/quote', 'Api\PricingController@quote');
+    Route::get('/pricing/requests/{id}', 'Api\PricingController@show');
+    Route::post('/pricing/requests/{id}', 'Api\PricingController@store');
+    Route::delete('/pricing/requests/{id}', 'Api\PricingController@destroy');
+    Route::put('/admin/roles/{role}/prices', 'Api\RolesController@prices');
+
     // ---- Share result files ----
     Route::get('/results/share-info', 'Api\ResultShareController@info');
     Route::post('/results/share', 'Api\ResultShareController@share');

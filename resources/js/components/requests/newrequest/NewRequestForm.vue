@@ -383,6 +383,7 @@
               @goto="scrollToStep"
             >
               <template v-slot:footer>
+                <price-panel v-if="priceAllowed" v-model="calcPrice" :price="price" />
                 <dispatch-button
                   :can-submit="canSubmit"
                   :missing="missingText"
@@ -438,6 +439,7 @@
             @remove="removeItem"
             @goto="gotoFromSheet"
           />
+          <price-panel v-if="priceAllowed" v-model="calcPrice" :price="price" class="mt-3" />
         </v-card-text>
         <div class="gds-sheet__foot">
           <dispatch-button
@@ -501,6 +503,7 @@
             :show-doctor="showDoctor"
             readonly
           />
+          <price-panel v-if="priceAllowed" :value="calcPrice" :price="price" readonly class="mt-3" />
           <v-alert
             v-if="submitError"
             type="error"
@@ -600,6 +603,8 @@
 </template>
 
 <script>
+import PricePanel from "./PricePanel.vue";
+import priceMixin from "./priceMixin";
 import { mapGetters } from "vuex";
 import Logo from "@/components/Logo.vue";
 import StepCard from "./StepCard.vue";
@@ -640,10 +645,12 @@ export default {
       TeethChart,
       RequestSummary,
       DispatchButton,
+      PricePanel,
       AddPatient: () => import("@/pages/admin/patients/add.vue"),
     },
     PURPOSE_ICONS
   ),
+  mixins: [priceMixin],
   props: {
     // "admin" (referring doctor selectable) | "doctor" (own patients only)
     mode: { type: String, default: "admin" },
@@ -658,6 +665,9 @@ export default {
       showErrors: false,
       submitting: false,
       submitError: "",
+      priceAllowed: false,
+      calcPrice: false,
+      price: null,
       confirmDialog: false,
       successDialog: false,
       successInfo: { rq: "", message: "" },
@@ -743,6 +753,12 @@ export default {
     },
     isPristine() {
       return this.doneCount === 0 && !this.state.otherEnabled && !this.state.doctor;
+    },
+    // what the price depends on; a change re-asks the server
+    priceInput() {
+      const d = this.doctorOverride || this.state.doctor;
+      const body = buildPayload(this.state, this.doctorOverride);
+      return JSON.stringify(Object.assign(body, { patient: this.state.patient ? this.state.patient.id : null, doctor: d ? d.id : null }));
     },
     doctorOverride() {
       // Doctors always dispatch under their own account.
@@ -909,6 +925,7 @@ export default {
       try {
         const formData = new FormData();
         buildFormData(formData, buildPayload(this.state, this.doctorOverride));
+        if (this.priceAllowed && this.calcPrice) formData.append("calculatePrice", "1");
         const res = await this.$store.dispatch(
           "scanRequest/dispatchRequest",
           formData
@@ -1118,6 +1135,7 @@ export default {
     min-width: 0;
   }
   &__side {
+    align-self: stretch; /* full height, so the summary inside can stay on screen */
     padding-inline-start: 20px;
     min-width: 0;
   }

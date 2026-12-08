@@ -1,0 +1,82 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\ScanRequests;
+use App\Services\Pricing;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+
+/** Prices are visible only with the "view prices" permission. */
+class PricingController extends Controller
+{
+    private function isStaff(): bool
+    {
+        return Auth::user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN']);
+    }
+
+    private function mustSeePrices(): void
+    {
+        abort_unless(Pricing::allowed(Auth::user()), 403, 'You do not have permission to see prices.');
+    }
+
+    private function scan(int $id): ScanRequests
+    {
+        $this->mustSeePrices();
+        $scan = ScanRequests::findOrFail($id);
+        abort_unless($this->isStaff() || (int) $scan->getRawOriginal('refered_by') === (int) Auth::user()->id, 403, 'Not allowed.');
+        return $scan;
+    }
+
+    public function access()
+    {
+        return response()->json(['success' => true, 'view' => Pricing::allowed(Auth::user())]);
+    }
+
+    /** Live price while the new request form is being filled in. */
+    public function quote(Request $request)
+    {
+        $this->mustSeePrices();
+        // doctors are always priced as themselves
+        $doctor = $this->isStaff() ? ((int) $request->input('doctor') ?: Auth::user()->id) : Auth::user()->id;
+        $quote = Pricing::quote(
+            [
+                'purpose' => $request->input('purposesFinal'), 'two_d' => $request->input('twoDImaging'), 'three_d' => $request->input('threeDImaging'),
+                'photography' => $request->input('Photography'), 'printing' => $request->input('ThreeDPrinting'), 'delivery' => $request->input('requiredPhoto'),
+            ],
+            $doctor,
+            (int) $request->input('patient') ?: null,
+            now(config('app.clinic_timezone'))->toDateString()
+        );
+        return response()->json(['success' => true, 'price' => $quote]);
+    }
+
+    /** The saved price of a request, or an estimate from today's price list. */
+    public function show($id)
+    {
+        $scan = $this->scan((int) $id);
+        $saved = json_decode((string) $scan->getRawOriginal('pricing'), true);
+        return response()->json([
+            'success' => true,
+            'saved' => (bool) $saved,
+            'can_save' => $this->isStaff(),
+            'price' => $saved ?: Pricing::forRequest($scan),
+        ]);
+    }
+
+    public function store($id)
+    {
+        $scan = $this->scan((int) $id);
+        abort_unless($this->isStaff(), 403, 'Not allowed.');
+        return response()->json(['success' => true, 'saved' => true, 'price' => Pricing::save($scan, Auth::user()), 'message' => 'Price saved on the request.']);
+    }
+
+    public function destroy($id)
+    {
+        $scan = $this->scan((int) $id);
+        abort_unless($this->isStaff(), 403, 'Not allowed.');
+        ScanRequests::whereKey($scan->id)->update(['pricing' => null]);
+        return response()->json(['success' => true, 'saved' => false, 'price' => Pricing::forRequest($scan)]);
+    }
+}

@@ -74,6 +74,13 @@
     }
 }
 
+// A legacy rule makes <body> its own scroll box, which silently breaks every "position: sticky" panel
+// (the new-request summary). Only <html> scrolls inside the dashboard.
+body:not(.gds-sb-lock):has(.gds-shell) {
+    overflow-x: clip !important;
+    overflow-y: visible !important;
+}
+
 // ------------------------------------------------------------------ top bar
 .layout-sidebar-large #main-header.gds-topbar.main-header {
     position: fixed;

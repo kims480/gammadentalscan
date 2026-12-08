@@ -572,6 +572,10 @@ class ScanRequestsController extends Controller
         ]);
         if ($scanRequest)
             \App\Services\ScanRequestNotifier::newRequest($scanRequest, $request->user());
+        // "Calculate price" ticked on the form: freeze the price (always computed here, never taken from the browser)
+        if ($scanRequest && $request->boolean('calculatePrice') && \App\Services\Pricing::allowed($request->user())) {
+            \App\Services\Pricing::save($scanRequest->fresh(), $request->user());
+        }
         if ($scanRequest)
             return response()->json(['Message' => 'Request Dispatched Successfully'], HttpFoundationResponse::HTTP_CREATED);
 

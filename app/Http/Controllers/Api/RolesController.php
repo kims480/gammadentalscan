@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Services\Pricing;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -31,11 +32,26 @@ class RolesController extends Controller
             'me' => Auth::user()->id,
             'roles' => $roles->map(fn ($r) => [
                 'name' => $r->name,
+                'prices' => $r->hasPermissionTo(Pricing::PERMISSION),
                 'members' => $users->filter(fn ($u) => $u->roles->contains('name', $r->name))
                     ->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email])->values(),
             ]),
             'users' => $users->map(fn ($u) => ['id' => $u->id, 'name' => $u->name, 'email' => $u->email]),
         ]);
+    }
+
+    /** Whether everyone in a role sees prices. */
+    public function prices(Request $request, string $role)
+    {
+        $data = $request->validate(['granted' => 'required|boolean']);
+        if (in_array($role, ['SUPER_ADMIN', 'DEVELOPER'], true)) {
+            abort_unless(Auth::user()->hasRole('SUPER_ADMIN'), 403, 'Only a super admin can change this role.');
+        }
+        $roleModel = Role::where('name', $role)->orderBy('id')->firstOrFail();
+        $data['granted'] ? $roleModel->givePermissionTo(Pricing::PERMISSION) : $roleModel->revokePermissionTo(Pricing::PERMISSION);
+        Log::info('Price visibility changed', ['role' => $role, 'granted' => (bool) $data['granted'], 'by' => Auth::user()->id]);
+        $name = str_replace('_', ' ', $role);
+        return response()->json(['success' => true, 'message' => $name . ($data['granted'] ? ' can now see prices.' : ' no longer sees prices.')]);
     }
 
     /** Add or remove one person from a role. */

@@ -20,6 +20,7 @@
               <div class="gds-caption">{{ r.members.length }} member{{ r.members.length === 1 ? "" : "s" }}</div>
             </div>
           </div>
+          <v-switch :input-value="r.prices" label="Can see prices" dense hide-details class="mt-0 mb-2" @change="setPrices(r, $event)"></v-switch>
           <ul class="role-card__can">
             <li v-for="line in info(r.name).can" :key="line">{{ line }}</li>
           </ul>
@@ -95,6 +96,13 @@ export default {
         .finally(() => {
           this.loading = false;
         });
+    },
+    setPrices(r, granted) {
+      ServicesConst.myApiClient
+        .put("admin/roles/" + r.name + "/prices", { granted: !!granted })
+        .then((res) => this.$toasted.success(res.data.message, { position: "top-center" }).goAway(3000))
+        .catch((e) => this.$toasted.error(this.error(e), { position: "top-center" }).goAway(4000))
+        .finally(() => this.load());
     },
     add(r) {
       const id = this.adding[r.name];

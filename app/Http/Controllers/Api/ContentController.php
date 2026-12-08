@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AppSetting;
 use App\Models\Notifications;
 use App\Models\Offer;
+use App\Models\Patient;
 use App\Models\Services;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -71,6 +72,8 @@ class ContentController extends Controller
             'success' => true,
             'offers' => Offer::orderByDesc('starts_on')->orderByDesc('id')->get(),
             'doctors' => User::role('DOCTOR')->orderBy('name')->get(['users.id', 'name', 'email']),
+            'patients' => Patient::orderBy('name_en')->limit(2000)->get(['id', 'name_en']),
+            'categories' => Services::whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->pluck('category'),
         ]);
     }
 
@@ -84,14 +87,22 @@ class ContentController extends Controller
             'discount' => 'nullable|integer|min:1|max:100',
             'starts_on' => 'required|date',
             'ends_on' => 'required|date|after_or_equal:starts_on',
-            'audience' => 'required|in:all,doctors,selected',
-            'doctor_ids' => 'array|required_if:audience,selected',
+            'audience' => 'required|in:all,doctors,patients,selected',
+            'doctor_ids' => 'nullable|array',
+            'patient_ids' => 'nullable|array',
+            'patient_ids.*' => 'integer|exists:patients,id',
+            'categories' => 'nullable|array',
+            'categories.*' => 'string|max:60',
             'doctor_ids.*' => 'integer|exists:users,id',
             'on_website' => 'boolean',
         ]);
         // only offers meant for everyone can appear on the public website
         if ($data['audience'] !== 'all') $data['on_website'] = false;
-        if ($data['audience'] !== 'selected') $data['doctor_ids'] = null;
+        if ($data['audience'] !== 'selected') {
+            $data['doctor_ids'] = $data['patient_ids'] = null;
+        } else {
+            abort_if(empty($data['doctor_ids']) && empty($data['patient_ids']), 422, 'Choose at least one doctor or patient.');
+        }
         $offer = $id ? Offer::findOrFail($id) : new Offer(['created_by' => Auth::user()->id]);
         $offer->fill($data)->save();
         return response()->json(['success' => true, 'message' => 'Offer saved.', 'offer' => $offer], $id ? 200 : 201);
@@ -109,6 +120,7 @@ class ContentController extends Controller
         $offer = Offer::findOrFail($id);
         if ($offer->audience === 'selected') $users = User::whereIn('id', $offer->doctor_ids ?: [])->where('active', 1)->get();
         elseif ($offer->audience === 'doctors') $users = User::role('DOCTOR')->where('active', 1)->get();
+        elseif ($offer->audience === 'patients') $users = collect(); // patients have no accounts
         else $users = User::where('active', 1)->get();
 
         $body = trim(($offer->discount ? $offer->discount . '% off. ' : '') . ($offer->description ?: ''))
@@ -123,6 +135,7 @@ class ContentController extends Controller
         }
         $offer->notified_at = now();
         $offer->save();
-        return response()->json(['success' => true, 'message' => 'Sent to ' . $users->count() . ' people.']);
+        $message = $users->count() ? 'Sent to ' . $users->count() . ' people.' : 'Patients have no accounts, so there is nobody to notify here. The discount still applies to their requests.';
+        return response()->json(['success' => true, 'message' => $message]);
     }
 }

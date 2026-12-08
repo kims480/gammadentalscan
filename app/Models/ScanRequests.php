@@ -34,6 +34,7 @@ class ScanRequests extends Model
      * @var array
      */
     protected $hidden = [
+        'pricing',
         'created_at', 'updated_at', 'pivot'
     ];
 
