@@ -10,13 +10,22 @@ import en from "vuetify/src/locale/en";
 // import  from 'vuetify/src/locale/ar'
 Vue.use(Vuetify);
 
+// start in the saved language, so a reload in Arabic stays right-to-left
+let saved = "en";
+try {
+    saved = localStorage.getItem("lang") === "ar" ? "ar" : "en";
+} catch (e) {
+    // storage blocked: English
+}
+
 const opts = {
+    rtl: saved === "ar",
     icons: {
         iconfont: "mdi" // default - only for display purposes
     },
     lang: {
         locales: { en, ar },
-        current: "en"
+        current: saved
     }
 };
 Vue.use(TiptapVuetifyPlugin, {

@@ -54,7 +54,7 @@
           <span v-else>{{ initials }}</span>
         </router-link>
         <div class="gds-sb__who">
-          <div class="gds-sb__name">{{ userName }}</div>
+          <div v-marquee class="gds-sb__name"><span class="gds-nav__text">{{ userName }}</span></div>
           <span v-if="roleLabel" class="gds-sb__role">{{ roleLabel }}</span>
         </div>
         <div class="gds-sb__quick">
@@ -194,6 +194,7 @@
 </template>
 
 <script>
+import marquee from "./marquee";
 import NavItem from "./NavItem.vue";
 import { navState, watchViewport } from "./navState";
 import { navBadges } from "./navBadges";
@@ -204,6 +205,7 @@ import { buildMenu, resolveActive, mainRole } from "@/layouts/menuConfig";
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export default {
+  directives: { marquee },
   name: "AppSidebar",
   components: { NavItem },
   provide() {
@@ -464,7 +466,16 @@ export default {
         else if (!same || byKey) this.openFlyout(node, e && e.currentTarget, byKey);
         return;
       }
-      this.setGroup(node, !this.isOpen(node));
+      const opening = !this.isOpen(node);
+      this.setGroup(node, opening);
+      // a group opened near the bottom would otherwise unfold out of sight
+      const row = e && e.currentTarget;
+      if (opening && row) {
+        setTimeout(() => {
+          const li = row.parentElement;
+          if (li && li.scrollIntoView) li.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }, 260);
+      }
     },
     onNavigate() {
       this.closeFlyout();

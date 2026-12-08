@@ -854,7 +854,7 @@ export default {
 <style>
 .gdv {
   --gdv-green: #138012;
-  max-width: 1180px;
+  max-width: none;
   margin: 0 auto;
   color: #263238;
 }

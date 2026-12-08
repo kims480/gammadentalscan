@@ -2,19 +2,20 @@
 // App shell: top bar, data-driven sidebar (rail / expanded / drawer / flyout),
 // breadcrumb row, page frame and slim footer.
 // Markup: resources/js/layouts/nav/*.vue, layouts/partials/TopNav.vue
-// All colours below are chosen for WCAG AA (white on #0b3d0b..#0f5a0f >= 7:1).
+// Palette: deep, low-saturation green for the bars (soft text, calm on the eyes), neutral green-grey page.
+// Text on the sidebar is >= 7:1 against its background.
 // ============================================================================
 
 .gds-shell {
     --gds-topbar: 64px;
     --gds-rail: 72px;
-    --gds-wide: 264px;
+    --gds-wide: 276px;
     --gds-ease: cubic-bezier(0.4, 0, 0.2, 1);
     min-height: 100vh;
     display: flex;
     flex-direction: column;
     max-width: 100vw;
-    background: #e8f5e9;
+    background: #f4f7f5;
 }
 @media (max-width: 599px) {
     .gds-shell {
@@ -83,12 +84,12 @@
     height: var(--gds-topbar);
     display: block;
     padding: 0 8px !important;
-    background: linear-gradient(90deg, #0b3d0b 0%, #138012 100%);
-    box-shadow: 0 2px 12px rgba(11, 61, 11, 0.35);
+    background: linear-gradient(90deg, #12261c 0%, #1e5b34 100%);
+    box-shadow: 0 2px 12px rgba(18, 38, 28, 0.25);
     z-index: 110;
 }
 [dir="rtl"] .layout-sidebar-large #main-header.gds-topbar.main-header {
-    background: linear-gradient(270deg, #0b3d0b 0%, #138012 100%);
+    background: linear-gradient(270deg, #12261c 0%, #1e5b34 100%);
 }
 .gds-topbar .gds-topbar__inner {
     display: flex;
@@ -190,8 +191,8 @@
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    color: #fff;
-    background: linear-gradient(180deg, #0b3d0b 0%, #0d4d0e 55%, #0f5a0f 100%);
+    color: #dce8e0;
+    background: #14281e;
     transition: width 0.24s var(--gds-ease), transform 0.26s var(--gds-ease),
         box-shadow 0.24s var(--gds-ease);
     &.is-rail {
@@ -308,6 +309,7 @@ body.gds-sb-lock {
     min-width: 0;
 }
 .gds-sb__name {
+    color: #fff;
     font-size: 14px;
     font-weight: 600;
     line-height: 1.25;
@@ -358,7 +360,7 @@ body.gds-sb-lock {
     }
     &:focus-within {
         background: rgba(255, 255, 255, 0.18);
-        box-shadow: 0 0 0 2px #a5d6a7;
+        box-shadow: 0 0 0 2px #7fc696;
     }
     input {
         flex: 1 1 auto;
@@ -504,9 +506,9 @@ body.gds-sb-lock {
     min-height: 44px;
     padding: 0 12px;
     border: 0;
-    border-radius: 12px;
+    border-radius: 10px;
     background: transparent;
-    color: rgba(255, 255, 255, 0.92);
+    color: #d3e2d8;
     font: inherit;
     font-size: 14px;
     font-weight: 500;
@@ -519,7 +521,7 @@ body.gds-sb-lock {
         color: inherit;
     }
     &:hover {
-        background: rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.07);
         color: #fff;
     }
     &:focus {
@@ -532,11 +534,11 @@ body.gds-sb-lock {
     &.is-trail {
         color: #fff;
         .gds-nav__icon .v-icon {
-            color: #a5d6a7;
+            color: #8fd3a6;
         }
     }
     &.is-active {
-        background: rgba(255, 255, 255, 0.18);
+        background: #26503a;
         color: #fff;
         font-weight: 600;
         &::before {
@@ -547,10 +549,10 @@ body.gds-sb-lock {
             bottom: 9px;
             width: 3px;
             border-radius: 3px;
-            background: #a5d6a7;
+            background: #8fd3a6;
         }
         .gds-nav__icon .v-icon {
-            color: #a5d6a7;
+            color: #8fd3a6;
         }
     }
 }
@@ -559,7 +561,10 @@ body.gds-sb-lock {
 }
 .gds-sb .gds-nav__row.is-active .gds-nav__icon .v-icon.v-icon,
 .gds-sb .gds-nav__row.is-trail .gds-nav__icon .v-icon.v-icon {
-    color: #a5d6a7;
+    color: #8fd3a6;
+}
+.gds-sb .gds-nav__row:not(.is-active):not(.is-trail) .gds-nav__icon .v-icon.v-icon {
+    color: #9dbcaa;
 }
 .gds-nav__row--l2 {
     min-height: 40px;
@@ -570,7 +575,7 @@ body.gds-sb-lock {
 .gds-nav__row--l3 {
     min-height: 36px;
     font-size: 13px;
-    padding: 0 10px;
+    padding: 0 8px;
     gap: 10px;
 }
 .gds-nav__icon {
@@ -580,10 +585,14 @@ body.gds-sb-lock {
     align-items: center;
     justify-content: center;
 }
-.gds-nav__row--l2 .gds-nav__icon,
+.gds-nav__row--l2 .gds-nav__icon {
+    flex-basis: 18px;
+    width: 18px;
+}
+// third level shows only a dot: a narrow column keeps the label close to its parent's
 .gds-nav__row--l3 .gds-nav__icon {
-    flex-basis: 20px;
-    width: 20px;
+    flex-basis: 6px;
+    width: 6px;
 }
 .gds-nav__dot {
     display: inline-block;
@@ -600,6 +609,39 @@ body.gds-sb-lock {
     text-overflow: ellipsis;
     white-space: nowrap;
     transition: opacity 0.16s ease;
+}
+// a cut-off label scrolls while its row is hovered / focused (v-marquee)
+.gds-nav__label.is-scrolling,
+.gds-sb__name.is-scrolling {
+    text-overflow: clip;
+    .gds-nav__text {
+        display: inline-block;
+        animation: gds-marquee var(--gds-time, 4s) ease-in-out infinite alternate;
+    }
+}
+[dir="rtl"] .gds-nav__label.is-scrolling .gds-nav__text,
+[dir="rtl"] .gds-sb__name.is-scrolling .gds-nav__text {
+    animation-name: gds-marquee-rtl;
+}
+@keyframes gds-marquee {
+    0%,
+    15% {
+        transform: translateX(0);
+    }
+    85%,
+    100% {
+        transform: translateX(calc(-1 * var(--gds-shift, 0px)));
+    }
+}
+@keyframes gds-marquee-rtl {
+    0%,
+    15% {
+        transform: translateX(0);
+    }
+    85%,
+    100% {
+        transform: translateX(var(--gds-shift, 0px));
+    }
 }
 .gds-mark {
     background: #fff59d;
@@ -647,10 +689,15 @@ body.gds-sb-lock {
         overflow: hidden;
     }
 }
+// each guide line sits under the centre of its parent's icon
 .gds-nav__sub {
-    margin-inline-start: 21px;
+    margin-inline-start: 22px;
     padding-inline-start: 8px;
-    border-inline-start: 1px solid rgba(255, 255, 255, 0.22);
+    border-inline-start: 1px solid rgba(143, 211, 166, 0.25);
+}
+.gds-nav__li--l2 > .gds-nav__collapse > .gds-nav__sub {
+    margin-inline-start: 18px;
+    padding-inline-start: 6px;
 }
 .gds-nav__li--l1 > .gds-nav__collapse > .gds-nav__sub {
     margin-top: 2px;
@@ -720,7 +767,7 @@ body.gds-sb-lock {
     padding: 8px;
     border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 14px;
-    background: #0d4d0e;
+    background: #14281e;
     color: #fff;
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.38);
     animation: gds-pop 0.14s ease-out;
@@ -814,7 +861,7 @@ body.gds-sb-lock {
     margin-inline-start: 0;
     padding: 0;
     min-height: 0;
-    background: #e8f5e9;
+    background: radial-gradient(900px 340px at 100% 0, rgba(46, 125, 80, 0.08), transparent 70%), #f4f7f5;
     overflow-x: hidden;
     overflow-x: clip;
     transition: margin 0.24s var(--gds-ease);
@@ -825,11 +872,12 @@ body.gds-sb-lock {
         margin-inline-start: var(--gds-wide);
     }
 }
+// pages use the whole width next to the menu; the side padding grows a little on big screens
 .gds-page {
     width: 100%;
-    max-width: 1280px;
+    max-width: none;
     margin: 0 auto;
-    padding: 16px 24px 8px;
+    padding: 16px clamp(16px, 2vw, 40px) 8px;
 }
 .gds-page #page-content.gds-content {
     margin-bottom: 24px;
@@ -901,8 +949,9 @@ body.gds-sb-lock {
     min-height: 40px;
     padding: 0 16px;
     margin-inline-start: 0;
-    background: #1e1e1e;
-    color: rgba(255, 255, 255, 0.88);
+    background: #fff;
+    border-top: 1px solid #e0e8e3;
+    color: #4d6155;
     font-size: 13px;
     font-weight: 400;
     transition: margin 0.24s var(--gds-ease);
@@ -917,8 +966,8 @@ body.gds-sb-lock {
     }
 }
 .gds-footer__logo {
-    filter: invert(1);
-    opacity: 0.85;
+    filter: grayscale(1);
+    opacity: 0.6;
 }
 
 // floating quick actions (desktop only)
@@ -939,12 +988,17 @@ body.gds-sb-lock {
         transition: none !important;
         animation: none !important;
     }
+    // no movement: show the whole label on two lines instead
+    .gds-nav__label.is-scrolling,
+    .gds-sb__name.is-scrolling {
+        white-space: normal;
+    }
 }
 
 // router-link rows are <a>: keep the sidebar palette over the global link colour
 .gds-sb a.gds-nav__row,
 .gds-sb a.gds-nav__row:visited {
-    color: rgba(255, 255, 255, 0.92);
+    color: #d3e2d8;
     text-decoration: none;
 }
 .gds-sb a.gds-nav__row:hover,

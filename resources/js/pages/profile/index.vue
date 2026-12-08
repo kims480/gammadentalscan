@@ -1,7 +1,7 @@
 <template>
     <v-container class="profile-page" fluid>
         <v-row justify="center">
-            <v-col cols="12" md="10" lg="8">
+            <v-col cols="12">
                 <v-card class="mb-4" elevation="2">
                     <v-card-text>
                         <v-row align="center">

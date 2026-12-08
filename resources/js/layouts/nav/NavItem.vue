@@ -24,8 +24,8 @@
             <v-icon v-if="node.level < 3" :size="node.level === 1 ? 22 : 18">{{ node.icon }}</v-icon>
             <i v-else class="gds-nav__dot"></i>
           </span>
-          <span class="gds-nav__label">
-            <span v-for="(p, i) in parts" :key="i" :class="{ 'gds-mark': p.m }">{{ p.t }}</span>
+          <span v-marquee class="gds-nav__label">
+            <span class="gds-nav__text"><span v-for="(p, i) in parts" :key="i" :class="{ 'gds-mark': p.m }">{{ p.t }}</span></span>
           </span>
           <span v-if="badge > 0" class="gds-nav__badge" aria-hidden="true">{{ badge > 99 ? "99+" : badge }}</span>
           <span v-if="badge > 0" class="gds-sr">{{ badge }} {{ $t("nav.ui.unread") }}</span>
@@ -72,8 +72,8 @@
         <v-icon v-if="node.level < 3 && !(flyout && node.level > 1)" :size="node.level === 1 ? 22 : 18">{{ node.icon }}</v-icon>
         <i v-else class="gds-nav__dot"></i>
       </span>
-      <span class="gds-nav__label">
-        <span v-for="(p, i) in parts" :key="i" :class="{ 'gds-mark': p.m }">{{ p.t }}</span>
+      <span v-marquee class="gds-nav__label">
+        <span class="gds-nav__text"><span v-for="(p, i) in parts" :key="i" :class="{ 'gds-mark': p.m }">{{ p.t }}</span></span>
       </span>
       <span v-if="badge > 0" class="gds-nav__badge" aria-hidden="true">{{ badge > 99 ? "99+" : badge }}</span>
       <span v-if="badge > 0" class="gds-sr">{{ badge }} {{ $t("nav.ui.unread") }}</span>
@@ -82,8 +82,11 @@
 </template>
 
 <script>
+import marquee from "./marquee";
+
 export default {
   name: "NavItem",
+  directives: { marquee },
   inject: ["sidebar"],
   props: {
     node: { type: Object, required: true },

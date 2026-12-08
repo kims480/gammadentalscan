@@ -1043,7 +1043,7 @@ export default {
   --gds-line: #d3e5d3;
 }
 .gds-nr {
-  max-width: 1320px;
+  max-width: none;
   margin: 0 auto;
   padding: 4px 0 32px;
   color: var(--gds-ink);
