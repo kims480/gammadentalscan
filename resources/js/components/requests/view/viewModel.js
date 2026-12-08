@@ -1,3 +1,4 @@
+import { dentalChartSvg } from "../dentalChart";
 /**
  * Helpers for the redesigned (read-only) request view.
  * Labels and option lists come from the new-request form config so the form
@@ -176,9 +177,9 @@ export const buildPrintHtml = (req, state, extra) => {
     ? groups
         .map(
           (g) =>
-            "<h3>" + esc(g.title) + "</h3><p>" +
-            g.items.map((i) => '<span class="chip">' + esc(i.label) + "</span>").join(" ") +
-            "</p>"
+            "<h3>" + esc(g.title) + "</h3>" +
+            (g.id === "threeD" ? '<div class="chart">' + dentalChartSvg(state.threeD) + "</div>" : "") +
+            "<p>" + g.items.map((i) => '<span class="chip">' + esc(i.label) + "</span>").join(" ") + "</p>"
         )
         .join("")
     : "<p>No services selected.</p>";
@@ -202,6 +203,7 @@ export const buildPrintHtml = (req, state, extra) => {
     "table{border-collapse:collapse;width:100%}th{text-align:left;width:150px;color:#555;font-weight:normal;padding:3px 8px 3px 0;vertical-align:top}" +
     "td{padding:3px 8px 3px 0}.chip{display:inline-block;border:1px solid #81c784;background:#e8f5e9;border-radius:12px;padding:2px 9px;margin:2px 2px 2px 0}" +
     ".status{display:inline-block;color:#fff;border-radius:12px;padding:2px 10px;font-size:12px;background:" + meta.color + "}" +
+    ".chart{max-width:640px;margin:6px 0 4px;page-break-inside:avoid;break-inside:avoid}" +
     "ul{margin:4px 0;padding-left:18px}.foot{margin-top:24px;color:#888;font-size:11px}" +
     "</style></head><body>" +
     "<h1>Gamma Dental Scan - " + esc(req.rqNum) + "</h1>" +

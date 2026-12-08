@@ -98,18 +98,7 @@
 
         <section class="gds-sheet__sec">
           <h3>3D imaging (CBCT) - select teeth</h3>
-          <div class="gds-teeth">
-            <div v-for="row in toothRows" :key="row.id" class="gds-teeth__row">
-              <div v-for="q in row.quads" :key="q.code" class="gds-teeth__quad">
-                <span
-                  v-for="n in q.order"
-                  :key="q.code + n"
-                  class="gds-tooth"
-                  :class="{ on: state.threeD[toothKey(q.code, n)] }"
-                >{{ q.fdi * 10 + n }}</span>
-              </div>
-            </div>
-          </div>
+          <dental-chart :value="state.threeD" class="gds-teeth" />
         </section>
 
         <section class="gds-sheet__sec gds-sheet__cols">
@@ -146,6 +135,7 @@
 </template>
 
 <script>
+import DentalChart from "@/components/requests/DentalChart.vue";
 import {
   PURPOSES,
   TWO_D,
@@ -184,7 +174,7 @@ const SHEET_CSS = `
 .gds-box{flex:0 0 14px;width:14px;height:14px;border:1.5px solid #333;border-radius:3px;position:relative;display:inline-block}
 .gds-box.on{background:#138012;border-color:#138012}
 .gds-box.on::after{content:"";position:absolute;left:3px;top:0;width:4px;height:8px;border:solid #fff;border-width:0 2px 2px 0;transform:rotate(45deg)}
-.gds-teeth{border:1px solid #bbb;border-radius:6px;padding:8px}
+.gds-teeth{border:1px solid #bbb;border-radius:6px;padding:8px;break-inside:avoid}
 .gds-teeth__row{display:flex}
 .gds-teeth__row:first-child{border-bottom:1px solid #bbb;padding-bottom:6px;margin-bottom:6px}
 .gds-teeth__quad{flex:1;display:flex;justify-content:center;gap:3px}
@@ -200,6 +190,7 @@ const SHEET_CSS = `
 `;
 
 export default {
+  components: { DentalChart },
   name: "RequestPrintForms",
   head() {
     return { title: "Print forms" };

@@ -24,6 +24,10 @@
         <strong>{{ g.title }}:</strong>
         {{ g.items.map((i) => i.label).join(", ") }}
       </p>
+      <div v-if="cnt.threeD" style="max-width: 640px; margin-top: 12px">
+        <strong>3D imaging (CBCT)</strong>
+        <dental-chart :value="state.threeD" />
+      </div>
     </div>
 
     <!-- Page header -->
@@ -604,6 +608,7 @@
 
 <script>
 import PricePanel from "./PricePanel.vue";
+import DentalChart from "../DentalChart.vue";
 import priceMixin from "./priceMixin";
 import { mapGetters } from "vuex";
 import Logo from "@/components/Logo.vue";
@@ -646,6 +651,7 @@ export default {
       RequestSummary,
       DispatchButton,
       PricePanel,
+      DentalChart,
       AddPatient: () => import("@/pages/admin/patients/add.vue"),
     },
     PURPOSE_ICONS
