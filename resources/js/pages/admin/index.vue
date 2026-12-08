@@ -1,265 +1,165 @@
 <template>
-    <div class="dash pa-2 pa-sm-4">
-        <!-- Header -->
-        <v-card class="dash-hero rounded-lg mb-4" elevation="2" dark>
-            <v-card-text class="d-flex flex-wrap align-center">
-                <div class="flex-grow-1 me-4 mb-2 mb-sm-0">
-                    <div class="text-h5 text-sm-h4 font-weight-bold">
-                        {{ greeting }}<span v-if="userName">, {{ userName }}</span>
-                    </div>
-                    <div class="mt-1 d-flex flex-wrap align-center">
-                        <v-chip v-for="r in shownRoles" :key="r" small label outlined class="me-1 mb-1">{{ r }}</v-chip>
-                        <span class="body-2 ms-1 mb-1">
-                            <v-icon small dark class="me-1">mdi-calendar-today</v-icon>{{ today }}
-                        </span>
-                    </div>
-                </div>
-                <div class="d-flex flex-wrap align-center">
-                    <v-btn
-                        v-for="a in quickActions"
-                        :key="a.label"
-                        :to="a.to"
-                        small
-                        depressed
-                        color="white"
-                        class="green--text text--darken-3 me-2 mb-1"
-                    >
-                        <v-icon small left>{{ a.icon }}</v-icon>{{ a.label }}
-                    </v-btn>
-                    <v-tooltip bottom>
-                        <template v-slot:activator="{ on }">
-                            <v-btn icon dark v-on="on" :loading="refreshing" aria-label="Refresh dashboard" @click="load(true)">
-                                <v-icon>mdi-refresh</v-icon>
-                            </v-btn>
-                        </template>
-                        <span>Refresh now{{ updatedAt ? " (updated " + updatedAt + ")" : "" }}</span>
-                    </v-tooltip>
-                </div>
-            </v-card-text>
-        </v-card>
+    <div class="dash2" :class="'dash2--' + view">
+        <!-- header strip: greeting, quick actions, what is waiting -->
+        <header class="dash2-top">
+            <div class="dash2-hello">
+                <h1>{{ greeting }}<span v-if="userName">, {{ userName }}</span></h1>
+                <div class="dash2-sub">{{ today }}<span v-for="r in shownRoles" :key="r" class="dash2-role">{{ r }}</span></div>
+            </div>
+            <div class="dash2-actions">
+                <v-menu v-if="view === 'admin' && attention.length" offset-y left max-width="360">
+                    <template v-slot:activator="{ on, attrs }">
+                        <v-btn small depressed color="orange darken-2" dark v-bind="attrs" v-on="on">
+                            <v-icon small left>mdi-alert-circle-outline</v-icon>{{ attention.length }} waiting over 24 h
+                        </v-btn>
+                    </template>
+                    <v-list dense>
+                        <v-list-item v-for="r in attention" :key="r.id" :to="requestLink(r)">
+                            <v-list-item-content>
+                                <v-list-item-title>#{{ r.rq_num }} &middot; {{ r.patient_name || "Unknown patient" }}</v-list-item-title>
+                                <v-list-item-subtitle>{{ r.doctor_name || "-" }} &middot; waiting {{ waiting(r.hours_waiting) }}</v-list-item-subtitle>
+                            </v-list-item-content>
+                        </v-list-item>
+                    </v-list>
+                </v-menu>
+                <v-btn v-for="a in quickActions" :key="a.label" :to="a.to" small depressed color="white" class="dash2-quick">
+                    <v-icon small left>{{ a.icon }}</v-icon>{{ a.label }}
+                </v-btn>
+                <v-btn icon small dark :loading="refreshing" aria-label="Refresh dashboard" :title="'Refresh now' + (updatedAt ? ' (updated ' + updatedAt + ')' : '')" @click="load(true)">
+                    <v-icon small>mdi-refresh</v-icon>
+                </v-btn>
+            </div>
+        </header>
 
-        <v-alert v-if="error" type="error" outlined dense border="left" class="mb-4">
+        <v-alert v-if="error" type="error" outlined dense border="left" class="mb-0">
             <div class="d-flex align-center">
                 <span class="flex-grow-1">{{ error }}</span>
                 <v-btn small outlined color="error" @click="load(true)">Retry</v-btn>
             </div>
         </v-alert>
 
-        <!-- Loading skeleton -->
-        <div v-if="!data && !error">
-            <v-row>
-                <v-col v-for="n in 4" :key="n" cols="6" md="3">
-                    <v-skeleton-loader type="list-item-avatar-two-line" class="rounded-lg"></v-skeleton-loader>
-                </v-col>
-            </v-row>
-            <v-row>
-                <v-col cols="12" md="8"><v-skeleton-loader type="image" class="rounded-lg"></v-skeleton-loader></v-col>
-                <v-col cols="12" md="4"><v-skeleton-loader type="image" class="rounded-lg"></v-skeleton-loader></v-col>
-            </v-row>
-            <v-skeleton-loader type="table" class="rounded-lg"></v-skeleton-loader>
+        <div v-if="!data && !error" class="dash2-grid">
+            <v-skeleton-loader v-for="n in 6" :key="n" type="image" class="dash2-skeleton"></v-skeleton-loader>
         </div>
 
-        <template v-if="data">
-            <!-- USER VIEW -->
-            <template v-if="view === 'user'">
-                <v-row>
-                    <v-col cols="12" md="7">
-                        <v-card class="rounded-lg" elevation="1" height="100%">
-                            <v-card-text class="text-center py-8">
-                                <v-icon size="64" color="green darken-2">mdi-hand-wave-outline</v-icon>
-                                <div class="text-h6 mt-3">Welcome to Gamma Dental Scan</div>
-                                <p class="grey--text text--darken-1 mt-2 mb-4">
-                                    Your account does not have clinical access yet. You can review your notifications and manage your profile here.
-                                </p>
-                                <v-btn color="green darken-2" dark depressed to="/profile">
-                                    <v-icon left>mdi-account-circle-outline</v-icon>My profile
-                                </v-btn>
-                            </v-card-text>
-                        </v-card>
-                    </v-col>
-                    <v-col cols="12" md="5">
-                        <notif-card :data="data.notifications" :to="notifRoute" @open="openNotification" />
-                    </v-col>
-                </v-row>
-            </template>
+        <!-- account without clinical access -->
+        <template v-if="data && view === 'user'">
+            <v-row>
+                <v-col cols="12" md="7">
+                    <v-card class="rounded-lg" elevation="1" height="100%">
+                        <v-card-text class="text-center py-8">
+                            <v-icon size="64" color="green darken-2">mdi-hand-wave-outline</v-icon>
+                            <div class="text-h6 mt-3">Welcome to Gamma Dental Scan</div>
+                            <p class="grey--text text--darken-1 mt-2 mb-4">
+                                Your account does not have clinical access yet. You can review your notifications and manage your profile here.
+                            </p>
+                            <v-btn color="green darken-2" dark depressed to="/profile">
+                                <v-icon left>mdi-account-circle-outline</v-icon>My profile
+                            </v-btn>
+                        </v-card-text>
+                    </v-card>
+                </v-col>
+                <v-col cols="12" md="5">
+                    <notif-card :data="data.notifications" :to="notifRoute" @open="openNotification" />
+                </v-col>
+            </v-row>
+        </template>
 
-            <!-- ADMIN + DOCTOR VIEW -->
-            <template v-else>
-                <!-- Doctor pipeline -->
-                <v-card v-if="view === 'doctor'" class="rounded-lg mb-4" elevation="1">
-                    <v-card-title class="subtitle-1 font-weight-bold pb-0">My cases</v-card-title>
-                    <v-card-text>
-                        <div class="dash-pipeline d-flex">
-                            <router-link
-                                v-for="s in statusOrder"
-                                :key="s"
-                                :to="{ path: '/dentist/cases-list', query: { status: s } }"
-                                class="dash-tile rounded-lg text-center me-2"
-                                :style="{ borderColor: meta(s).hex }"
-                                :title="'Show ' + s + ' cases'"
-                            >
-                                <v-icon :color="meta(s).color" small>{{ meta(s).icon }}</v-icon>
-                                <div class="text-h6 font-weight-bold">{{ statusCounts[s] || 0 }}</div>
-                                <div class="caption grey--text text--darken-1">{{ s }}</div>
-                            </router-link>
-                        </div>
-                    </v-card-text>
-                </v-card>
+        <template v-if="data && view !== 'user'">
+            <div class="dash2-kpis">
+                <kpi-card v-for="k in kpis" :key="k.label" v-bind="k" />
+            </div>
 
-                <!-- KPIs -->
-                <v-row>
-                    <v-col v-for="k in kpis" :key="k.label" cols="6" sm="4" :lg="view === 'admin' ? 2 : true">
-                        <kpi-card v-bind="k" />
-                    </v-col>
-                </v-row>
+            <div class="dash2-grid">
+                <section class="dash2-card dash2-trend">
+                    <header>
+                        <h2>{{ view === "admin" ? "Requests" : "My requests" }}</h2>
+                        <small>{{ range === "daily" ? "last 30 days" : "last 12 months" }}</small>
+                        <v-spacer></v-spacer>
+                        <v-btn-toggle v-model="range" mandatory dense color="green darken-2">
+                            <v-btn x-small value="daily" title="Last 30 days">30 days</v-btn>
+                            <v-btn x-small value="monthly" title="Last 12 months">12 months</v-btn>
+                        </v-btn-toggle>
+                    </header>
+                    <div class="dash2-body"><column3-d :items="trendItems" label="Requests over time" /></div>
+                </section>
 
-                <!-- Needs attention (admin) -->
-                <v-card v-if="view === 'admin' && attention.length" class="rounded-lg mb-4 dash-attention" elevation="1">
-                    <v-card-title class="subtitle-1 font-weight-bold">
-                        <v-icon color="orange darken-2" class="me-2">mdi-alert-circle-outline</v-icon>Needs attention
-                        <v-chip small class="ms-2" color="orange" dark>{{ attention.length }}</v-chip>
-                    </v-card-title>
-                    <v-card-subtitle class="pb-0">Requests still waiting to be accepted for more than 24 hours.</v-card-subtitle>
-                    <v-list dense>
-                        <v-list-item v-for="r in attention" :key="r.id" :to="requestLink(r)">
-                            <v-list-item-content>
-                                <v-list-item-title>#{{ r.rq_num }} &middot; {{ r.patient_name || "Unknown patient" }}</v-list-item-title>
-                                <v-list-item-subtitle>
-                                    Dr. {{ r.doctor_name || "-" }} &middot; waiting {{ waiting(r.hours_waiting) }}
-                                </v-list-item-subtitle>
-                            </v-list-item-content>
-                            <v-list-item-action>
-                                <v-btn small outlined color="green darken-2" :to="requestLink(r)">Open</v-btn>
-                            </v-list-item-action>
-                        </v-list-item>
-                    </v-list>
-                </v-card>
+                <section class="dash2-card dash2-status">
+                    <header><h2>By status</h2></header>
+                    <div class="dash2-body"><donut3-d :items="statusItems" /></div>
+                </section>
 
-                <!-- Charts -->
-                <v-row>
-                    <v-col cols="12" md="8">
-                        <v-card class="rounded-lg" elevation="1" height="100%">
-                            <v-card-title class="subtitle-1 font-weight-bold">
-                                {{ view === "admin" ? "Requests" : "My requests" }} &ndash; {{ range === "daily" ? "last 30 days" : "last 12 months" }}
-                                <v-spacer></v-spacer>
-                                <v-btn-toggle v-model="range" mandatory dense color="green darken-2">
-                                    <v-btn small value="daily" title="Last 30 days">30 days</v-btn>
-                                    <v-btn small value="monthly" title="Last 12 months">12 months</v-btn>
-                                </v-btn-toggle>
-                            </v-card-title>
-                            <v-card-text>
-                                <apexchart type="area" height="280" width="100%" :options="lineOptions" :series="lineSeries" />
-                            </v-card-text>
-                        </v-card>
-                    </v-col>
-                    <v-col cols="12" md="4">
-                        <v-card class="rounded-lg" elevation="1" height="100%">
-                            <v-card-title class="subtitle-1 font-weight-bold">Requests by status</v-card-title>
-                            <v-card-text>
-                                <div v-if="!totalRequests" class="text-center grey--text py-10">
-                                    <v-icon size="40" color="grey lighten-1">mdi-chart-donut</v-icon>
-                                    <div class="mt-2">No requests yet.</div>
-                                </div>
-                                <apexchart v-else type="donut" height="280" width="100%" :options="donutOptions" :series="donutSeries" />
-                            </v-card-text>
-                        </v-card>
-                    </v-col>
-                </v-row>
+                <section v-if="view === 'admin'" class="dash2-card dash2-doctors">
+                    <header><h2>Top doctors</h2></header>
+                    <div class="dash2-body">
+                        <div v-if="!topDoctors.length" class="dash2-empty">No doctor activity yet.</div>
+                        <bars3-d v-else :items="doctorItems" />
+                    </div>
+                </section>
 
-                <v-row v-if="view === 'admin'">
-                    <v-col cols="12" md="6">
-                        <v-card class="rounded-lg" elevation="1" height="100%">
-                            <v-card-title class="subtitle-1 font-weight-bold">Top doctors</v-card-title>
-                            <v-card-text>
-                                <div v-if="!topDoctors.length" class="text-center grey--text py-8">No doctor activity yet.</div>
-                                <apexchart v-else type="bar" :height="Math.max(160, topDoctors.length * 52)" width="100%" :options="doctorsOptions" :series="doctorsSeries" />
-                            </v-card-text>
-                        </v-card>
-                    </v-col>
-                    <v-col cols="12" md="6">
-                        <v-card class="rounded-lg" elevation="1" height="100%">
-                            <v-card-title class="subtitle-1 font-weight-bold">Top purposes <span class="caption grey--text ms-2">last 12 months</span></v-card-title>
-                            <v-card-text>
-                                <div v-if="!purposes.length" class="text-center grey--text py-8">No purpose data available.</div>
-                                <apexchart v-else type="bar" :height="Math.max(160, purposes.length * 40)" width="100%" :options="purposesOptions" :series="purposesSeries" />
-                            </v-card-text>
-                        </v-card>
-                    </v-col>
-                </v-row>
+                <section class="dash2-card dash2-recent">
+                    <header>
+                        <h2>{{ view === "admin" ? "Recent requests" : "Recent cases" }}</h2>
+                        <v-spacer></v-spacer>
+                        <v-btn x-small text color="green darken-2" :to="listRoute">View all</v-btn>
+                    </header>
+                    <div class="dash2-body dash2-scroll">
+                        <div v-if="!recent.length" class="dash2-empty">No requests yet.</div>
+                        <router-link v-for="r in recent" :key="r.id" :to="requestLink(r)" class="dash2-row" :title="'Open ' + r.rq_num">
+                            <i :style="{ background: meta(r.status).hex }"></i>
+                            <span class="dash2-row__main">
+                                <b>{{ r.patient_name || "-" }}</b>
+                                <small>{{ r.rq_num }}<template v-if="view === 'admin'"> &middot; {{ r.doctor_name || "-" }}</template> &middot; {{ fmtDate(r.created_at) }}</small>
+                            </span>
+                            <status-chip :status="r.status" />
+                        </router-link>
+                    </div>
+                </section>
 
-                <!-- Tables -->
-                <v-row>
-                    <v-col cols="12" lg="8">
-                        <v-card class="rounded-lg" elevation="1" height="100%">
-                            <v-card-title class="subtitle-1 font-weight-bold">
-                                {{ view === "admin" ? "Recent requests" : "Recent cases" }}
-                                <v-spacer></v-spacer>
-                                <v-btn small text color="green darken-2" :to="listRoute">View all</v-btn>
-                            </v-card-title>
-                            <div v-if="!recent.length" class="text-center grey--text pa-8">
-                                <v-icon size="40" color="grey lighten-1">mdi-file-document-outline</v-icon>
-                                <div class="mt-2">No requests yet. Create the first one with the "{{ isDoctorView ? "New case" : "New request" }}" button.</div>
-                            </div>
-                            <v-simple-table v-else dense>
-                                <thead>
-                                    <tr>
-                                        <th class="text-start">#</th>
-                                        <th class="text-start">Patient</th>
-                                        <th v-if="view === 'admin'" class="text-start d-none d-sm-table-cell">Doctor</th>
-                                        <th class="text-start">Status</th>
-                                        <th class="text-start d-none d-sm-table-cell">Date</th>
-                                        <th class="text-end"></th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr v-for="r in recent" :key="r.id">
-                                        <td>{{ r.rq_num }}</td>
-                                        <td>{{ r.patient_name || "-" }}</td>
-                                        <td v-if="view === 'admin'" class="d-none d-sm-table-cell">{{ r.doctor_name || "-" }}</td>
-                                        <td><status-chip :status="r.status" /></td>
-                                        <td class="d-none d-sm-table-cell">{{ fmtDate(r.created_at) }}</td>
-                                        <td class="text-end">
-                                            <v-btn icon small :to="requestLink(r)" title="Open request" aria-label="Open request">
-                                                <v-icon small>mdi-open-in-new</v-icon>
-                                            </v-btn>
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </v-simple-table>
-                        </v-card>
-                    </v-col>
-                    <v-col cols="12" lg="4">
-                        <v-card class="rounded-lg" elevation="1" height="100%">
-                            <v-card-title class="subtitle-1 font-weight-bold">
-                                {{ view === "admin" ? "Recent patients" : "My recent patients" }}
-                                <v-spacer></v-spacer>
-                                <v-btn small text color="green darken-2" :to="patientsRoute">View all</v-btn>
-                            </v-card-title>
-                            <div v-if="!patients.length" class="text-center grey--text pa-8">
-                                <v-icon size="40" color="grey lighten-1">mdi-account-multiple-outline</v-icon>
-                                <div class="mt-2">No patients yet.</div>
-                            </div>
-                            <v-list v-else dense>
-                                <v-list-item v-for="p in patients" :key="p.id" :to="patientLink(p)">
-                                    <v-list-item-avatar color="green lighten-4" size="34">
-                                        <span class="green--text text--darken-3 font-weight-bold">{{ initial(p.name) }}</span>
-                                    </v-list-item-avatar>
-                                    <v-list-item-content>
-                                        <v-list-item-title>{{ p.name || "Unnamed" }}</v-list-item-title>
-                                        <v-list-item-subtitle>{{ fmtDate(p.created_at) }}</v-list-item-subtitle>
-                                    </v-list-item-content>
-                                </v-list-item>
-                            </v-list>
-                        </v-card>
-                    </v-col>
-                </v-row>
+                <section v-if="view === 'admin'" class="dash2-card dash2-purposes">
+                    <header><h2>Top purposes</h2><small>12 months</small></header>
+                    <div class="dash2-body">
+                        <div v-if="!purposes.length" class="dash2-empty">No purpose data yet.</div>
+                        <bars3-d v-else :items="purposeItems" />
+                    </div>
+                </section>
 
-                <v-row>
-                    <v-col cols="12">
-                        <notif-card :data="data.notifications" :to="notifRoute" @open="openNotification" />
-                    </v-col>
-                </v-row>
-            </template>
+                <section class="dash2-card dash2-patients">
+                    <header>
+                        <h2>{{ view === "admin" ? "New patients" : "My patients" }}</h2>
+                        <v-spacer></v-spacer>
+                        <v-btn x-small text color="green darken-2" :to="patientsRoute">All</v-btn>
+                    </header>
+                    <div class="dash2-body dash2-scroll">
+                        <div v-if="!patients.length" class="dash2-empty">No patients yet.</div>
+                        <router-link v-for="p in patients" :key="p.id" :to="patientLink(p)" class="dash2-row">
+                            <em>{{ initial(p.name) }}</em>
+                            <span class="dash2-row__main">
+                                <b>{{ p.name || "Unnamed" }}</b>
+                                <small>{{ fmtDate(p.created_at) }}</small>
+                            </span>
+                        </router-link>
+                    </div>
+                </section>
+
+                <section class="dash2-card dash2-notes">
+                    <header>
+                        <h2>Notifications</h2>
+                        <span v-if="unread" class="dash2-badge">{{ unread }}</span>
+                        <v-spacer></v-spacer>
+                        <v-btn x-small text color="green darken-2" :to="notifRoute">All</v-btn>
+                    </header>
+                    <div class="dash2-body dash2-scroll">
+                        <div v-if="!notes.length" class="dash2-empty">You are all caught up.</div>
+                        <button v-for="n in notes" :key="n.id" type="button" class="dash2-row" @click="openNotification(n)">
+                            <span class="dash2-row__main">
+                                <b :class="{ 'is-read': n.read }">{{ n.title }}</b>
+                                <small>{{ n.body }}</small>
+                            </span>
+                        </button>
+                    </div>
+                </section>
+            </div>
         </template>
     </div>
 </template>
@@ -269,13 +169,14 @@ import api, { resolveLink } from "@/services/PlainApi";
 import KpiCard from "@/components/dashboard/KpiCard.vue";
 import StatusChip from "@/components/dashboard/StatusChip.vue";
 import NotifCard from "@/components/dashboard/NotifCard.vue";
+import Column3D from "@/components/dashboard/Column3D.vue";
+import Donut3D from "@/components/dashboard/Donut3D.vue";
+import Bars3D from "@/components/dashboard/Bars3D.vue";
 import { STATUS_ORDER, statusMeta } from "@/components/dashboard/statusMeta";
-
-const GREEN = "#138012";
 
 export default {
     name: "DashboardHome",
-    components: { KpiCard, StatusChip, NotifCard },
+    components: { KpiCard, StatusChip, NotifCard, "column3-d": Column3D, "donut3-d": Donut3D, "bars3-d": Bars3D },
     data() {
         return {
             data: null,
@@ -302,9 +203,6 @@ export default {
             if (r.some(x => ["SUPER_ADMIN", "DEVELOPER", "ADMIN"].indexOf(x) > -1)) return "admin";
             return r.indexOf("DOCTOR") > -1 ? "doctor" : "user";
         },
-        isRtl() {
-            return !!(this.$vuetify && this.$vuetify.rtl);
-        },
         userName() {
             return (this.data && this.data.profile && this.data.profile.name) || "";
         },
@@ -323,9 +221,6 @@ export default {
         },
         statusCounts() {
             return (this.data && this.data.status_counts) || {};
-        },
-        totalRequests() {
-            return this.statusOrder.reduce((a, s) => a + (this.statusCounts[s] || 0), 0);
         },
         reqs() {
             return (this.data && this.data.requests) || {};
@@ -409,52 +304,28 @@ export default {
             const s = (this.data && this.data.series) || {};
             return this.range === "daily" ? s.daily || [] : s.monthly || [];
         },
-        lineSeries() {
-            return [{ name: "Requests", data: this.chartPoints.map(p => p.count) }];
+        trendItems() {
+            return this.chartPoints.map(p => ({ label: this.range === "daily" ? p.date.slice(5) : p.month.slice(2), value: p.count }));
         },
-        lineOptions() {
-            const cats = this.chartPoints.map(p => (this.range === "daily" ? p.date.slice(5) : p.month));
-            const max = Math.max(0, ...this.chartPoints.map(p => p.count));
-            return {
-                chart: { toolbar: { show: false }, zoom: { enabled: false }, fontFamily: "inherit" },
-                colors: [GREEN],
-                stroke: { curve: "smooth", width: 2 },
-                fill: { type: "gradient", gradient: { shadeIntensity: 1, opacityFrom: 0.4, opacityTo: 0.05, stops: [0, 95, 100] } },
-                dataLabels: { enabled: false },
-                xaxis: { categories: cats, tickAmount: this.range === "daily" ? 10 : undefined, labels: { rotate: 0, hideOverlappingLabels: true }, tooltip: { enabled: false } },
-                yaxis: { min: 0, max: max < 4 ? 4 : undefined, forceNiceScale: true, labels: { formatter: v => Math.round(v) }, opposite: this.isRtl },
-                grid: { borderColor: "#e0e0e0", strokeDashArray: 3 },
-                noData: { text: "No data" },
-                tooltip: { y: { formatter: v => v + " request" + (v === 1 ? "" : "s") } }
-            };
+        statusItems() {
+            return this.statusOrder.map(s => ({
+                label: s,
+                value: this.statusCounts[s] || 0,
+                color: statusMeta(s).hex,
+                to: this.isDoctorView ? { path: "/dentist/cases-list", query: { status: s } } : undefined
+            }));
         },
-        donutSeries() {
-            return this.statusOrder.map(s => this.statusCounts[s] || 0);
+        doctorItems() {
+            return this.topDoctors.slice(0, 6).map(d => ({ label: d.name, value: d.count }));
         },
-        donutOptions() {
-            return {
-                chart: { fontFamily: "inherit" },
-                labels: this.statusOrder,
-                colors: this.statusOrder.map(s => statusMeta(s).hex),
-                legend: { position: "bottom", horizontalAlign: "center" },
-                dataLabels: { enabled: false },
-                stroke: { width: 1 },
-                plotOptions: {
-                    pie: { donut: { size: "68%", labels: { show: true, total: { show: true, label: "Total", formatter: () => this.totalRequests } } } }
-                }
-            };
+        purposeItems() {
+            return this.purposes.slice(0, 7).map(d => ({ label: d.label, value: d.count }));
         },
-        doctorsSeries() {
-            return [{ name: "Requests", data: this.topDoctors.map(d => d.count) }];
+        notes() {
+            return (this.data && this.data.notifications && this.data.notifications.latest) || [];
         },
-        doctorsOptions() {
-            return this.barOptions(this.topDoctors.map(d => d.name), "#138012");
-        },
-        purposesSeries() {
-            return [{ name: "Requests", data: this.purposes.map(d => d.count) }];
-        },
-        purposesOptions() {
-            return this.barOptions(this.purposes.map(d => d.label), "#4caf50");
+        unread() {
+            return (this.data && this.data.notifications && this.data.notifications.unread_count) || 0;
         }
     },
     created() {
@@ -471,18 +342,6 @@ export default {
     methods: {
         meta(s) {
             return statusMeta(s);
-        },
-        barOptions(categories, color) {
-            return {
-                chart: { toolbar: { show: false }, fontFamily: "inherit" },
-                plotOptions: { bar: { horizontal: true, borderRadius: 4, barHeight: "60%" } },
-                colors: [color],
-                dataLabels: { enabled: true },
-                xaxis: { categories, labels: { formatter: v => Math.round(v) } },
-                yaxis: { opposite: this.isRtl },
-                grid: { borderColor: "#e0e0e0", strokeDashArray: 3 },
-                legend: { show: false }
-            };
         },
         onVisible() {
             if (!document.hidden && Date.now() - this.lastLoad > 60000) this.load(false, true);
@@ -532,32 +391,335 @@ export default {
 };
 </script>
 
-<style lang="scss" scoped>
-.dash {
-    background: #e8f5e9;
-    min-height: 100%;
+<style lang="scss">
+// The dashboard fills one screen on desktops: header, tiles, then a 2-row grid that takes the rest.
+.dash2 {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-width: 0;
 }
-.dash-hero {
-    background: linear-gradient(135deg, #138012 0%, #4caf50 100%) !important;
+.dash2-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 8px 16px;
+    border-radius: 14px;
+    color: #fff;
+    background: linear-gradient(115deg, #14281e 0%, #1e5b34 60%, #2e7d4f 100%);
 }
-.dash-pipeline {
-    overflow-x: auto;
-    padding-bottom: 4px;
-}
-.dash-tile {
-    flex: 1 0 96px;
-    border: 2px solid;
-    padding: 10px 6px;
-    background: #fff;
-    text-decoration: none;
-    color: inherit;
-    transition: transform 0.15s, box-shadow 0.15s;
-    &:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15);
+.dash2-hello {
+    flex: 1 1 240px;
+    min-width: 0;
+    h1 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 700;
+        line-height: 1.3;
+        color: #fff;
+        span {
+            font-weight: 700;
+        }
     }
 }
-.dash-attention {
-    border-inline-start: 4px solid #fb8c00;
+.dash2-sub {
+    font-size: 12px;
+    color: #cfe3d6;
+}
+.dash2-role {
+    margin-inline-start: 8px;
+    padding: 0 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.15);
+    font-size: 10px;
+}
+.dash2-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+.dash2-quick.v-btn {
+    color: #1e5b34 !important;
+}
+.dash2-kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+}
+.dash2-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+}
+.dash2-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 260px;
+    padding: 8px 12px 10px;
+    border: 1px solid #e0e9e3;
+    border-radius: 14px;
+    background: #fff;
+    box-shadow: 0 6px 18px rgba(20, 50, 35, 0.07);
+    > header {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 26px;
+        h2 {
+            margin: 0;
+            font-size: 14px;
+            font-weight: 700;
+            color: #16331f;
+            white-space: nowrap;
+        }
+        small {
+            color: #6b7f73;
+            font-size: 11px;
+        }
+    }
+}
+.dash2-body {
+    flex: 1 1 0;
+    min-height: 0;
+    position: relative;
+}
+.dash2-scroll {
+    overflow-y: auto;
+    scrollbar-width: thin;
+}
+.dash2-empty {
+    padding: 24px 8px;
+    text-align: center;
+    font-size: 12px;
+    color: #6b7f73;
+}
+.dash2-row {
+    box-sizing: border-box;
+    max-width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 4px;
+    border: 0;
+    border-bottom: 1px solid #eef3f0;
+    background: transparent;
+    text-align: start;
+    color: #1d2f24 !important;
+    text-decoration: none !important;
+    cursor: pointer;
+    &:hover {
+        background: #f3f8f5;
+    }
+    i {
+        flex: 0 0 4px;
+        align-self: stretch;
+        border-radius: 3px;
+    }
+    em {
+        flex: 0 0 26px;
+        height: 26px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        background: #dcefe3;
+        color: #1b6340;
+        font-style: normal;
+        font-weight: 700;
+        font-size: 12px;
+    }
+}
+.dash2-row__main {
+    flex: 1 1 auto;
+    min-width: 0;
+    b,
+    small {
+        display: block;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+        line-height: 1.35;
+    }
+    b {
+        font-size: 12.5px;
+        font-weight: 600;
+        &.is-read {
+            font-weight: 400;
+        }
+    }
+    small {
+        font-size: 11px;
+        color: #6b7f73;
+    }
+}
+.dash2-row .v-chip {
+    flex: 0 0 auto;
+}
+.dash2-scroll {
+    overflow-x: hidden;
+}
+.dash2-badge {
+    padding: 0 7px;
+    border-radius: 999px;
+    background: #e53935;
+    color: #fff;
+    font-size: 11px;
+}
+
+@media (min-width: 960px) {
+    .dash2-grid {
+        grid-template-columns: repeat(12, minmax(0, 1fr));
+    }
+    .dash2-trend {
+        grid-column: span 12;
+    }
+    .dash2-status,
+    .dash2-doctors,
+    .dash2-recent,
+    .dash2-purposes,
+    .dash2-patients,
+    .dash2-notes {
+        grid-column: span 6;
+    }
+}
+
+@media (min-width: 1264px) {
+    .dash2-trend {
+        grid-column: span 6;
+    }
+    .dash2-status {
+        grid-column: span 3;
+    }
+    .dash2-doctors {
+        grid-column: span 3;
+    }
+    .dash2-recent {
+        grid-column: span 4;
+    }
+    .dash2-purposes {
+        grid-column: span 3;
+    }
+    .dash2-patients {
+        grid-column: span 2;
+    }
+    .dash2-notes {
+        grid-column: span 3;
+    }
+    // doctors have fewer cards
+    .dash2--doctor {
+        .dash2-trend {
+            grid-column: span 8;
+        }
+        .dash2-status {
+            grid-column: span 4;
+        }
+        .dash2-recent {
+            grid-column: span 6;
+        }
+        .dash2-patients {
+            grid-column: span 3;
+        }
+        .dash2-notes {
+            grid-column: span 3;
+        }
+    }
+}
+
+// desktops: the tiles stay on one line
+@media (min-width: 1264px) {
+    .dash2-kpis {
+        grid-template-columns: none;
+        grid-auto-flow: column;
+        grid-auto-columns: minmax(0, 1fr);
+    }
+}
+// smaller laptops: tighter tiles, and only the two "new" buttons (the rest are in the menu)
+@media (min-width: 1264px) and (max-width: 1699px), (min-width: 1264px) and (max-height: 760px) {
+    .dash2 {
+        gap: 8px;
+    }
+    .dash2-quick.v-btn:nth-of-type(n + 3) {
+        display: none;
+    }
+    .dash2-kpis {
+        gap: 8px;
+        .kpi3d {
+            gap: 8px;
+            padding: 6px 8px;
+        }
+        .kpi3d__icon {
+            flex-basis: 28px;
+            height: 28px;
+        }
+        .kpi3d b {
+            font-size: 18px;
+        }
+        .kpi3d__line small:not(.is-up):not(.is-down) {
+            display: none;
+        }
+    }
+    .dash2-top {
+        padding: 6px 14px;
+    }
+    .dash2-grid {
+        gap: 8px;
+    }
+    .dash2-card {
+        padding: 6px 10px 8px;
+    }
+    .d3d__legend {
+        font-size: 11px;
+        .is-zero {
+            display: none;
+        }
+        .d3d__item {
+            padding: 0 2px;
+            line-height: 1.35;
+        }
+        .d3d__name {
+            min-width: 56px;
+        }
+    }
+    .b3d__row {
+        min-height: 20px;
+        font-size: 11px;
+    }
+    .dash2-row {
+        padding: 3px 2px;
+    }
+}
+
+// one screen: top bar (64) + footer (40) + page padding
+@media (min-width: 1264px) and (min-height: 640px) {
+    .dash2--admin,
+    .dash2--doctor {
+        height: calc(100vh - 64px - 40px - 28px);
+        .dash2-grid {
+            flex: 1 1 0;
+            min-height: 0;
+            grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+        }
+        .dash2-card {
+            min-height: 0;
+        }
+    }
+    // on this page the breadcrumb ("Home") and the floating button only take room
+    .gds-page:has(.dash2) {
+        padding-top: 12px;
+        padding-bottom: 0;
+        .gds-crumbs {
+            display: none;
+        }
+        #page-content.gds-content {
+            margin-bottom: 12px;
+        }
+    }
+    .gds-shell:has(.dash2) .gds-fab {
+        display: none;
+    }
 }
 </style>
