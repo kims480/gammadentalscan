@@ -83,6 +83,19 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/admin/users/{id}/insights', 'Api\UserInsightsController@show')->whereNumber('id');
 
     // ---- Billing ----
+    Route::get('/billing/invoice-profile', 'Api\BillingController@profile');
+    Route::put('/billing/invoice-profile', 'Api\BillingController@saveProfile');
+    Route::put('/billing/{id}/terms', 'Api\BillingController@terms')->whereNumber('id');
+    Route::get('/insurance', 'Api\InsuranceController@index');
+    Route::post('/insurance', 'Api\InsuranceController@save');
+    Route::put('/insurance/{id}', 'Api\InsuranceController@save')->whereNumber('id');
+    Route::get('/insurance/{id}', 'Api\InsuranceController@show')->whereNumber('id');
+    Route::post('/insurance/{id}/claims', 'Api\InsuranceController@createClaim')->whereNumber('id');
+    Route::get('/claims/{id}', 'Api\InsuranceController@claim')->whereNumber('id');
+    Route::put('/claims/{id}', 'Api\InsuranceController@updateClaim')->whereNumber('id');
+    Route::delete('/claims/{id}', 'Api\InsuranceController@deleteClaim')->whereNumber('id');
+    Route::post('/claims/{id}/payments', 'Api\InsuranceController@receive')->whereNumber('id');
+    Route::delete('/claim-payments/{id}', 'Api\InsuranceController@voidReceipt')->whereNumber('id');
     Route::get('/billing', 'Api\BillingController@index');
     Route::get('/billing/{id}', 'Api\BillingController@show')->whereNumber('id');
     Route::post('/billing/{id}/payments', 'Api\BillingController@pay')->whereNumber('id');

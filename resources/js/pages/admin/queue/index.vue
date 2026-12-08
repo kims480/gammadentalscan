@@ -7,7 +7,7 @@
       </template>
       <template #actions>
         <v-text-field v-model="day" type="date" dense outlined hide-details style="max-width: 170px" aria-label="Day" @change="load"></v-text-field>
-        <v-btn outlined @click="printDay"><v-icon left>mdi-printer-outline</v-icon>Print list</v-btn>
+        <v-btn outlined @click="printDay"><v-icon left>mdi-printer</v-icon>Print list</v-btn>
         <v-btn outlined :href="displayUrl" target="_blank"><v-icon left>mdi-monitor</v-icon>Waiting-room screen</v-btn>
       </template>
     </gds-page-header>
@@ -44,7 +44,7 @@
               <span v-if="['no_show', 'cancelled'].indexOf(t.status) !== -1" class="gds-caption ml-1">{{ t.status.replace("_", " ") }}</span>
               <v-spacer></v-spacer>
               <v-btn icon x-small aria-label="Message patient" title="Message the patient" @click="openNotify(t)"><v-icon x-small>mdi-send-outline</v-icon></v-btn>
-              <v-btn icon x-small aria-label="Print token" title="Print the token slip" @click="slip(t)"><v-icon x-small>mdi-printer-outline</v-icon></v-btn>
+              <v-btn icon x-small aria-label="Print token" title="Print the token slip" @click="slip(t)"><v-icon x-small>mdi-printer</v-icon></v-btn>
               <v-btn icon x-small aria-label="Edit token" title="Edit / reschedule" @click="edit(t)"><v-icon x-small>mdi-calendar-edit</v-icon></v-btn>
               <v-btn icon x-small aria-label="Delete token" title="Delete" @click="remove(t)"><v-icon x-small color="red">mdi-delete-outline</v-icon></v-btn>
             </div>

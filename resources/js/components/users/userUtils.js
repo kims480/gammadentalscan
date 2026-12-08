@@ -8,7 +8,10 @@ export const ROLE_META = {
     USER: { color: "#455a64", bg: "#eceff1", icon: "mdi-account-outline", label: "User" }
 };
 
+const CASHIER = { color: "#4e342e", bg: "#efebe9", icon: "mdi-cash-register", label: "Cashier" };
+
 export function roleMeta(name) {
+    if (name === "CASHIER") return CASHIER;
     return (
         ROLE_META[name] || {
             color: "#37474f",

@@ -9,7 +9,7 @@ class Payment extends Model
 {
     use SoftDeletes;
 
-    const METHODS = ['cash', 'card', 'transfer', 'wallet', 'insurance'];
+    const METHODS = ['cash', 'card', 'transfer', 'wallet'];
 
     protected $fillable = ['scan_request_id', 'amount', 'method', 'paid_on', 'note', 'created_by'];
 

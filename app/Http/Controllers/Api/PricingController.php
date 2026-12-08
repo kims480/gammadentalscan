@@ -13,7 +13,7 @@ class PricingController extends Controller
 {
     private function isStaff(): bool
     {
-        return Auth::user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN']);
+        return Auth::user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN', 'CASHIER']);
     }
 
     private function mustSeePrices(): void
@@ -65,10 +65,16 @@ class PricingController extends Controller
         ]);
     }
 
+    private function notClaimed(int $requestId): void
+    {
+        abort_if(\App\Models\Bill::where('scan_request_id', $requestId)->whereNotNull('claim_id')->exists(), 422, 'This invoice is on an insurance claim. Remove the claim first.');
+    }
+
     public function store($id)
     {
         $scan = $this->scan((int) $id);
         abort_unless($this->isStaff(), 403, 'Not allowed.');
+        $this->notClaimed($scan->id);
         return response()->json(['success' => true, 'saved' => true, 'price' => Pricing::save($scan, Auth::user()), 'message' => 'Price saved on the request.']);
     }
 
@@ -76,6 +82,7 @@ class PricingController extends Controller
     {
         $scan = $this->scan((int) $id);
         abort_unless($this->isStaff(), 403, 'Not allowed.');
+        $this->notClaimed($scan->id);
         abort_if(\App\Models\Payment::where('scan_request_id', $scan->id)->exists(), 422, 'Payments are recorded on this bill. Void them first.');
         ScanRequests::whereKey($scan->id)->update(['pricing' => null]);
         return response()->json(['success' => true, 'saved' => false, 'price' => Pricing::forRequest($scan)]);

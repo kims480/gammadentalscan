@@ -51,8 +51,11 @@
                             <v-icon size="64" color="green darken-2">mdi-hand-wave-outline</v-icon>
                             <div class="text-h6 mt-3">Welcome to Gamma Dental Scan</div>
                             <p class="grey--text text--darken-1 mt-2 mb-4">
-                                Your account does not have clinical access yet. You can review your notifications and manage your profile here.
+                                {{ isCashier ? "Take payments, give discounts and send insurance claims from Billing." : "Your account does not have clinical access yet. You can review your notifications and manage your profile here." }}
                             </p>
+                            <v-btn v-if="isCashier" color="green darken-2" dark depressed class="mr-2" to="/admin/billing">
+                                <v-icon left>mdi-cash-multiple</v-icon>Open billing
+                            </v-btn>
                             <v-btn color="green darken-2" dark depressed to="/profile">
                                 <v-icon left>mdi-account-circle-outline</v-icon>My profile
                             </v-btn>
@@ -197,6 +200,9 @@ export default {
         },
         view() {
             return (this.data && this.data.role_view) || this.fallbackView;
+        },
+        isCashier() {
+            return this.roles.indexOf("CASHIER") > -1;
         },
         fallbackView() {
             const r = this.roles;

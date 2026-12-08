@@ -68,7 +68,7 @@
         >
           <template v-slot:item.patient="{ item }">
             <b>{{ item.patient || "—" }}</b>
-            <div class="gds-caption">{{ item.rq_num }}<span v-if="item.doctor"> · {{ item.doctor }}</span></div>
+            <div class="gds-caption">{{ item.invoice_no }} · {{ item.rq_num }}<span v-if="item.insurer"> · {{ item.insurer }}</span></div>
           </template>
           <template v-slot:item.categories="{ item }"><span class="gds-caption">{{ item.categories.join(", ") }}</span></template>
           <template v-slot:item.date="{ item }"><span class="text-no-wrap">{{ item.date }}</span></template>
@@ -88,57 +88,100 @@
       </div>
     </template>
 
-    <v-dialog v-model="dialog" max-width="640" scrollable>
+    <v-dialog v-model="dialog" max-width="1100" scrollable>
       <v-card v-if="bill">
-        <v-card-title class="d-flex align-center">
+        <v-card-title class="d-flex align-center py-3">
           <div>
-            <div class="gds-h2">{{ bill.rq_num }}</div>
-            <div class="gds-caption">{{ bill.patient }} · {{ bill.date }}</div>
+            <div class="gds-h2">{{ bill.invoice_no }}</div>
+            <div class="gds-caption">{{ bill.patient }} · {{ bill.rq_num }} · {{ bill.date }}</div>
           </div>
           <v-spacer></v-spacer>
+          <v-chip v-if="bill.claimed" small color="blue lighten-5" class="mr-2">On a claim</v-chip>
           <v-chip small :color="look[bill.status].color" :text-color="look[bill.status].text">{{ look[bill.status].label }}</v-chip>
           <v-btn icon aria-label="Close" class="ml-2" @click="dialog = false"><v-icon>mdi-close</v-icon></v-btn>
         </v-card-title>
+
         <v-card-text>
-          <table class="bill-table">
-            <tr v-for="(l, i) in bill.lines" :key="i"><td>{{ l.label }}<span v-if="l.qty > 1"> × {{ l.qty }}</span></td><td>{{ money(l.amount) }}</td></tr>
-            <tr v-if="bill.offer" class="green--text text--darken-2"><td>Offer: {{ bill.offer.title }}</td><td>- {{ money(bill.offer.amount) }}</td></tr>
-            <tr class="is-sum"><td>Total</td><td>{{ money(bill.total) }}</td></tr>
-            <tr><td>Paid</td><td>{{ money(bill.paid) }}</td></tr>
-            <tr class="is-sum"><td>Balance due</td><td>{{ money(bill.balance) }}</td></tr>
-          </table>
-
-          <div class="gds-h3 mt-5 mb-2">Payments</div>
-          <div v-if="!bill.payments.length" class="gds-caption">No payment recorded yet.</div>
-          <div v-for="p in bill.payments" :key="p.id" class="bill-pay" :class="{ 'is-void': p.voided }">
-            <div class="flex-grow-1">
-              <b>{{ money(p.amount) }}</b> · {{ methodName(p.method) }}
-              <div class="gds-caption">
-                {{ p.paid_on }}<span v-if="p.by"> · {{ p.by }}</span><span v-if="p.note"> · {{ p.note }}</span>
-                <span v-if="p.voided"> · voided<span v-if="p.voided_by"> by {{ p.voided_by }}</span></span>
+          <v-row dense>
+            <!-- who pays, and the discount -->
+            <v-col cols="12" md="5">
+              <div class="bill-box">
+                <v-btn-toggle v-model="terms.mode" mandatory dense color="primary" class="bill-mode mb-3" :disabled="bill.claimed">
+                  <v-btn value="cash" small><v-icon left small>mdi-cash</v-icon>Direct cash</v-btn>
+                  <v-btn value="insurance" small><v-icon left small>mdi-shield-plus-outline</v-icon>Medical insurance</v-btn>
+                </v-btn-toggle>
+                <v-row dense>
+                  <template v-if="terms.mode === 'insurance'">
+                    <v-col cols="12">
+                      <v-select v-model="terms.insurer_id" :items="bill.insurers" item-text="name" item-value="id" label="Insurance company" dense outlined hide-details :disabled="bill.claimed" no-data-text="Add companies under Billing > Insurance"></v-select>
+                    </v-col>
+                    <v-col v-for="f in cardFields" :key="f.key" cols="6">
+                      <v-text-field v-model="terms[f.key]" :label="f.label" dense outlined hide-details :disabled="bill.claimed"></v-text-field>
+                    </v-col>
+                  </template>
+                  <v-col cols="6"><v-text-field v-model="terms.id_card" label="ID card no." dense outlined hide-details :disabled="bill.claimed"></v-text-field></v-col>
+                  <v-col cols="6"><v-text-field v-model="terms.nationality" label="Nationality" dense outlined hide-details :disabled="bill.claimed"></v-text-field></v-col>
+                  <v-col cols="12" class="py-0"></v-col>
+                  <v-col cols="4">
+                    <v-text-field v-model="terms.discount_percent" type="number" min="0" max="100" label="Discount" suffix="%" dense outlined hide-details :disabled="bill.claimed || !bill.can_discount"></v-text-field>
+                  </v-col>
+                  <v-col cols="8"><v-text-field v-model="terms.discount_reason" label="Reason for discount" dense outlined hide-details :disabled="bill.claimed || !bill.can_discount"></v-text-field></v-col>
+                </v-row>
+                <v-alert v-if="termsError" type="error" dense text class="mt-2 mb-0">{{ termsError }}</v-alert>
+                <v-btn depressed color="primary" small class="mt-3" :loading="saving" :disabled="bill.claimed || (terms.mode === 'insurance' && !terms.insurer_id)" @click="saveTerms">
+                  <v-icon left small>mdi-calculator-variant-outline</v-icon>Apply to invoice
+                </v-btn>
               </div>
-            </div>
-            <v-btn v-if="canVoid && !p.voided" small text color="error" @click="voidPayment(p)">Void</v-btn>
-          </div>
+            </v-col>
 
-          <v-form v-if="bill.balance > 0" class="mt-4" @submit.prevent="pay">
-            <div class="gds-h3 mb-2">Record a payment</div>
-            <v-row dense>
-              <v-col cols="6" sm="4"><v-text-field v-model="form.amount" type="number" min="0" step="any" label="Amount" :suffix="currency" dense outlined hide-details></v-text-field></v-col>
-              <v-col cols="6" sm="4"><v-select v-model="form.method" :items="methods" label="Method" dense outlined hide-details></v-select></v-col>
-              <v-col cols="12" sm="4"><v-text-field v-model="form.paid_on" type="date" label="Date" dense outlined hide-details></v-text-field></v-col>
-              <v-col cols="12"><v-text-field v-model="form.note" label="Note (optional)" maxlength="255" dense outlined hide-details></v-text-field></v-col>
-            </v-row>
-            <v-alert v-if="payError" type="error" dense text class="mt-2 mb-0">{{ payError }}</v-alert>
-            <v-btn type="submit" depressed color="primary" class="mt-3" :loading="paying" :disabled="!(Number(form.amount) > 0)">
-              <v-icon left>mdi-cash-check</v-icon>Record payment
-            </v-btn>
-          </v-form>
+            <!-- amounts and money received -->
+            <v-col cols="12" md="7">
+              <table class="bill-table">
+                <tr class="bill-table__head"><td>Service</td><td>Price</td><td>Discount</td><td>Amount</td></tr>
+                <tr v-for="(l, i) in bill.figures.lines" :key="i">
+                  <td>{{ l.label }}<span v-if="l.qty > 1"> × {{ l.qty }}</span></td><td>{{ money(l.gross) }}</td><td>{{ l.discount ? money(l.discount) : "—" }}</td><td>{{ money(l.amount) }}</td>
+                </tr>
+              </table>
+              <div class="bill-sums">
+                <div v-if="bill.offer"><span>Offer: {{ bill.offer.title }}</span><b>- {{ money(bill.figures.offer_discount) }}</b></div>
+                <div v-if="bill.figures.tax"><span>VAT</span><b>{{ money(bill.figures.tax) }}</b></div>
+                <div class="is-sum"><span>Total</span><b>{{ money(bill.total) }}</b></div>
+                <div v-if="bill.mode === 'insurance'"><span>Billed to {{ bill.insurer }}</span><b>{{ money(bill.company_total) }}</b></div>
+                <div><span>Patient pays</span><b>{{ money(bill.patient_total) }}</b></div>
+                <div><span>Paid</span><b>{{ money(bill.paid) }}</b></div>
+                <div class="is-sum"><span>Balance due</span><b :class="{ 'red--text text--darken-2': bill.balance > 0 }">{{ money(bill.balance) }}</b></div>
+              </div>
+
+              <div v-for="p in bill.payments" :key="p.id" class="bill-pay" :class="{ 'is-void': p.voided }">
+                <div class="flex-grow-1">
+                  <b>{{ money(p.amount) }}</b> · {{ methodName(p.method) }}
+                  <span class="gds-caption">
+                    · {{ p.paid_on }}<span v-if="p.by"> · {{ p.by }}</span><span v-if="p.note"> · {{ p.note }}</span>
+                    <span v-if="p.voided"> · voided<span v-if="p.voided_by"> by {{ p.voided_by }}</span></span>
+                  </span>
+                </div>
+                <v-btn v-if="canVoid && !p.voided" x-small text color="error" @click="voidPayment(p)">Void</v-btn>
+              </div>
+
+              <v-form v-if="bill.balance > 0" class="mt-2" @submit.prevent="pay">
+                <v-row dense align="center">
+                  <v-col cols="6" sm="3"><v-text-field v-model="form.amount" type="number" min="0" step="any" label="Amount" dense outlined hide-details></v-text-field></v-col>
+                  <v-col cols="6" sm="3"><v-select v-model="form.method" :items="methods" label="Method" dense outlined hide-details></v-select></v-col>
+                  <v-col cols="6" sm="3"><v-text-field v-model="form.note" label="Note" maxlength="255" dense outlined hide-details></v-text-field></v-col>
+                  <v-col cols="6" sm="3">
+                    <v-btn type="submit" depressed color="primary" block :loading="paying" :disabled="!(Number(form.amount) > 0)">Record payment</v-btn>
+                  </v-col>
+                </v-row>
+                <v-alert v-if="payError" type="error" dense text class="mt-2 mb-0">{{ payError }}</v-alert>
+              </v-form>
+            </v-col>
+          </v-row>
         </v-card-text>
+
         <v-card-actions class="px-6 pb-4">
           <v-btn text color="primary" :to="{ name: 'request-view', params: { id: bill.id } }"><v-icon left>mdi-open-in-new</v-icon>Open request</v-btn>
           <v-spacer></v-spacer>
-          <v-btn outlined color="primary" @click="print"><v-icon left>mdi-printer-outline</v-icon>Print receipt</v-btn>
+          <v-btn outlined color="primary" @click="print"><v-icon left>mdi-printer</v-icon>Print invoice</v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
@@ -148,9 +191,10 @@
 <script>
 import api from "@/services/ServicesConst";
 import { errorText, toast, confirmThen } from "@/pages/admin/content/helpers";
-import { printReceipt } from "./receipt";
+import { printInvoice } from "./invoice";
 
-const METHODS = { cash: "Cash", card: "Card", transfer: "Bank transfer", wallet: "Mobile wallet", insurance: "Insurance" };
+const METHODS = { cash: "Cash", card: "Card", transfer: "Bank transfer", wallet: "Mobile wallet" };
+const CARD_FIELDS = [["policy_no", "Policy no."], ["certificate_no", "Certificate / member no."], ["class_name", "Class"], ["employee_no", "Employee no."], ["approval_no", "Approval no."]];
 const blank = () => ({ amount: "", method: "cash", paid_on: "", note: "" });
 
 export default {
@@ -160,6 +204,8 @@ export default {
     bills: [], unbilled: [], stats: { counts: {} }, categories: [], byMethod: [],
     tab: 0, search: "", status: "all", category: null, from: "", to: "",
     dialog: false, bill: null, form: blank(), paying: false, payError: "", creating: null,
+    terms: {}, saving: false, termsError: "",
+    cardFields: CARD_FIELDS.map(([key, label]) => ({ key, label })),
     methods: Object.keys(METHODS).map((value) => ({ value, text: METHODS[value] })),
     look: {
       unpaid: { label: "Unpaid", color: "red lighten-5", text: "red darken-3" },
@@ -169,8 +215,8 @@ export default {
     },
     headers: [
       { text: "Patient", value: "patient" }, { text: "Date", value: "date" }, { text: "Category", value: "categories", sortable: false },
-      { text: "Amount", value: "total", align: "end" }, { text: "Paid", value: "paid", align: "end" },
-      { text: "Balance", value: "balance", align: "end" }, { text: "Status", value: "status" },
+      { text: "Total", value: "total", align: "end" }, { text: "Paid", value: "paid", align: "end" },
+      { text: "Patient balance", value: "balance", align: "end" }, { text: "Status", value: "status" },
     ],
     unbilledHeaders: [
       { text: "Request", value: "rq_num" }, { text: "Patient", value: "patient" }, { text: "Doctor", value: "doctor" },
@@ -182,9 +228,9 @@ export default {
       const s = this.stats;
       const c = s.counts || {};
       return [
-        { label: "Billed", value: s.billed, hint: "after " + this.money(s.discounts) + " in offers", icon: "mdi-file-document-outline", color: "primary" },
+        { label: "Billed", value: s.billed, hint: this.money(s.insurance) + " to insurers, " + this.money(s.discounts) + " discounts", icon: "mdi-file-document-outline", color: "primary" },
         { label: "Collected", value: s.collected, hint: "on the bills listed", icon: "mdi-cash-check", color: "green darken-2" },
-        { label: "Outstanding", value: s.outstanding, hint: (c.unpaid || 0) + " unpaid, " + (c.partial || 0) + " partly paid", icon: "mdi-clock-alert-outline", color: "orange darken-3" },
+        { label: "Patients owe", value: s.outstanding, hint: (c.unpaid || 0) + " unpaid, " + (c.partial || 0) + " partly paid", icon: "mdi-clock-alert-outline", color: "orange darken-3" },
         { label: "Taken today", value: s.today, hint: this.money(s.month) + " this month", icon: "mdi-calendar-today", color: "blue darken-2" },
       ];
     },
@@ -255,8 +301,10 @@ export default {
     },
     show(bill) {
       this.bill = bill;
+      this.terms = Object.assign({}, bill.terms);
       this.form = Object.assign(blank(), { amount: bill.balance || "" });
       this.payError = "";
+      this.termsError = "";
       this.dialog = true;
     },
     open(id) {
@@ -264,6 +312,19 @@ export default {
         .get("billing/" + id)
         .then((r) => this.show(r.data.bill))
         .catch((e) => toast(this, errorText(e), true));
+    },
+    saveTerms() {
+      this.saving = true;
+      this.termsError = "";
+      api.myApiClient
+        .put("billing/" + this.bill.id + "/terms", Object.assign({}, this.terms, { discount_percent: Number(this.terms.discount_percent) || 0 }))
+        .then((r) => {
+          toast(this, "Invoice updated.");
+          this.show(r.data.bill);
+          this.load();
+        })
+        .catch((e) => (this.termsError = errorText(e)))
+        .finally(() => (this.saving = false));
     },
     pay() {
       if (this.paying) return;
@@ -304,7 +365,7 @@ export default {
         .finally(() => (this.creating = null));
     },
     print() {
-      if (!printReceipt(this.bill, this.money, this.methodName)) toast(this, "Allow pop-ups to print.", true);
+      if (!printInvoice(this.bill)) toast(this, "Allow pop-ups to print.", true);
     },
   },
 };
@@ -354,6 +415,34 @@ export default {
 .bill-date {
   flex: 0 1 170px;
 }
+.bill-box {
+  border: 1px solid #e2e8e4;
+  border-radius: 12px;
+  padding: 12px;
+}
+.bill-mode {
+  display: flex;
+  .v-btn {
+    flex: 1 1 0;
+  }
+}
+.bill-table__head td {
+  color: #5b675f;
+  font-size: 0.75rem;
+}
+.bill-sums {
+  margin: 6px 0 10px;
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 1px 0;
+  }
+  .is-sum {
+    font-size: 1rem;
+    border-top: 1px solid #e2e8e4;
+  }
+}
 .bill-table {
   width: 100%;
   border-collapse: collapse;
@@ -361,23 +450,23 @@ export default {
     padding: 6px 0;
     border-bottom: 1px solid #edf1ee;
   }
-  td:last-child {
+  td {
+    border-width: 0 0 1px !important;
+  }
+  td + td {
     text-align: end;
     white-space: nowrap;
-  }
-  .is-sum td {
-    font-weight: 700;
-    font-size: 1rem;
+    padding-inline-start: 10px;
   }
 }
 .bill-pay {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
+  padding: 4px 10px;
   border: 1px solid #e2e8e4;
   border-radius: 12px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   &.is-void {
     opacity: 0.55;
     text-decoration: line-through;

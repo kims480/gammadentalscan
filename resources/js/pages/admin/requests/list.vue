@@ -16,7 +16,7 @@
           <v-icon left>mdi-refresh</v-icon>Refresh
         </v-btn>
         <v-btn v-if="!isDoctor" outlined class="gds-btn44" :to="{ name: 'request-print' }">
-          <v-icon left>mdi-printer-outline</v-icon>Print forms
+          <v-icon left>mdi-printer</v-icon>Print forms
         </v-btn>
       </template>
     </gds-page-header>

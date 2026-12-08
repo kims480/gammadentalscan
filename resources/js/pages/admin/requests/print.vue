@@ -3,7 +3,7 @@
     <gds-page-header
       title="Print forms"
       subtitle="Print a blank request form, or the sheet of an existing request"
-      icon="mdi-printer-outline"
+      icon="mdi-printer"
       :breadcrumbs="[{ text: 'Requests', to: { name: 'request-list' } }, { text: 'Print forms' }]"
     >
       <template #primary>

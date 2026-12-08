@@ -54,6 +54,8 @@ export default {
         integrations: "Integrations",
         settings: "Settings",
         billing: "Billing",
+        invoices: "Invoices & payments",
+        insurance: "Insurance companies",
         roles: "Roles",
         queue: "Patient queue",
         myRewards: "My rewards",

@@ -13,6 +13,7 @@
 export const ADMIN_ROLES = ["SUPER_ADMIN", "DEVELOPER", "ADMIN"];
 export const OWNER_ROLES = ["SUPER_ADMIN", "DEVELOPER"];
 export const DOCTOR_ROLES = ["DOCTOR"];
+export const BILLING_ROLES = [...ADMIN_ROLES, "CASHIER"];
 const ROLE_PRIORITY = ["SUPER_ADMIN", "DEVELOPER", "ADMIN", "DOCTOR", "USER"];
 
 export const MENU = [
@@ -45,7 +46,7 @@ export const MENU = [
             },
             {
                 id: "requests-print",
-                icon: "mdi-printer-outline",
+                icon: "mdi-printer",
                 label: "nav.item.printForms",
                 to: { name: "request-print" }
             }
@@ -91,8 +92,11 @@ export const MENU = [
         id: "billing",
         icon: "mdi-cash-multiple",
         label: "nav.item.billing",
-        roles: ADMIN_ROLES,
-        to: { name: "billing" }
+        roles: BILLING_ROLES,
+        children: [
+            { id: "billing-invoices", icon: "mdi-receipt-text-outline", label: "nav.item.invoices", to: { name: "billing" } },
+            { id: "billing-insurance", icon: "mdi-shield-plus-outline", label: "nav.item.insurance", to: { name: "insurance" } }
+        ]
     },
     {
         id: "storage",
@@ -399,6 +403,13 @@ export function quickMenu(roles = []) {
             { label: "nav.item.casesList", icon: "mdi-file-document-multiple-outline", to: { name: "doctor-request-list" } },
             { label: "nav.item.newCase", icon: "mdi-file-plus-outline", to: { name: "doctor-request-new" } },
             { label: "nav.item.myRewards", icon: "mdi-gift-outline", to: { name: "doctor-rewards" } }
+        ];
+    }
+    if (roles.includes("CASHIER")) {
+        return [
+            home,
+            { label: "nav.item.invoices", icon: "mdi-receipt-text-outline", to: { name: "billing" } },
+            { label: "nav.item.insurance", icon: "mdi-shield-plus-outline", to: { name: "insurance" } }
         ];
     }
     return [home];

@@ -54,6 +54,8 @@ export default {
         integrations: "الربط والإعدادات",
         settings: "الإعدادات",
         billing: "الحسابات والفواتير",
+        invoices: "الفواتير والمدفوعات",
+        insurance: "شركات التأمين",
         roles: "الأدوار",
         queue: "طابور المرضى",
         myRewards: "مكافآتي",
