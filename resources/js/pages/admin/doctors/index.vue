@@ -1,247 +1,129 @@
 <template>
-    <div class="main-content">
-        <v-card>
-            <v-card-title>
-                Doctors list
-                <!-- {{$reverseText('pageTitle')}} -->
-                <v-spacer></v-spacer>
-                <AddDoctor v-if="canManage" @created="loadDoctors" />
-                <v-text-field
-                    v-model="search"
-                    append-icon="mdi-magnify"
-                    label="Search"
-                    single-line
-                    hide-details
-                ></v-text-field>
-            </v-card-title>
-            <v-data-table
-                dense
-                v-model="selected"
-                item-key="id"
-                show-select
-                :single-select="singleSelect"
-                :headers="headers"
-                :items="desserts"
-                class="elevation-1"
-                :search="search"
-                :loading="loading"
-                loading-text="Loading Users... Please wait"
-            >
-                <template v-slot:item.name="{ item }">
-                    <!--<nuxt-link
-            :to="{
-              path: '/admin/users/' + item.name + '?',
-              params: { id: item.id, name: item.name }
-            }"
-            >{{ item.name }}</nuxt-link
-          >-->
-                    <router-link
-                        :to="{
-                            name: 'admin-doctors-name',
-                            params: {
-                                id: item.id,
-                                name: item.name,
-                                doctor: item
-                            }
-                        }"
-                        >{{ item.name }}</router-link
-                    >
-                    <!-- ,
-                query:{doctor: item }-->
-                </template>
-                <template v-slot:item.active="{ item }">
-                    <v-chip small :color="getActive(item.active)">{{
-                        item.active == 1 ? "Active" : "inactive"
-                    }}</v-chip>
-                </template>
+  <div class="gds-page">
+    <gds-page-header title="Doctors" :subtitle="subtitle" icon="mdi-doctor">
+      <template #primary>
+        <add-doctor v-if="canManage" @created="load" />
+      </template>
+      <template #actions>
+        <v-btn outlined :loading="loading" @click="load"><v-icon left>mdi-refresh</v-icon>Refresh</v-btn>
+      </template>
+    </gds-page-header>
 
-                <template class="name-ar" v-slot:item.arabic="{ item }">
-                    {{ item.name_ar }}
-                </template>
-                <template v-slot:item.created="{ item }">
-                    {{ formatDate(item.created_at) }}
-                </template>
-
-                <template v-slot:item.action="{ item }">
-                    <div class="action">
-                        <template v-if="canManage">
-                            <Edit :user="item" @updated="loadDoctors" />
-                            <v-icon
-                                class="mr-2"
-                                color="error"
-                                title="Delete doctor"
-                                aria-label="Delete doctor"
-                                @click="delUser(item)"
-                            >
-                                mdi-account-remove
-                            </v-icon>
-                        </template>
-                    </div>
-                </template>
-            </v-data-table>
-        </v-card>
-    </div>
+    <gds-split>
+      <template #list>
+        <gds-data-list
+          :headers="headers"
+          :items="doctors"
+          :loading="loading"
+          :error="error"
+          :search.sync="search"
+          search-placeholder="Search by name"
+          :items-per-page="15"
+          :item-class="rowClass"
+          empty-title="No doctors yet"
+          empty-icon="mdi-doctor"
+          @retry="load"
+          @row-click="pick"
+        >
+          <template #item.name="{ item }"><b>{{ item.name }}</b></template>
+          <template #item.active="{ item }">
+            <v-chip x-small label :color="item.active == 1 ? 'green lighten-4' : 'grey lighten-2'">{{ item.active == 1 ? "Active" : "Inactive" }}</v-chip>
+          </template>
+          <template #item.created_at="{ item }">{{ String(item.created_at || "").slice(0, 10) }}</template>
+          <template #item.points="{ item }">{{ item.points || 0 }}</template>
+        </gds-data-list>
+      </template>
+      <template #detail>
+        <quick-profile :key="version" kind="doctor" :id="picked ? picked.id : null">
+          <template #actions>
+            <template v-if="canManage && picked">
+              <span class="d-inline-flex align-center"><edit-doctor :key="picked.id" :user="picked" @updated="load" /></span>
+              <v-btn small text color="error" @click="remove(picked)">Delete</v-btn>
+            </template>
+          </template>
+        </quick-profile>
+      </template>
+    </gds-split>
+  </div>
 </template>
 
 <script>
-import breadcumb from "@/components/breadcumb";
-import Edit from "./edit";
-import AddDoctor from "./add";
+import GdsSplit from "@/components/ui/GdsSplit.vue";
+import QuickProfile from "@/components/people/QuickProfile.vue";
 import DoctorServices from "@/services/DoctorServices";
-// import { mapActions } from "vuex";
+import EditDoctor from "./edit";
+import AddDoctor from "./add";
+
 export default {
-    components: {
-        breadcumb,
-        Edit,
-        AddDoctor
+  name: "DoctorsList",
+  components: { GdsSplit, QuickProfile, EditDoctor, AddDoctor },
+  data: () => ({ doctors: [], loading: true, error: null, search: "", picked: null, version: 0 }),
+  head() {
+    return { title: "Doctors" };
+  },
+  computed: {
+    canManage() {
+      return this.$store.getters["checkPermission"](["SUPER_ADMIN", "DEVELOPER"]);
     },
-
-    data: () => ({
-        dialog: false,
-        singleSelect: true,
-        selected: [],
-        search: "",
-        loading: true,
-        pageTitle:'Doctors List',
-        headers: [
-            {
-                text: "Doctor Name",
-                align: "start",
-                sortable: true,
-                //  filterable: false, if we want to disable search
-                value: "name",
-                color: "primary"
-            },
-            { text: "Arabic Name", value: "name_ar", width: "15%" },
-            { text: "Active", value: "active" },
-            { text: "Created At", value: "created" },
-
-            { text: "points", value: "points" },
-            { text: "Action", value: "action", width: "15%", sortable: false }
-        ],
-        desserts: []
-    }),
-
-    head() {
-        return {
-            title: "Doctors List"
-        };
+    subtitle() {
+      const active = this.doctors.filter((d) => d.active == 1).length;
+      return this.loading ? "" : this.doctors.length + " doctors, " + active + " active";
     },
-    methods: {
-        getActive(isActive) {
-            if (isActive == 1) return "green";
-            //"green !important";
-            //"background: #4caf50;";
-            else return "red";
-        },
-        fetchUsers(date) {
-            this.desserts = date;
-        },
-        editUser(user) {
-            this.$swal.fire("edit : " + user.id + " // " + user.name);
-            console.dir(this.selected);
-        },
-        formatDate(value) {
-            if (!value) return "";
-            const d = new Date(value);
-            return isNaN(d.getTime()) ? "" : d.toDateString();
-        },
-        loadDoctors() {
-            this.loading = true;
-            return this.$store
-                .dispatch("doctor/getDoctors")
-                .then(res => {
-                    this.fetchUsers(res.data.doctors);
-                    this.loading = false;
-                })
-                .catch(err => {
-                    this.loading = false;
-                    console.log(err);
-                });
-        },
-        delUser(user) {
-            this.$swal
-                .fire({
-                    title: "Delete doctor?",
-                    text: user.name + " will be deactivated and removed from the list.",
-                    icon: "warning",
-                    showCancelButton: true,
-                    confirmButtonColor: "#d33",
-                    confirmButtonText: "Yes, delete"
-                })
-                .then(result => {
-                    if (!result.isConfirmed && !result.value) return;
-                    DoctorServices.deleteDoctor(user.id)
-                        .then(() => {
-                            this.desserts = this.desserts.filter(
-                                d => d.id !== user.id
-                            );
-                            this.$toasted
-                                .success("Doctor deleted", {
-                                    position: "top-center"
-                                })
-                                .goAway(3000);
-                        })
-                        .catch(err => {
-                            const m =
-                                err.response && err.response.status === 403
-                                    ? "You are not authorized to delete doctors"
-                                    : "Could not delete the doctor";
-                            this.$swal.fire("Error", m, "error");
-                        });
-                });
-        },
-        goUser(user) {
-            //this.$router.push("/admin/users/" + user.id);
-        }
+    headers() {
+      return [
+        { text: "Doctor", value: "name", mobile: "title" },
+        { text: "Arabic name", value: "name_ar", mobile: "title" },
+        { text: "Status", value: "active", mobile: "chip" },
+        { text: "Joined", value: "created_at", mobile: "meta" },
+        { text: "Points", value: "points", mobile: "meta" },
+      ];
     },
-    created() {
-        // this.$toast.show("Loading table in...");
-        this.$store
-            .dispatch("doctor/getDoctors")
-            .then(res => {
-                this.fetchUsers(res.data.doctors);
-                this.loading = false;
-                this.$toasted
-                    .success("users table loaded", {
-                        position: "top-center",
-                        className: "mytoast",
-                        type: "success",
-                        icon: {
-                            name: "check",
-                            after: true
-                        }
-                    })
-                    .goAway(3000);
-            })
-            .catch(err => {
-                console.log(err);
-            });
+  },
+  created() {
+    this.load();
+  },
+  methods: {
+    load() {
+      this.loading = true;
+      this.error = null;
+      return this.$store
+        .dispatch("doctor/getDoctors")
+        .then((res) => {
+          this.doctors = res.data.doctors || [];
+          const same = this.picked && this.doctors.find((d) => d.id === this.picked.id);
+          this.picked = same || (this.$vuetify.breakpoint.mdAndUp ? this.doctors[0] || null : null);
+          this.version++;
+        })
+        .catch((e) => (this.error = e))
+        .then(() => (this.loading = false));
     },
-    computed: {
-        canManage() {
-            return this.$store.getters["checkPermission"]([
-                "SUPER_ADMIN",
-                "DEVELOPER"
-            ]);
-        }
-    }
+    rowClass(item) {
+      return this.picked && item.id === this.picked.id ? "is-picked" : "";
+    },
+    // wide screens show the profile below; phones open the full page
+    pick(item) {
+      if (this.$vuetify.breakpoint.mdAndUp) {
+        this.picked = item;
+      } else {
+        this.$router.push({ name: "admin-doctors-name", params: { id: item.id, name: item.name } });
+      }
+    },
+    async remove(doctor) {
+      const ok = await this.$gds.confirm({
+        title: "Delete doctor?",
+        text: doctor.name + " will be deactivated and removed from the list.",
+        confirmText: "Delete",
+        danger: true,
+      });
+      if (!ok) return;
+      DoctorServices.deleteDoctor(doctor.id)
+        .then(() => {
+          this.$gds.toast("Doctor deleted", "success");
+          this.picked = null;
+          this.load();
+        })
+        .catch((e) => this.$gds.error(e));
+    },
+  },
 };
 </script>
-
-<style lang="scss" scoped>
-.action {
-    display: flex;
-    align-items: center;
-}
-.username {
-    color: rgb(73, 32, 255);
-}
-.name_ar {
-    color: rgb(73, 32, 255);
-}
-.username:hover {
-    color: rgb(2, 185, 84);
-    cursor: pointer;
-}
-</style>

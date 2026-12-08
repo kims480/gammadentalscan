@@ -586,7 +586,7 @@ class UserController extends Controller
     {
         // if(!$request->user()->hasRole('SUPER_ADMIN'))
         //     return response()->json(['message'=>'You are not authorized for this request'],HttpFoundationResponse::HTTP_NOT_ACCEPTABLE);
-        $permissions = collect(Permission::get());
+        $permissions = collect(Permission::where('guard_name', 'web')->get());
 
         $GroupedPermission = $permissions->groupBy('guard_name');
         $tranformedPermission = $permissions->transform(function ($value, $key) {
@@ -605,7 +605,7 @@ class UserController extends Controller
         $tranformedRoles = $roles->transform(function ($value, $key) {
             return $value['name'];
         });
-        $permissions = collect(Permission::get());
+        $permissions = collect(Permission::where('guard_name', 'web')->get());
 
         $GroupedPermission = $permissions->groupBy('guard_name');
         $tranformedPermission = $permissions->transform(function ($value, $key) {

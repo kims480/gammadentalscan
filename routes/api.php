@@ -80,6 +80,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/results/upload/save', 'Api\ScanResultsController@uploadSave');
     // ---- Scan file storage (end) ----
 
+    Route::get('/admin/users/{id}/insights', 'Api\UserInsightsController@show')->whereNumber('id');
+
     // ---- Billing ----
     Route::get('/billing', 'Api\BillingController@index');
     Route::get('/billing/{id}', 'Api\BillingController@show')->whereNumber('id');

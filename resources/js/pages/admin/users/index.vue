@@ -2,7 +2,7 @@
   <div class="gds-page">
     <gds-page-header
       title="Users"
-      subtitle="Everyone who can sign in, their roles and status"
+      :subtitle="summary"
       icon="mdi-account-group-outline"
       :breadcrumbs="[{ text: 'Home', to: '/' }, { text: 'Users' }]"
     >
@@ -18,98 +18,94 @@
       </template>
     </gds-page-header>
 
-    <v-row dense class="mb-2">
-      <v-col cols="6" md="3">
-        <gds-stat-card label="Total users" :value="users.length" icon="mdi-account-group" :loading="loading && !users.length" />
-      </v-col>
-      <v-col cols="6" md="3">
-        <gds-stat-card label="Active" :value="activeCount" icon="mdi-account-check-outline" color="#2e7d32" :loading="loading && !users.length" />
-      </v-col>
-      <v-col cols="6" md="3">
-        <gds-stat-card label="Inactive" :value="users.length - activeCount" icon="mdi-account-off-outline" color="#ef6c00" :loading="loading && !users.length" />
-      </v-col>
-      <v-col cols="6" md="3">
-        <gds-stat-card label="Doctors" :value="countRole('DOCTOR')" icon="mdi-doctor" color="#0277bd" :loading="loading && !users.length" />
-      </v-col>
-    </v-row>
 
-    <gds-data-list
-      :headers="headers"
-      :items="rows"
-      :loading="loading"
-      :error="error"
-      :search.sync="search"
-      search-placeholder="Search name, email, phone or role"
-      :items-per-page="15"
-      empty-title="No users yet"
-      empty-text="Users you add will show up here."
-      no-results-title="No users match these filters"
-      @retry="load"
-      @row-click="open"
-    >
-      <template #filters>
-        <div class="users-filters">
-          <v-chip-group v-model="roleFilter" active-class="green darken-2 white--text" mandatory aria-label="Filter by role">
-            <v-chip :value="''" filter small>All roles</v-chip>
-            <v-chip v-for="r in roleOptions" :key="r" :value="r" filter small>{{ roleLabel(r) }}</v-chip>
-          </v-chip-group>
-          <v-chip-group v-model="statusFilter" active-class="green darken-2 white--text" mandatory aria-label="Filter by status">
-            <v-chip value="all" filter small>Any status</v-chip>
-            <v-chip value="active" filter small>Active</v-chip>
-            <v-chip value="inactive" filter small>Inactive</v-chip>
-          </v-chip-group>
-        </div>
-      </template>
+    <gds-split>
+      <template #list>
+        <gds-data-list
+          :headers="headers"
+          :items="rows"
+          :loading="loading"
+          :error="error"
+          :search.sync="search"
+          search-placeholder="Search name, email, phone or role"
+          :items-per-page="15"
+          empty-title="No users yet"
+          empty-text="Users you add will show up here."
+          no-results-title="No users match these filters"
+          :item-class="rowClass"
+          @retry="load"
+          @row-click="open"
+        >
+          <template #filters>
+            <div class="users-filters">
+              <v-chip-group v-model="roleFilter" active-class="green darken-2 white--text" mandatory aria-label="Filter by role">
+                <v-chip :value="''" filter small>All roles</v-chip>
+                <v-chip v-for="r in roleOptions" :key="r" :value="r" filter small>{{ roleLabel(r) }}</v-chip>
+              </v-chip-group>
+              <v-chip-group v-model="statusFilter" active-class="green darken-2 white--text" mandatory aria-label="Filter by status">
+                <v-chip value="all" filter small>Any status</v-chip>
+                <v-chip value="active" filter small>Active</v-chip>
+                <v-chip value="inactive" filter small>Inactive</v-chip>
+              </v-chip-group>
+            </div>
+          </template>
 
-      <template #item.name="{ item }">
-        <div class="users-name">
-          <v-avatar size="34" :color="meta(item.mainRole).bg" class="me-3 flex-shrink-0">
-            <span class="users-avatar" :style="{ color: meta(item.mainRole).color }">{{ initials(item.name) }}</span>
-          </v-avatar>
-          <span class="font-weight-medium">{{ item.name }}</span>
-        </div>
-      </template>
+          <template #item.name="{ item }">
+            <div class="users-name">
+              <v-avatar size="34" :color="meta(item.mainRole).bg" class="me-3 flex-shrink-0">
+                <span class="users-avatar" :style="{ color: meta(item.mainRole).color }">{{ initials(item.name) }}</span>
+              </v-avatar>
+              <span class="font-weight-medium">{{ item.name }}</span>
+            </div>
+          </template>
 
-      <template #item.roleText="{ item }">
-        <div class="users-roles">
-          <span v-if="!item.roleNames.length" class="grey--text">No role</span>
-          <v-chip
-            v-for="r in item.roleNames"
-            :key="r"
-            x-small
-            label
-            :color="meta(r).bg"
-            :text-color="meta(r).color"
-          >{{ roleLabel(r) }}</v-chip>
-        </div>
-      </template>
+          <template #item.roleText="{ item }">
+            <div class="users-roles">
+              <span v-if="!item.roleNames.length" class="grey--text">No role</span>
+              <v-chip
+                v-for="r in item.roleNames"
+                :key="r"
+                x-small
+                label
+                :color="meta(r).bg"
+                :text-color="meta(r).color"
+              >{{ roleLabel(r) }}</v-chip>
+            </div>
+          </template>
 
-      <template #item.active="{ item }">
-        <div class="users-active" @click.stop>
-          <gds-chip :variant="item.active ? 'success' : 'neutral'" :label="item.active ? 'Active' : 'Inactive'" />
-          <v-switch
-            v-if="canManage"
-            :input-value="item.active"
-            :loading="busyId === item.id"
-            :disabled="busyId === item.id || item.id === meId"
-            :aria-label="(item.active ? 'Deactivate ' : 'Activate ') + item.name"
-            color="green darken-2"
-            hide-details
-            dense
-            class="mt-0 ms-2 pt-0"
-            @change="toggle(item)"
-          />
-        </div>
-      </template>
+          <template #item.active="{ item }">
+            <div class="users-active" @click.stop>
+              <gds-chip :variant="item.active ? 'success' : 'neutral'" :label="item.active ? 'Active' : 'Inactive'" />
+              <v-switch
+                v-if="canManage"
+                :input-value="item.active"
+                :loading="busyId === item.id"
+                :disabled="busyId === item.id || item.id === meId"
+                :aria-label="(item.active ? 'Deactivate ' : 'Activate ') + item.name"
+                color="green darken-2"
+                hide-details
+                dense
+                class="mt-0 ms-2 pt-0"
+                @change="toggle(item)"
+              />
+            </div>
+          </template>
 
-      <template #actions="{ item }">
-        <gds-row-actions :item="item" :actions="rowActions(item)" @action="onAction" />
+          <template #actions="{ item }">
+            <gds-row-actions :item="item" :actions="rowActions(item)" @action="onAction" />
+          </template>
+        </gds-data-list>
       </template>
-    </gds-data-list>
+      <template #detail>
+        <quick-profile kind="user" :id="pickedId" />
+      </template>
+    </gds-split>
   </div>
 </template>
 
 <script>
+import GdsSplit from "@/components/ui/GdsSplit.vue";
+import QuickProfile from "@/components/people/QuickProfile.vue";
 import { myApiClient } from "@/services/ServicesConst";
 import { roleMeta, initials, slug, toNames, setUserActive } from "@/components/users/userUtils";
 
@@ -117,12 +113,14 @@ const ROLE_ORDER = ["SUPER_ADMIN", "DEVELOPER", "ADMIN", "DOCTOR", "USER"];
 
 export default {
   name: "UsersList",
+  components: { GdsSplit, QuickProfile },
   data() {
     return {
       users: [],
       loading: true,
       error: null,
       search: "",
+      pickedId: null,
       roleFilter: "",
       statusFilter: "all",
       busyId: null,
@@ -158,6 +156,10 @@ export default {
         return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b);
       });
     },
+    summary() {
+      if (!this.users.length) return "Everyone who can sign in, their roles and status";
+      return this.users.length + " users, " + this.activeCount + " active, " + this.countRole("DOCTOR") + " doctors";
+    },
     rows() {
       return this.users
         .filter(u => !this.roleFilter || u.roleNames.indexOf(this.roleFilter) > -1)
@@ -190,6 +192,7 @@ export default {
             mainRole: ROLE_ORDER.find(r => roleNames.indexOf(r) > -1) || roleNames[0] || ""
           });
         });
+        if (!this.pickedId && this.$vuetify.breakpoint.mdAndUp && this.users.length) this.pickedId = this.users[0].id;
       } catch (e) {
         this.error = e;
       } finally {
@@ -224,7 +227,15 @@ export default {
       if (key === "activate" || key === "deactivate") return this.toggle(item);
       if (key === "delete") return this.remove(item);
     },
+    rowClass(item) {
+      return item.id === this.pickedId ? "is-picked" : "";
+    },
+    // wide screens show the profile below; phones open the full page
     open(item) {
+      if (this.$vuetify.breakpoint.mdAndUp) {
+        this.pickedId = item.id;
+        return;
+      }
       this.$router.push({ name: "admin-users-name", params: { id: item.id, name: slug(item.name) } });
     },
     async toggle(item) {

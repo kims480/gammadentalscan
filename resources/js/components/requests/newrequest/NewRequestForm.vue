@@ -34,10 +34,6 @@
     <header class="gds-nr__head">
       <div class="gds-nr__head-text">
         <h1 class="gds-nr__title">New scan request</h1>
-        <p class="gds-nr__lead">
-          Tell us who the scan is for and what you need. You can review
-          everything before it is dispatched.
-        </p>
       </div>
       <div class="gds-nr__head-actions">
         <v-btn
@@ -66,7 +62,24 @@
       </div>
     </header>
 
-    <div class="gds-progress" aria-live="polite">
+    <nav v-if="isDesktop" class="gds-steps" aria-label="Form sections">
+      <button
+        v-for="t in stepTabs"
+        :key="t.number"
+        type="button"
+        class="gds-steps__item"
+        :class="{ 'is-active': step === t.number, 'is-done': t.done }"
+        :aria-current="step === t.number ? 'step' : null"
+        @click="step = t.number"
+      >
+        <span class="gds-steps__badge">
+          <v-icon v-if="t.done" x-small color="white">mdi-check</v-icon>
+          <template v-else>{{ t.number }}</template>
+        </span>
+        {{ t.title }}
+      </button>
+    </nav>
+    <div v-else class="gds-progress" aria-live="polite">
       <div class="gds-progress__row">
         <span>{{ doneCount }} of 7 sections completed</span>
         <span class="gds-progress__pct">{{ progress }}%</span>
@@ -124,6 +137,7 @@
       <v-col cols="12" lg="8" class="gds-nr__main">
         <!-- STEP 1: Patient -->
         <step-card
+          v-show="shows(1)"
           :number="1"
           title="Patient"
           subtitle="Who is this scan for?"
@@ -211,6 +225,7 @@
 
         <!-- STEP 2: Purpose -->
         <step-card
+          v-show="shows(2)"
           :number="2"
           title="Purpose of scan"
           subtitle="Why is the scan needed? Select all that apply."
@@ -260,6 +275,7 @@
 
         <!-- STEP 3: 2D Imaging -->
         <step-card
+          v-show="shows(3)"
           :number="3"
           title="2D Imaging"
           subtitle="Panoramic and cephalometric radiographs."
@@ -298,6 +314,7 @@
 
         <!-- STEP 4: 3D imaging -->
         <step-card
+          v-show="shows(4)"
           :number="4"
           title="3D Imaging (CBCT)"
           subtitle="Pick the region to scan: quadrants or individual teeth."
@@ -310,6 +327,7 @@
 
         <!-- STEP 5: Photography -->
         <step-card
+          v-show="shows(5)"
           :number="5"
           title="Photography"
           subtitle="Smile design, models and simulation."
@@ -330,6 +348,7 @@
 
         <!-- STEP 6: 3D printing -->
         <step-card
+          v-show="shows(6)"
           :number="6"
           title="3D Printing"
           subtitle="Printed guides and models."
@@ -350,6 +369,7 @@
 
         <!-- STEP 7: Delivery -->
         <step-card
+          v-show="shows(7)"
           :number="7"
           title="Delivery"
           subtitle="How would you like to receive the results?"
@@ -368,6 +388,15 @@
             />
           </div>
         </step-card>
+
+        <div v-if="isDesktop" class="gds-steps__nav">
+          <v-btn outlined color="primary" :disabled="step === 1" @click="step--">
+            <v-icon left>mdi-chevron-left</v-icon>Back
+          </v-btn>
+          <v-btn depressed color="primary" :disabled="step === 7" @click="step++">
+            Next<v-icon right>mdi-chevron-right</v-icon>
+          </v-btn>
+        </div>
       </v-col>
 
       <!-- Desktop: sticky summary -->
@@ -664,6 +693,7 @@ export default {
   data() {
     return {
       state: defaultState(),
+      step: 1,
       patients: [],
       doctors: [],
       listsLoading: false,
@@ -758,6 +788,13 @@ export default {
         c.delivery > 0,
       ].filter(Boolean).length;
     },
+    stepTabs() {
+      const c = this.cnt;
+      return [
+        ["Patient", !!this.state.patient], ["Purpose", c.purposes > 0], ["2D imaging", c.twoD > 0], ["3D (CBCT)", c.threeD > 0],
+        ["Photography", c.photography > 0], ["3D printing", c.printing > 0], ["Delivery", c.delivery > 0],
+      ].map(([title, done], i) => ({ number: i + 1, title, done }));
+    },
     progress() {
       return Math.round((this.doneCount / 7) * 100);
     },
@@ -806,6 +843,18 @@ export default {
     if (this.saveTimer) clearTimeout(this.saveTimer);
   },
   methods: {
+    shows(n) {
+      return !this.isDesktop || this.step === n;
+    },
+    // "New request" on a patient or doctor profile arrives with ?patient= / ?doctor=
+    preselect() {
+      const q = (this.$route && this.$route.query) || {};
+      const find = (list, id) => id && list.find((x) => String(x.id) === String(id));
+      const patient = find(this.patients, q.patient);
+      const doctor = this.showDoctor && find(this.doctors, q.doctor);
+      if (patient) this.state.patient = patient;
+      if (doctor) this.state.doctor = doctor;
+    },
     initials,
     names: splitName,
 
@@ -826,6 +875,7 @@ export default {
         .then((res) => {
           this.patients = Array.isArray(res.patients) ? res.patients : [];
           this.doctors = Array.isArray(res.doctors) ? res.doctors : [];
+          this.preselect();
         })
         .catch(() => {
           this.listsError =
@@ -883,6 +933,7 @@ export default {
 
     /* ---------------- scrolling ---------------- */
     scrollToStep(n) {
+      this.step = n;
       this.$nextTick(() => {
         const el = document.getElementById("gds-step-" + n);
         if (el && el.scrollIntoView)
@@ -984,6 +1035,7 @@ export default {
     },
     resetState() {
       this.state = defaultState();
+      this.step = 1;
       this.showErrors = false;
       this.submitError = "";
       this.draftInfo = null;
@@ -1934,6 +1986,66 @@ export default {
 @media (max-width: 959px) {
   body.gds-nr-page .v-speed-dial--bottom {
     bottom: 88px !important;
+  }
+}
+</style>
+
+<style lang="scss">
+.v-application .gds-nr {
+  padding-block: 0;
+  .gds-nr__head {
+    margin-block-end: 8px;
+    align-items: center;
+  }
+  .gds-nr__title {
+    font-size: 1.25rem;
+    margin: 0;
+  }
+  .gds-step {
+    padding-block: 12px;
+    margin-block-end: 8px;
+  }
+  .gds-step__head {
+    margin-block-end: 8px;
+  }
+  .gds-steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-block-end: 10px;
+  }
+  .gds-steps__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px 5px 6px;
+    border: 1px solid #cbd5ce;
+    border-radius: 999px;
+    background: #fff;
+    font-size: 0.8125rem;
+    cursor: pointer;
+    &.is-active {
+      border-color: #1e6b3f;
+      background: #e7f2eb;
+      font-weight: 600;
+    }
+  }
+  .gds-steps__badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #e2e8e4;
+    font-size: 0.6875rem;
+  }
+  .gds-steps__item.is-done .gds-steps__badge {
+    background: #2e7d50;
+  }
+  .gds-steps__nav {
+    display: flex;
+    justify-content: space-between;
   }
 }
 </style>

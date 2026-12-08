@@ -18,77 +18,85 @@
       </template>
     </gds-page-header>
 
-    <gds-data-list
-      :headers="headers"
-      :items="filtered"
-      :loading="loading"
-      :error="error"
-      :search.sync="search"
-      search-placeholder="Search by name, phone or email"
-      empty-title="No patients yet"
-      empty-text="Patients you add will appear here."
-      empty-icon="mdi-account-multiple-outline"
-      :items-per-page="10"
-      :options.sync="options"
-      @retry="load"
-      @row-click="openProfile"
-    >
-      <template #filters>
-        <v-chip-group v-model="genderIdx" mandatory active-class="primary--text" aria-label="Filter by gender">
-          <v-chip v-for="g in genderOptions" :key="g.label" filter outlined>{{ g.label }}</v-chip>
-        </v-chip-group>
-        <v-autocomplete
-          v-if="isAdmin && doctors.length"
-          v-model="doctorFilter"
-          :items="doctors"
-          item-text="name"
-          item-value="id"
-          label="Referring doctor"
-          outlined
-          dense
-          clearable
-          hide-details
-          prepend-inner-icon="mdi-stethoscope"
-          class="gds-pt-doctor"
-        />
-      </template>
+    <gds-split>
+      <template #list>
+        <gds-data-list
+          :headers="headers"
+          :items="filtered"
+          :loading="loading"
+          :error="error"
+          :search.sync="search"
+          search-placeholder="Search by name, phone or email"
+          empty-title="No patients yet"
+          empty-text="Patients you add will appear here."
+          empty-icon="mdi-account-multiple-outline"
+          :items-per-page="10"
+          :options.sync="options"
+          :item-class="rowClass"
+          @retry="load"
+          @row-click="pickRow"
+        >
+          <template #filters>
+            <v-chip-group v-model="genderIdx" mandatory active-class="primary--text" aria-label="Filter by gender">
+              <v-chip v-for="g in genderOptions" :key="g.label" filter outlined>{{ g.label }}</v-chip>
+            </v-chip-group>
+            <v-autocomplete
+              v-if="isAdmin && doctors.length"
+              v-model="doctorFilter"
+              :items="doctors"
+              item-text="name"
+              item-value="id"
+              label="Referring doctor"
+              outlined
+              dense
+              clearable
+              hide-details
+              prepend-inner-icon="mdi-stethoscope"
+              class="gds-pt-doctor"
+            />
+          </template>
 
-      <template #item.name_en="{ item }">
-        <div class="gds-pt-name">
-          <v-avatar size="36" :color="item.color" class="gds-pt-avatar">
-            <span class="white--text">{{ item.initials }}</span>
-          </v-avatar>
-          <div class="gds-pt-name__text">
-            <div class="gds-pt-name__en">{{ item.name_en || "-" }}</div>
-            <div v-if="item.name_ar" class="gds-pt-name__ar" dir="auto">{{ item.name_ar }}</div>
-          </div>
-        </div>
-      </template>
-      <template #item.phone="{ item }">
-        <a v-if="item.phone" :href="'tel:' + item.phone" class="gds-pt-link" dir="ltr" @click.stop>
-          {{ item.phone }}
-        </a>
-        <span v-else class="grey--text">-</span>
-      </template>
-      <template #item.email="{ item }">
-        <a v-if="item.email" :href="'mailto:' + item.email" class="gds-pt-link" dir="ltr" @click.stop>
-          {{ item.email }}
-        </a>
-        <span v-else class="grey--text">-</span>
-      </template>
-      <template #item.gender="{ item }">
-        <gds-chip
-          v-if="item.gender"
-          :variant="item.gender === 'Male' ? 'info' : 'warn'"
-          :label="item.gender"
-        />
-        <span v-else class="grey--text">-</span>
-      </template>
+          <template #item.name_en="{ item }">
+            <div class="gds-pt-name">
+              <v-avatar size="36" :color="item.color" class="gds-pt-avatar">
+                <span class="white--text">{{ item.initials }}</span>
+              </v-avatar>
+              <div class="gds-pt-name__text">
+                <div class="gds-pt-name__en">{{ item.name_en || "-" }}</div>
+                <div v-if="item.name_ar" class="gds-pt-name__ar" dir="auto">{{ item.name_ar }}</div>
+              </div>
+            </div>
+          </template>
+          <template #item.phone="{ item }">
+            <a v-if="item.phone" :href="'tel:' + item.phone" class="gds-pt-link" dir="ltr" @click.stop>
+              {{ item.phone }}
+            </a>
+            <span v-else class="grey--text">-</span>
+          </template>
+          <template #item.email="{ item }">
+            <a v-if="item.email" :href="'mailto:' + item.email" class="gds-pt-link" dir="ltr" @click.stop>
+              {{ item.email }}
+            </a>
+            <span v-else class="grey--text">-</span>
+          </template>
+          <template #item.gender="{ item }">
+            <gds-chip
+              v-if="item.gender"
+              :variant="item.gender === 'Male' ? 'info' : 'warn'"
+              :label="item.gender"
+            />
+            <span v-else class="grey--text">-</span>
+          </template>
 
-      <template #actions="{ item }">
-        <gds-row-actions :item="item" :actions="rowActions" @action="onAction" />
+          <template #actions="{ item }">
+            <gds-row-actions :item="item" :actions="rowActions" @action="onAction" />
+          </template>
+        </gds-data-list>
       </template>
-    </gds-data-list>
+      <template #detail>
+        <quick-profile kind="patient" :id="pickedId" :portal="isAdmin ? 'admin' : 'doctor'" />
+      </template>
+    </gds-split>
 
     <!-- quick edit -->
     <v-dialog
@@ -120,6 +128,8 @@
 </template>
 
 <script>
+import GdsSplit from "@/components/ui/GdsSplit.vue";
+import QuickProfile from "@/components/people/QuickProfile.vue";
 import PatientForm from "./add.vue";
 
 const ADMIN_ROLES = ["SUPER_ADMIN", "DEVELOPER", "ADMIN"];
@@ -133,12 +143,13 @@ const initialsOf = (s) => {
 
 export default {
   name: "PatientsList",
-  components: { PatientForm },
+  components: { PatientForm, GdsSplit, QuickProfile },
   head() {
     return { title: "Patients" };
   },
   data() {
     return {
+      pickedId: null,
       loading: true,
       error: null,
       items: [],
@@ -251,6 +262,7 @@ export default {
             initials: initialsOf(p.name_en || p.name_ar),
             color: COLORS[(p.id || 0) % COLORS.length],
           }));
+          if (!this.pickedId && this.$vuetify.breakpoint.mdAndUp && this.items.length) this.pickedId = this.items[0].id;
         })
         .catch((err) => {
           this.error = err;
@@ -268,6 +280,14 @@ export default {
         .catch(() => {
           this.doctors = [];
         });
+    },
+    rowClass(item) {
+      return item.id === this.pickedId ? "is-picked" : "";
+    },
+    // wide screens show the profile below; phones (and the "view" action) open the full page
+    pickRow(item) {
+      if (this.$vuetify.breakpoint.mdAndUp) this.pickedId = item.id;
+      else this.openProfile(item);
     },
     openProfile(item) {
       this.$router.push({
@@ -291,6 +311,7 @@ export default {
         .dispatch("patient/patientDelete", item.id)
         .then(() => {
           this.items = this.items.filter((p) => p.id !== item.id);
+          if (this.pickedId === item.id) this.pickedId = null;
           this.$gds.toast("Patient deleted", "success");
         })
         .catch((err) => this.$gds.error(err));
