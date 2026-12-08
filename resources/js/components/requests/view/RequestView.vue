@@ -109,21 +109,11 @@
           </v-btn>
 
           <v-menu v-if="moreActions.length" offset-y bottom left>
-            <template v-slot:activator="{ on: menuOn, attrs: menuAttrs }">
-              <v-tooltip bottom>
-                <template v-slot:activator="{ on: tipOn }">
-                  <v-btn
-                    outlined
-                    color="green darken-2"
-                    :disabled="!!updating"
-                    v-bind="menuAttrs"
-                    v-on="mergeOn(tipOn, menuOn)"
-                  >
-                    <v-icon left>mdi-dots-vertical</v-icon> More actions
-                  </v-btn>
-                </template>
-                <span>Change the status of this request</span>
-              </v-tooltip>
+            <!-- no tooltip here: it would sit on top of the first menu item -->
+            <template v-slot:activator="{ on, attrs }">
+              <v-btn outlined color="green darken-2" :disabled="!!updating" v-bind="attrs" v-on="on">
+                <v-icon left>mdi-dots-vertical</v-icon> More actions
+              </v-btn>
             </template>
             <v-list dense>
               <v-list-item v-for="a in moreActions" :key="a.target" @click="changeStatus(a)">
@@ -673,9 +663,6 @@ export default {
     if (this.copyTimer) clearTimeout(this.copyTimer);
   },
   methods: {
-    mergeOn(a, b) {
-      return Object.assign({}, a, b);
-    },
     load(silent) {
       if (!silent) {
         this.loading = true;

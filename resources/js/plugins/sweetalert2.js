@@ -11,3 +11,7 @@ const options = {
   }
  
 Vue.use(VueSweetalert2,options);
+
+// With options, vue-sweetalert2 returns a wrapper that has no .fire(). The app uses both
+// this.$swal({...}) and this.$swal.fire({...}), so make the second one the same call.
+Vue.swal.fire = Vue.swal;
