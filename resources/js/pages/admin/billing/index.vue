@@ -71,9 +71,10 @@
             <div class="gds-caption">{{ item.rq_num }}<span v-if="item.doctor"> · {{ item.doctor }}</span></div>
           </template>
           <template v-slot:item.categories="{ item }"><span class="gds-caption">{{ item.categories.join(", ") }}</span></template>
-          <template v-slot:item.total="{ item }">{{ money(item.total) }}</template>
-          <template v-slot:item.paid="{ item }">{{ money(item.paid) }}</template>
-          <template v-slot:item.balance="{ item }"><b :class="{ 'red--text text--darken-2': item.balance > 0 }">{{ money(item.balance) }}</b></template>
+          <template v-slot:item.date="{ item }"><span class="text-no-wrap">{{ item.date }}</span></template>
+          <template v-slot:item.total="{ item }"><span class="text-no-wrap">{{ money(item.total) }}</span></template>
+          <template v-slot:item.paid="{ item }"><span class="text-no-wrap">{{ money(item.paid) }}</span></template>
+          <template v-slot:item.balance="{ item }"><b class="text-no-wrap" :class="{ 'red--text text--darken-2': item.balance > 0 }">{{ money(item.balance) }}</b></template>
           <template v-slot:item.status="{ item }">
             <v-chip small :color="look[item.status].color" :text-color="look[item.status].text">{{ look[item.status].label }}</v-chip>
           </template>

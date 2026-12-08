@@ -185,3 +185,9 @@ body {
         font-weight: 600;
     }
 }
+
+// a legacy rule paints text inside table cells: a chip keeps its own text colour
+.v-application .v-chip .v-chip__content,
+.v-application .v-data-table > .v-data-table__wrapper > table > tbody > tr > td .v-chip span {
+    color: inherit !important;
+}
