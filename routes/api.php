@@ -80,6 +80,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/results/upload/save', 'Api\ScanResultsController@uploadSave');
     // ---- Scan file storage (end) ----
 
+    // ---- Billing ----
+    Route::get('/billing', 'Api\BillingController@index');
+    Route::get('/billing/{id}', 'Api\BillingController@show')->whereNumber('id');
+    Route::post('/billing/{id}/payments', 'Api\BillingController@pay')->whereNumber('id');
+    Route::delete('/billing/payments/{payment}', 'Api\BillingController@void')->whereNumber('payment');
+
     // ---- Admin > Settings ----
     Route::get('/app-settings', 'Api\AppSettingsController@show');
     Route::put('/app-settings', 'Api\AppSettingsController@update');

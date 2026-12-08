@@ -9,6 +9,9 @@
         <v-btn small outlined color="green darken-2" class="no-print" :loading="busy" @click="save">
           <v-icon left small>mdi-content-save-outline</v-icon>{{ saved ? "Recalculate" : "Save price" }}
         </v-btn>
+        <v-btn v-if="saved" small depressed color="primary" class="no-print ml-2" :to="{ name: 'billing', query: { request: requestId } }">
+          <v-icon left small>mdi-cash-plus</v-icon>Payments
+        </v-btn>
         <v-btn v-if="saved" small text class="no-print" @click="forget">Unsave</v-btn>
       </template>
     </header>

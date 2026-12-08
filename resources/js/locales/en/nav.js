@@ -53,6 +53,7 @@ export default {
         administration: "Administration",
         integrations: "Integrations",
         settings: "Settings",
+        billing: "Billing",
         roles: "Roles",
         queue: "Patient queue",
         myRewards: "My rewards",

@@ -53,6 +53,7 @@ export default {
         administration: "الإدارة",
         integrations: "الربط والإعدادات",
         settings: "الإعدادات",
+        billing: "الحسابات والفواتير",
         roles: "الأدوار",
         queue: "طابور المرضى",
         myRewards: "مكافآتي",

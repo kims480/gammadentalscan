@@ -88,6 +88,13 @@ export const MENU = [
         to: { name: "queue" }
     },
     {
+        id: "billing",
+        icon: "mdi-cash-multiple",
+        label: "nav.item.billing",
+        roles: ADMIN_ROLES,
+        to: { name: "billing" }
+    },
+    {
         id: "storage",
         icon: "mdi-database-outline",
         label: "nav.item.resultsStorage",
@@ -381,6 +388,7 @@ export function quickMenu(roles = []) {
             owner && { label: "nav.item.doctors", icon: "mdi-doctor", to: { name: "doctors" } },
             { label: "nav.item.patients", icon: "mdi-account-heart-outline", to: { name: "patients" } },
             { label: "nav.item.requests", icon: "mdi-file-document-multiple-outline", to: { name: "request-list" } },
+            { label: "nav.item.billing", icon: "mdi-cash-multiple", to: { name: "billing" } },
             { label: "nav.item.storage", icon: "mdi-folder-multiple-outline", to: { name: "storage" } }
         ].filter(Boolean);
     }

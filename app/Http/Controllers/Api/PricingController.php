@@ -76,6 +76,7 @@ class PricingController extends Controller
     {
         $scan = $this->scan((int) $id);
         abort_unless($this->isStaff(), 403, 'Not allowed.');
+        abort_if(\App\Models\Payment::where('scan_request_id', $scan->id)->exists(), 422, 'Payments are recorded on this bill. Void them first.');
         ScanRequests::whereKey($scan->id)->update(['pricing' => null]);
         return response()->json(['success' => true, 'saved' => false, 'price' => Pricing::forRequest($scan)]);
     }

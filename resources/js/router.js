@@ -363,6 +363,12 @@ const routes = [
         name: "roles"
     },
     {
+        path: "/admin/billing",
+        component: () => import(/* webpackChunkName: 'admin-billing' */ "@/pages/admin/billing/index.vue"),
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
+        name: "billing"
+    },
+    {
         path: "/admin/settings",
         component: () => import(/* webpackChunkName: 'admin-settings' */ "@/pages/admin/settings/index.vue"),
         meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
