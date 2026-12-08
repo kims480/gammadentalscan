@@ -866,9 +866,9 @@ export default {
   height: 100%;
   padding: 8px;
   text-align: start;
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--gds-line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--gds-surface);
   transition: box-shadow 0.15s, border-color 0.15s;
   &:hover {
     border-color: #4caf50;

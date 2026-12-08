@@ -44,11 +44,11 @@ export default {
     gap: 12px;
     min-width: 0;
     padding: 9px 12px;
-    border: 1px solid #e0e9e3;
+    border: 1px solid var(--gds-line);
     border-radius: 14px;
-    background: linear-gradient(180deg, #fff, #f8fbf9);
+    background: linear-gradient(180deg, var(--gds-surface), var(--gds-tint));
     box-shadow: 0 6px 16px rgba(20, 50, 35, 0.08);
-    color: #16331f !important;
+    color: var(--gds-text) !important;
     text-decoration: none !important;
     transition: transform 0.15s, box-shadow 0.15s;
 }
@@ -71,7 +71,7 @@ a.kpi3d:hover {
 .kpi3d__label {
     display: block;
     font-size: 11.5px;
-    color: #62776a;
+    color: var(--gds-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -87,7 +87,7 @@ a.kpi3d:hover {
 }
 .kpi3d small {
     font-size: 10.5px;
-    color: #62776a;
+    color: var(--gds-muted);
     white-space: nowrap;
 }
 .kpi3d small.is-up {

@@ -94,7 +94,7 @@ export const MENU = [
         label: "nav.item.billing",
         roles: BILLING_ROLES,
         children: [
-            { id: "billing-invoices", icon: "mdi-receipt-text-outline", label: "nav.item.invoices", to: { name: "billing" } },
+            { id: "billing-invoices", icon: "mdi-receipt", label: "nav.item.invoices", to: { name: "billing" } },
             { id: "billing-insurance", icon: "mdi-shield-plus-outline", label: "nav.item.insurance", to: { name: "insurance" } }
         ]
     },
@@ -408,7 +408,7 @@ export function quickMenu(roles = []) {
     if (roles.includes("CASHIER")) {
         return [
             home,
-            { label: "nav.item.invoices", icon: "mdi-receipt-text-outline", to: { name: "billing" } },
+            { label: "nav.item.invoices", icon: "mdi-receipt", to: { name: "billing" } },
             { label: "nav.item.insurance", icon: "mdi-shield-plus-outline", to: { name: "insurance" } }
         ];
     }

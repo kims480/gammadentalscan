@@ -55,7 +55,7 @@
 import ServicesConst from "@/services/ServicesConst";
 
 const INFO = {
-  SUPER_ADMIN: { title: "Super admin", icon: "mdi-shield-crown-outline", can: ["Everything in the system", "Users, roles and integrations"] },
+  SUPER_ADMIN: { title: "Super admin", icon: "mdi-shield-star-outline", can: ["Everything in the system", "Users, roles and integrations"] },
   DEVELOPER: { title: "Developer", icon: "mdi-code-braces", can: ["Technical support access", "Integrations and storage"] },
   ADMIN: { title: "Admin", icon: "mdi-briefcase-account-outline", can: ["Requests, patients and result files", "Messages and storage choice"] },
   DOCTOR: { title: "Doctor", icon: "mdi-doctor", can: ["Send requests for own patients", "See and share their own results"] },

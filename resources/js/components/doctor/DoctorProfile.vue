@@ -650,7 +650,7 @@ export default {
 }
 .kpi-card {
   border-radius: 12px;
-  background: #fff;
+  background: var(--gds-surface);
 }
 .kpi-value {
   font-size: 22px;

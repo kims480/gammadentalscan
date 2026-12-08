@@ -8,7 +8,7 @@
 
     <template v-else>
       <header class="qp__head">
-        <v-avatar size="44" color="green lighten-5"><span class="qp__initials">{{ view.initials }}</span></v-avatar>
+        <v-avatar size="58" class="qp__avatar"><span class="qp__initials">{{ view.initials }}</span></v-avatar>
         <div class="qp__who">
           <div class="qp__name">
             {{ view.name }}
@@ -23,21 +23,24 @@
         </div>
         <div class="qp__actions">
           <slot name="actions" />
-          <v-btn v-if="view.newRequest" small outlined color="primary" :to="view.newRequest"><v-icon left small>mdi-file-plus-outline</v-icon>New request</v-btn>
-          <v-btn small depressed color="primary" :to="view.full"><v-icon left small>mdi-open-in-new</v-icon>Full profile</v-btn>
+          <v-btn v-if="view.newRequest" outlined class="qp__new" :to="view.newRequest"><v-icon left color="primary">mdi-file-plus-outline</v-icon>New request</v-btn>
+          <v-btn depressed dark class="qp__full" :to="view.full"><v-icon left>mdi-account-circle-outline</v-icon>Full profile</v-btn>
         </div>
       </header>
 
       <div class="qp__stats">
         <div v-for="s in view.stats" :key="s.label" class="qp__stat">
-          <div class="qp__value">{{ s.value }}</div>
-          <div class="qp__label">{{ s.label }}</div>
+          <span class="qp__bubble"><v-icon>{{ s.icon }}</v-icon></span>
+          <div>
+            <div class="qp__value">{{ s.value }}</div>
+            <div class="qp__label">{{ s.label }}</div>
+          </div>
         </div>
       </div>
 
       <div class="qp__cols">
         <div class="qp__panel">
-          <h3>Details</h3>
+          <h3><v-icon>mdi-view-grid-outline</v-icon>Details</h3>
           <dl class="qp__facts">
             <template v-for="f in view.facts">
               <dt :key="f.label + 'k'">{{ f.label }}</dt>
@@ -45,15 +48,19 @@
             </template>
           </dl>
         </div>
-        <div v-for="list in view.lists" :key="list.title" class="qp__panel">
-          <h3>{{ list.title }}</h3>
-          <div v-if="!list.rows.length" class="gds-caption">{{ list.empty }}</div>
+        <div v-for="(list, n) in view.lists" :key="list.title" class="qp__panel" :class="{ 'qp__panel--wide': n === 0 }">
+          <h3><v-icon>{{ list.icon }}</v-icon>{{ list.title }}</h3>
+          <div v-if="!list.rows.length" class="qp__none">
+            <v-icon size="34">{{ list.emptyIcon || list.icon }}</v-icon>
+            <div class="gds-caption">{{ list.empty }}</div>
+          </div>
           <component :is="r.to ? 'router-link' : 'div'" v-for="(r, i) in list.rows" :key="i" :to="r.to" class="qp__row">
             <span class="qp__row-main">{{ r.main }}</span>
             <span class="qp__row-sub">{{ r.sub }}</span>
             <v-chip v-if="r.tag" x-small label>{{ r.tag }}</v-chip>
           </component>
         </div>
+        <div class="qp__tooth" aria-hidden="true"></div>
       </div>
     </template>
   </section>
@@ -87,12 +94,12 @@ const SHAPES = {
       full: { name: "admin-doctors-name", params: { id: doc.id, name: slug(doc.name) } },
       newRequest: doc.user_id ? { name: "request-new", query: { doctor: doc.user_id } } : null,
       stats: [
-        { label: "Patients", value: s.patients_count || 0 },
-        { label: "Requests", value: s.requests_total || 0 },
-        { label: "This month", value: s.requests_this_month || 0 },
-        { label: "In progress", value: (by.Dispatched || 0) + (by.Accepted || 0) + (by["On-Process"] || 0) },
-        { label: "Delivered", value: by.Delivered || 0 },
-        { label: "Points", value: doc.points || 0 },
+        { icon: "mdi-account-multiple-outline", label: "Patients", value: s.patients_count || 0 },
+        { icon: "mdi-file-document-outline", label: "Requests", value: s.requests_total || 0 },
+        { icon: "mdi-calendar-month-outline", label: "This month", value: s.requests_this_month || 0 },
+        { icon: "mdi-lightning-bolt-outline", label: "In progress", value: (by.Dispatched || 0) + (by.Accepted || 0) + (by["On-Process"] || 0) },
+        { icon: "mdi-check-circle-outline", label: "Delivered", value: by.Delivered || 0 },
+        { icon: "mdi-gift-outline", label: "Points", value: doc.points || 0 },
       ],
       facts: [
         { label: "First request", value: day(s.first_request_at) },
@@ -102,11 +109,11 @@ const SHAPES = {
       ],
       lists: [
         {
-          title: "Recent requests", empty: "No requests yet.",
+          icon: "mdi-history", title: "Recent requests", empty: "No requests yet.",
           rows: (d.requests || []).slice(0, 6).map((r) => ({ main: r.patient_name, sub: r.rq_num, tag: statusText(r.status), to: { name: "request-view", params: { id: r.id } } })),
         },
         {
-          title: "Patients", empty: "No patients yet.",
+          icon: "mdi-account-multiple-outline", title: "Patients", empty: "No patients yet.",
           rows: (d.patients || []).slice(0, 6).map((p) => ({ main: p.name_en, sub: p.telephone, tag: p.requests_count ? p.requests_count + " req." : "", to: { name: "admin-patients", params: { id: p.id, name: slug(p.name_en) } } })),
         },
       ],
@@ -123,11 +130,11 @@ const SHAPES = {
       full: { name: portal === "doctor" ? "doctor-edit-patient" : "admin-patients", params: { id: p.id, name: slug(p.name_en) } },
       newRequest: { name: portal === "doctor" ? "doctor-request-new" : "request-new", query: { patient: p.id } },
       stats: [
-        { label: "Requests", value: requests.length },
-        { label: "Completed", value: done },
-        { label: "Open", value: requests.length - done },
-        { label: "Documents", value: (d.documents || []).length },
-        { label: "Age", value: age },
+        { icon: "mdi-file-document-outline", label: "Requests", value: requests.length },
+        { icon: "mdi-check-circle-outline", label: "Completed", value: done },
+        { icon: "mdi-lightning-bolt-outline", label: "Open", value: requests.length - done },
+        { icon: "mdi-folder-open-outline", label: "Documents", value: (d.documents || []).length },
+        { icon: "mdi-calendar-month-outline", label: "Age", value: age },
       ],
       facts: [
         { label: "Referring doctor", value: p.referrer && p.referrer.name },
@@ -137,11 +144,11 @@ const SHAPES = {
       ],
       lists: [
         {
-          title: "History", empty: "No requests yet.",
+          icon: "mdi-history", title: "History", empty: "No requests yet.",
           rows: requests.slice(0, 6).map((r) => ({ main: r.rq_num, sub: day(r.created_at) + " " + purposes(r.purpose), tag: statusText(r.status), to: portal === "doctor" ? { name: "doctor-request-view", params: { rqNum: r.rq_num, id: r.id } } : { name: "request-view", params: { id: r.id } } })),
         },
         {
-          title: "Documents", empty: "No documents uploaded.",
+          icon: "mdi-folder-open-outline", emptyIcon: "mdi-cloud-upload-outline", title: "Documents", empty: "No documents uploaded.",
           rows: (d.documents || []).slice(0, 6).map((x) => ({ main: x.title || x.type, sub: day(x.created_at), tag: x.type })),
         },
       ],
@@ -157,10 +164,10 @@ const SHAPES = {
       full: { name: "admin-users-name", params: { id: u.id, name: slug(u.name) } },
       newRequest: null,
       stats: [
-        { label: "Requests referred", value: s.requests || 0 },
-        { label: "This month", value: s.requests_month || 0 },
-        { label: "Patients", value: s.patients || 0 },
-        { label: "Payments taken", value: s.payments || 0 },
+        { icon: "mdi-file-document-outline", label: "Requests referred", value: s.requests || 0 },
+        { icon: "mdi-calendar-month-outline", label: "This month", value: s.requests_month || 0 },
+        { icon: "mdi-account-multiple-outline", label: "Patients", value: s.patients || 0 },
+        { icon: "mdi-cash-multiple", label: "Payments taken", value: s.payments || 0 },
       ],
       facts: [
         { label: "Joined", value: u.created_at },
@@ -169,7 +176,7 @@ const SHAPES = {
       ],
       lists: [
         {
-          title: "Recent requests", empty: "No requests referred by this person.",
+          icon: "mdi-history", title: "Recent requests", empty: "No requests referred by this person.",
           rows: (d.requests || []).map((r) => ({ main: r.patient, sub: r.rq_num + " · " + r.date, tag: statusText(r.status), to: { name: "request-view", params: { id: r.id } } })),
         },
       ],
@@ -230,85 +237,142 @@ export default {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 16px;
+}
+.qp__avatar {
+  background: linear-gradient(180deg, #2f9a43, #14652a);
 }
 .qp__initials {
+  font-size: 1.2rem;
   font-weight: 700;
-  color: #1e6b3f;
+  color: #fff;
 }
 .qp__who {
   flex: 1 1 260px;
   min-width: 0;
 }
 .qp__name {
-  font-size: 1.05rem;
+  font-size: 1.3rem;
   font-weight: 700;
 }
 .qp__ar {
-  font-weight: 400;
-  color: #5b675f;
-  margin-inline-start: 6px;
+  font-size: 1.05rem;
+  margin-inline-start: 14px;
 }
 .qp__contacts {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 14px;
-  font-size: 0.8125rem;
+  gap: 2px 22px;
+  font-size: 0.875rem;
   a {
-    color: #1e6b3f;
+    color: var(--gds-text);
     text-decoration: none;
+    .v-icon {
+      color: var(--gds-text);
+    }
   }
 }
 .qp__actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 12px;
+}
+.qp__new {
+  background: var(--gds-surface);
+  box-shadow: var(--gds-shadow);
+}
+.qp__full {
+  background: linear-gradient(180deg, #14803a, #0a5426) !important;
 }
 .qp__stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
   margin: 10px 0;
 }
 .qp__stat {
-  border: 1px solid #e2e8e4;
-  border-radius: 12px;
-  padding: 6px 12px;
-  background: #f8fbf9;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border: 1px solid var(--gds-line);
+  border-radius: 14px;
+  padding: 8px 14px;
+  background: var(--gds-glass);
+  box-shadow: var(--gds-shadow);
+}
+.qp__bubble {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--gds-soft);
+  .v-icon {
+    color: var(--gds-accent);
+  }
 }
 .qp__value {
-  font-size: 1.25rem;
+  font-size: 1.4rem;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.2;
 }
 .qp__label {
-  font-size: 0.75rem;
-  color: #5b675f;
+  font-size: 0.8125rem;
 }
 .qp__cols {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
   h3 {
-    font-size: 0.875rem;
-    margin: 0 0 6px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.95rem;
+    margin: 0 0 4px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--gds-line);
+    .v-icon {
+      color: var(--gds-accent);
+    }
   }
 }
 .qp__panel {
-  border: 1px solid #e2e8e4;
-  border-radius: 12px;
-  padding: 10px 12px;
+  flex: 1 1 250px;
+  border: 1px solid var(--gds-line);
+  border-radius: 14px;
+  padding: 8px 14px;
   min-width: 0;
+  background: var(--gds-glass);
+  box-shadow: var(--gds-shadow);
+}
+.qp__panel--wide {
+  flex: 1.8 1 360px;
+}
+.qp__none {
+  text-align: center;
+  padding-top: 10px;
+}
+.qp__tooth {
+  flex: 0 0 160px;
+  min-height: 150px;
+  background: url("/images/theme/tooth-light.webp") center bottom / contain no-repeat;
+}
+@media (max-width: 1263px) {
+  .qp__tooth {
+    display: none;
+  }
 }
 .qp__facts {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 3px 12px;
+  grid-template-columns: minmax(110px, auto) 1fr;
+  gap: 3px 16px;
   margin: 0;
   font-size: 0.8125rem;
   dt {
-    color: #5b675f;
+    color: var(--gds-muted);
     font-weight: 400;
   }
   dd {
@@ -319,9 +383,9 @@ export default {
 .qp__row {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 3px 0;
-  border-bottom: 1px solid #edf1ee;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--gds-line);
   font-size: 0.8125rem;
   color: inherit;
   text-decoration: none;
@@ -330,7 +394,7 @@ export default {
   }
 }
 a.qp__row:hover {
-  background: #f6f9f7;
+  background: var(--gds-tint);
 }
 .qp__row-main {
   font-weight: 600;
@@ -342,9 +406,21 @@ a.qp__row:hover {
 .qp__row-sub {
   flex: 1 1 0;
   min-width: 0;
-  color: #5b675f;
+  color: var(--gds-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+</style>
+
+<style lang="scss">
+html[data-theme="dark"] .qp {
+  .qp__tooth {
+    background-image: url("/images/theme/tooth-dark.webp");
+  }
+  .qp__full.v-btn {
+    background: #123521 !important;
+    border: 1px solid #2f6b43;
+  }
 }
 </style>

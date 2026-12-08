@@ -50,7 +50,7 @@ export default {
   white-space: nowrap;
 }
 .pbd__line small {
-  color: #62776a;
+  color: var(--gds-muted);
 }
 .pbd__sub {
   border-top: 1px dashed #d5e2da;
@@ -69,7 +69,7 @@ export default {
 }
 .pbd__empty,
 .pbd__missing {
-  color: #62776a;
+  color: var(--gds-muted);
   font-size: 12px;
   padding-top: 4px;
 }

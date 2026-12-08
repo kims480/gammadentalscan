@@ -381,10 +381,10 @@ export default {
   margin: 10px 0;
 }
 .ins-stat {
-  border: 1px solid #e2e8e4;
+  border: 1px solid var(--gds-line);
   border-radius: 12px;
   padding: 6px 12px;
-  background: #f8fbf9;
+  background: var(--gds-tint);
 }
 .ins-stat__v {
   font-size: 1.1rem;
@@ -395,7 +395,7 @@ export default {
   align-items: center;
   gap: 8px;
   padding: 4px 10px;
-  border: 1px solid #e2e8e4;
+  border: 1px solid var(--gds-line);
   border-radius: 12px;
   margin-bottom: 4px;
 }

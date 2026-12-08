@@ -25,13 +25,23 @@ const opts = {
         options: { customProperties: true },
         themes: {
             light: {
-                primary: "#1e6b3f",
+                primary: "#10762f",
                 secondary: "#455a4d",
                 accent: "#2e7d50",
                 success: "#2e7d32",
                 info: "#1769aa",
                 warning: "#ef8b00",
                 error: "#c62828"
+            },
+            // dark theme: red accent on near-black
+            dark: {
+                primary: "#c71f2d",
+                secondary: "#6b6f7c",
+                accent: "#e8404c",
+                success: "#2e7d32",
+                info: "#1769d0",
+                warning: "#ef7b00",
+                error: "#ff5252"
             }
         }
     },

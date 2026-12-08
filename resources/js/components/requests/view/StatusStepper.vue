@@ -135,12 +135,12 @@ export default {
   box-shadow: 0 0 0 1px var(--c);
 }
 .gdv-step.is-todo .gdv-step__dot {
-  background: #fff;
+  background: var(--gds-surface);
   color: #90a4ae;
   box-shadow: 0 0 0 1px #cfd8dc;
 }
 .gdv-step.is-current .gdv-step__dot {
-  box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.08), 0 0 0 1px var(--c);
+  box-shadow: 0 0 0 4px var(--gds-line), 0 0 0 1px var(--c);
 }
 .gdv-step__body {
   display: flex;

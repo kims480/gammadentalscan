@@ -28,23 +28,24 @@
 
       <div class="header-part-right gds-topbar__right">
         <template v-if="isAuth">
+          <NotificationMenu @unread="onUnread" />
+
           <!-- primary action -->
           <template v-if="action">
             <v-btn
-              :class="['gds-topbar__cta d-none', tabsOn ? 'd-xl-inline-flex' : 'd-sm-inline-flex']"
-              rounded
+              :class="['gds-topbar__cta d-none', tabsOn ? 'd-lg-inline-flex' : 'd-sm-inline-flex']"
               depressed
-              color="white"
+              dark
               :to="action.to"
               :aria-label="$t(action.label)"
             >
-              <v-icon left size="20" color="green darken-3">mdi-plus</v-icon>
-              <span class="green--text text--darken-3">{{ $t(action.label) }}</span>
+              <v-icon left size="20">mdi-plus</v-icon>
+              <span>{{ $t(action.label) }}</span>
             </v-btn>
             <v-tooltip bottom>
               <template v-slot:activator="{ on, attrs }">
                 <v-btn
-                  :class="tabsOn ? 'd-xl-none' : 'd-sm-none'"
+                  :class="tabsOn ? 'd-lg-none' : 'd-sm-none'"
                   icon
                   color="white"
                   :to="action.to"
@@ -78,24 +79,36 @@
             <span>{{ $t("nav.ui.fullscreen") }}</span>
           </v-tooltip>
 
-          <v-tooltip bottom>
+          <!-- appearance, language, settings -->
+          <v-menu offset-y :left="!$vuetify.rtl" :right="$vuetify.rtl" min-width="230">
             <template v-slot:activator="{ on, attrs }">
-              <v-btn
-                class="d-none d-sm-inline-flex gds-topbar__lang"
-                icon
-                color="white"
-                v-bind="attrs"
-                :aria-label="$t('nav.ui.language')"
-                v-on="on"
-                @click="changeLocale"
-              >
-                <v-icon>mdi-translate</v-icon>
+              <v-btn class="gds-topbar__gear" icon color="white" v-bind="attrs" aria-label="Appearance and settings" title="Appearance and settings" v-on="on">
+                <v-icon>mdi-cog-outline</v-icon>
               </v-btn>
             </template>
-            <span>{{ $t("nav.ui.language") }}</span>
-          </v-tooltip>
-
-          <NotificationMenu @unread="onUnread" />
+            <v-list dense class="gds-topbar__menu">
+              <v-subheader>Theme</v-subheader>
+              <v-list-item class="gds-theme-light" @click="theme(false)">
+                <v-list-item-icon><v-icon>mdi-white-balance-sunny</v-icon></v-list-item-icon>
+                <v-list-item-title>Light</v-list-item-title>
+                <v-icon v-if="!dark" small>mdi-check</v-icon>
+              </v-list-item>
+              <v-list-item class="gds-theme-dark" @click="theme(true)">
+                <v-list-item-icon><v-icon>mdi-weather-night</v-icon></v-list-item-icon>
+                <v-list-item-title>Dark</v-list-item-title>
+                <v-icon v-if="dark" small>mdi-check</v-icon>
+              </v-list-item>
+              <v-divider />
+              <v-list-item @click="changeLocale">
+                <v-list-item-icon><v-icon>mdi-translate</v-icon></v-list-item-icon>
+                <v-list-item-title>{{ $t("nav.ui.language") }}</v-list-item-title>
+              </v-list-item>
+              <v-list-item v-if="owner" :to="{ name: 'settings' }">
+                <v-list-item-icon><v-icon>mdi-tune</v-icon></v-list-item-icon>
+                <v-list-item-title>Settings</v-list-item-title>
+              </v-list-item>
+            </v-list>
+          </v-menu>
 
           <v-menu offset-y :left="!$vuetify.rtl" :right="$vuetify.rtl" min-width="230">
             <template v-slot:activator="{ on: menuOn, attrs }">
@@ -128,10 +141,6 @@
                 <v-list-item-icon><v-icon>mdi-account-circle-outline</v-icon></v-list-item-icon>
                 <v-list-item-title>{{ $t("nav.ui.profile") }}</v-list-item-title>
               </v-list-item>
-              <v-list-item class="d-sm-none" @click="changeLocale">
-                <v-list-item-icon><v-icon>mdi-translate</v-icon></v-list-item-icon>
-                <v-list-item-title>{{ $t("nav.ui.language") }}</v-list-item-title>
-              </v-list-item>
               <v-list-item :to="{ name: 'logout' }">
                 <v-list-item-icon><v-icon>mdi-logout</v-icon></v-list-item-icon>
                 <v-list-item-title>{{ $t("nav.ui.logout") }}</v-list-item-title>
@@ -159,6 +168,7 @@ import { primaryAction } from "@/layouts/menuConfig";
 import TopTabs from "@/layouts/nav/TopTabs";
 import QuickMenu from "@/layouts/nav/QuickMenu";
 import { tabsState } from "@/layouts/nav/tabs";
+import { themeState, setDark } from "@/layouts/theme";
 
 export default {
   name: "TopNav",
@@ -183,6 +193,10 @@ export default {
     },
     action() {
       return primaryAction(this.roles);
+    },
+    dark: () => themeState.dark,
+    owner() {
+      return this.roles.some((r) => r === "SUPER_ADMIN" || r === "DEVELOPER");
     },
     isSideNavOpen() {
       return this.$store.getters["largeSidebarM/getSideBarToggleProperties"].isSideNavOpen;
@@ -218,6 +232,9 @@ export default {
     },
     changeLocale() {
       toggleLocale(this);
+    },
+    theme(dark) {
+      setDark(this, dark);
     },
     onUnread(n) {
       navBadges.notifications = Number(n) || 0;

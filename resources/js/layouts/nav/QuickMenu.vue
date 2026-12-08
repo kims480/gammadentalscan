@@ -47,7 +47,7 @@ export default {
   grid-template-columns: repeat(2, 120px);
   gap: 4px;
   padding: 10px;
-  background: #fff;
+  background: var(--gds-surface);
 }
 .gds-quick__item {
   display: flex;

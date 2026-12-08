@@ -1,7 +1,7 @@
 import { myApiClient } from "@/services/ServicesConst";
 
 export const ROLE_META = {
-    SUPER_ADMIN: { color: "#b71c1c", bg: "#ffebee", icon: "mdi-shield-crown-outline", label: "Super admin" },
+    SUPER_ADMIN: { color: "#b71c1c", bg: "#ffebee", icon: "mdi-shield-star-outline", label: "Super admin" },
     DEVELOPER: { color: "#4527a0", bg: "#ede7f6", icon: "mdi-code-braces", label: "Developer" },
     ADMIN: { color: "#0b3d0b", bg: "#e8f5e9", icon: "mdi-shield-account-outline", label: "Admin" },
     DOCTOR: { color: "#01579b", bg: "#e1f5fe", icon: "mdi-doctor", label: "Doctor" },

@@ -132,11 +132,11 @@ export default {
 .d3d__total {
   font-size: 22px;
   font-weight: 800;
-  fill: #16331f;
+  fill: var(--gds-text);
 }
 .d3d__caption {
   font-size: 10px;
-  fill: #6b7f73;
+  fill: var(--gds-muted);
 }
 .d3d__legend {
   flex: 0 0 auto;

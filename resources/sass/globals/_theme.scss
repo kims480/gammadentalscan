@@ -1,0 +1,630 @@
+// =============================================================================
+// Light (green) and dark (red) themes: colours, backgrounds, artwork and the app shell.
+// Loaded last. Artwork in public/images/theme.
+// =============================================================================
+
+:root {
+    --gds-bg: #f6faf8;
+    --gds-surface: #ffffff;
+    --gds-glass: rgba(255, 255, 255, 0.94);
+    --gds-text: #0f1c15;
+    --gds-muted: #55655b;
+    --gds-line: #e1e9e4;
+    --gds-tint: #f2f7f4;
+    --gds-picked: #e0f3e4;
+    --gds-accent: #10762f;
+    --gds-bright: #27a53f;
+    --gds-soft: #e9f6ec;
+    --gds-field: #f5f8f7;
+    --gds-field-line: #d3ded7;
+    --gds-shadow: 0 1px 2px rgba(16, 40, 26, 0.06), 0 6px 18px rgba(16, 40, 26, 0.07);
+    --gds-side: linear-gradient(180deg, #05391d 0%, #0a4a27 55%, #042d17 100%);
+    --gds-side-art: url("/images/theme/sidebar-light.webp");
+    --gds-side-active: linear-gradient(90deg, #2faa3d 0%, #167a2e 100%);
+    --gds-bar: linear-gradient(90deg, #0a4a27 0%, #0d6a35 100%);
+}
+
+html[data-theme="dark"] {
+    --gds-bg: #101116;
+    --gds-surface: #191b22;
+    --gds-glass: rgba(25, 27, 34, 0.9);
+    --gds-text: #eef0f4;
+    --gds-muted: #a4a9b6;
+    --gds-line: #2d303a;
+    --gds-tint: #20232c;
+    --gds-picked: #451a23;
+    --gds-accent: #c71f2d;
+    --gds-bright: #e8404c;
+    --gds-soft: #2c151b;
+    --gds-field: #1d1f27;
+    --gds-field-line: #3a3e4a;
+    --gds-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 8px 22px rgba(0, 0, 0, 0.35);
+    --gds-side: linear-gradient(180deg, #17090d 0%, #0e0d12 45%, #16090d 100%);
+    --gds-side-art: url("/images/theme/sidebar-dark.webp");
+    --gds-side-active: linear-gradient(90deg, #b51c2a 0%, #7d0f1a 100%);
+    --gds-bar: #121217;
+    color-scheme: dark;
+}
+
+// ---- page background -------------------------------------------------------------
+.v-application,
+body {
+    background: var(--gds-bg) !important;
+}
+.v-application .gds-shell {
+    --gds-wide: 250px;
+    background: var(--gds-bg) !important;
+}
+.layout-sidebar-large .gds-shell .main-content-wrap.gds-main {
+    background: url("/images/theme/header-light.webp") right top no-repeat,
+        linear-gradient(180deg, #ffffff 0, var(--gds-bg) 420px) !important;
+}
+[dir="rtl"] .layout-sidebar-large .gds-shell .main-content-wrap.gds-main {
+    background-position: left top, 0 0 !important;
+}
+.layout-sidebar-large .gds-shell .gds-footer {
+    background: transparent !important;
+    border-top: 0;
+    color: var(--gds-muted);
+}
+html[data-theme="dark"] {
+    .v-application .gds-shell {
+        background: url("/images/theme/footer-dark.webp") right bottom / max(1100px, 100%) 105px no-repeat fixed,
+            radial-gradient(900px 480px at 88% 8%, rgba(150, 22, 36, 0.28), transparent 70%),
+            var(--gds-bg) !important;
+    }
+    .layout-sidebar-large .gds-shell .main-content-wrap.gds-main {
+        background: transparent !important;
+    }
+    body,
+    .v-application {
+        color: var(--gds-text);
+    }
+}
+
+// ---- sidebar: full height, logo on top, artwork at the foot ------------------------
+.gds-sb {
+    top: 0;
+    z-index: 112;
+    background: var(--gds-side);
+    &::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 56px;
+        height: 140px;
+        background: var(--gds-side-art) center bottom / 100% auto no-repeat;
+        pointer-events: none;
+        opacity: 0.85;
+    }
+    > * {
+        position: relative;
+        z-index: 1;
+    }
+}
+.gds-sb .gds-sb__brand {
+    justify-content: center;
+    height: 68px;
+    padding: 0 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+.gds-sb.is-drawer .gds-sb__brand {
+    justify-content: space-between;
+}
+.gds-sb .gds-sb__logo {
+    height: 46px;
+    max-width: 100%;
+}
+.gds-sb.is-rail .gds-sb__logo {
+    width: 46px;
+    object-fit: cover;
+    object-position: left center;
+}
+[dir="rtl"] .gds-sb.is-rail .gds-sb__logo {
+    object-position: right center;
+}
+.gds-sb__avatar {
+    position: relative;
+    overflow: visible;
+    width: 46px;
+    height: 46px;
+    background: #d9f2dc;
+    &::after {
+        content: "";
+        position: absolute;
+        right: 0;
+        bottom: 0;
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: #22c55e;
+        border: 2px solid #0a3d21;
+    }
+    img {
+        border-radius: 50%;
+    }
+}
+.gds-sb .gds-nav__row.is-active {
+    background: var(--gds-side-active);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.25);
+    &::before {
+        display: none;
+    }
+    .gds-nav__icon .v-icon.v-icon {
+        color: #fff;
+    }
+}
+.gds-sb .gds-nav__row.is-trail .gds-nav__icon .v-icon.v-icon,
+.gds-sb .gds-nav__row:not(.is-active):not(.is-trail) .gds-nav__icon .v-icon.v-icon {
+    color: #eef7f1;
+}
+.gds-sb a.gds-nav__row,
+.gds-sb a.gds-nav__row:visited,
+.gds-sb .gds-nav__row {
+    color: #eef7f1;
+}
+.gds-sb__searchbox {
+    border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.gds-fly {
+    background: #0a3d21;
+}
+html[data-theme="dark"] {
+    .gds-sb {
+        border-inline-end: 1px solid #3a171e;
+    }
+    .gds-sb__avatar {
+        background: #f3d4d8;
+        color: #7d0f1a;
+        &::after {
+            border-color: #150a0e;
+        }
+    }
+    .gds-sb__searchbox:focus-within {
+        box-shadow: 0 0 0 2px #e8404c;
+    }
+    .gds-fly {
+        background: #17090d;
+    }
+}
+
+// ---- top bar: starts after the sidebar -------------------------------------------------
+.layout-sidebar-large #main-header.gds-topbar.main-header,
+[dir="rtl"] .layout-sidebar-large #main-header.gds-topbar.main-header {
+    background: var(--gds-bar);
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+}
+@media (min-width: 960px) {
+    .layout-sidebar-large #main-header.gds-topbar.main-header.gds-sb-rail,
+    .layout-sidebar-large #main-header.gds-topbar.main-header.gds-sb-expanded {
+        width: auto;
+        left: 72px;
+        right: 0;
+        transition: left 0.24s ease, right 0.24s ease;
+        #humburger-menu,
+        .gds-topbar__brand {
+            display: none;
+        }
+    }
+    .layout-sidebar-large #main-header.gds-topbar.main-header.gds-sb-expanded {
+        left: 250px;
+    }
+    [dir="rtl"] .layout-sidebar-large #main-header.gds-topbar.main-header.gds-sb-rail {
+        left: 0;
+        right: 72px;
+    }
+    [dir="rtl"] .layout-sidebar-large #main-header.gds-topbar.main-header.gds-sb-expanded {
+        left: 0;
+        right: 250px;
+    }
+}
+.gds-topbar .gds-topbar__right {
+    gap: 6px;
+}
+.gds-topbar .gds-topbar__cta.v-btn {
+    background: linear-gradient(180deg, var(--gds-bright), var(--gds-accent)) !important;
+    color: #fff;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 10px !important;
+}
+.gds-topbar .gds-topbar__avatar .v-avatar {
+    background: #e3f4e6 !important;
+}
+html[data-theme="dark"] .gds-topbar .gds-topbar__avatar .v-avatar {
+    background: #f3d4d8 !important;
+    .gds-topbar__initials {
+        color: #7d0f1a !important;
+    }
+}
+html[data-theme="dark"] .layout-sidebar-large #main-header.gds-topbar.main-header {
+    border-bottom: 1px solid #2a2c35;
+}
+
+// tabs in the top bar
+.gds-topbar .gds-tabs__strip {
+    gap: 8px;
+}
+.gds-topbar .gds-tab {
+    height: 48px;
+    max-width: 220px;
+    padding-inline-end: 6px;
+    border-radius: 12px 12px 0 0;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-bottom: 0;
+    background: rgba(0, 0, 0, 0.16);
+    color: #fff;
+    &:hover {
+        background: rgba(255, 255, 255, 0.14);
+    }
+    &.is-active {
+        background: linear-gradient(180deg, #ffffff, var(--gds-bg));
+        border-top: 3px solid var(--gds-bright);
+        color: var(--gds-accent);
+        font-weight: 700;
+    }
+    .gds-tab__text {
+        font-size: 0.875rem;
+    }
+}
+html[data-theme="dark"] .gds-topbar .gds-tab {
+    background: #1a1b22;
+    border-color: #30323c;
+    &.is-active {
+        background: linear-gradient(180deg, #fdf0f1, #f6dde0);
+        border-top-color: var(--gds-accent);
+        color: #a8101d;
+    }
+}
+
+// ---- surfaces ----------------------------------------------------------------------------
+.v-application {
+    .gds-card,
+    .gds-mcard,
+    .gds-table.v-data-table {
+        background: var(--gds-glass) !important;
+        box-shadow: var(--gds-shadow) !important;
+    }
+    .gds-formcard__head,
+    .gds-factions,
+    .gds-mcard__actions,
+    .perm-group {
+        background: var(--gds-surface);
+    }
+    .gds-h1,
+    .gds-h2,
+    .gds-h3 {
+        color: var(--gds-text);
+    }
+    .gds-caption,
+    .gds-header__sub {
+        color: var(--gds-muted);
+    }
+}
+
+// ---- buttons, fields, filter chips, rows ---------------------------------------------------
+.v-application {
+    .v-btn.primary:not(.v-btn--outlined):not(.v-btn--text) {
+        background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.12), rgba(0, 0, 0, 0.08));
+    }
+    .v-btn:not(.v-btn--icon):not(.v-btn--fab):not(.v-btn--tile):not(.v-btn-toggle > .v-btn) {
+        border-radius: 10px !important;
+    }
+    .gds-header .v-btn--outlined {
+        background: var(--gds-surface);
+        box-shadow: var(--gds-shadow);
+    }
+    .v-text-field--outlined .v-input__slot,
+    .v-text-field--solo > .v-input__control > .v-input__slot {
+        background: var(--gds-field) !important;
+    }
+    .v-chip-group .v-chip.v-chip--outlined {
+        border-radius: 10px !important;
+        height: 36px;
+        padding: 0 18px;
+        font-weight: 600;
+        background: var(--gds-surface) !important;
+        border: 1px solid var(--gds-field-line) !important;
+        color: var(--gds-text) !important;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+    .v-chip-group .v-chip.v-chip--outlined.v-chip--active {
+        background: linear-gradient(180deg, var(--gds-bright), var(--gds-accent)) !important;
+        border-color: var(--gds-accent) !important;
+        color: #fff !important;
+        &::before {
+            opacity: 0;
+        }
+        .v-icon {
+            color: #fff !important;
+        }
+    }
+    .v-data-table > .v-data-table__wrapper > table > tbody > tr.is-picked,
+    .v-data-table > .v-data-table__wrapper > table > tbody > tr.is-picked:hover {
+        background: var(--gds-picked) !important;
+        > td:first-child {
+            box-shadow: inset 3px 0 0 var(--gds-accent);
+        }
+    }
+    .gds-crumbs ol,
+    .gds-crumbs a,
+    .gds-crumbs .is-current span {
+        color: var(--gds-text);
+    }
+}
+
+// ---- dark: bring along everything that was written for a white page -------------------------
+html[data-theme="dark"] .v-application {
+    // an old rule paints everything inside a table dark green
+    table tbody * {
+        color: inherit;
+    }
+    .v-icon.theme--dark:not([class*="--text"]) {
+        color: inherit;
+    }
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6,
+    label,
+    dt,
+    dd,
+    p,
+    li,
+    td,
+    .card-title,
+    .ul-widget__head-title {
+        color: var(--gds-text);
+    }
+    .text-muted,
+    .grey--text,
+    .v-label,
+    .v-list-item__subtitle,
+    .v-data-footer {
+        color: var(--gds-muted) !important;
+    }
+    .card,
+    .v-card.v-sheet,
+    .v-sheet.white,
+    .v-toolbar.white,
+    .modal-content,
+    .bg-white,
+    .v-menu__content .v-list,
+    .v-picker__body,
+    .v-expansion-panel,
+    .v-tabs-bar,
+    .v-tabs-items,
+    .v-stepper {
+        background: var(--gds-surface) !important;
+        color: var(--gds-text);
+    }
+    .v-data-table {
+        background: var(--gds-surface);
+        color: var(--gds-text);
+    }
+    .v-data-table > .v-data-table__wrapper > table {
+        > tbody > tr > td {
+            border-bottom-color: var(--gds-line) !important;
+            color: var(--gds-text);
+        }
+        > tbody > tr:hover:not(.v-data-table__expanded__content):not(.v-data-table__empty-wrapper) {
+            background: var(--gds-tint) !important;
+        }
+        > tbody > tr.is-picked:hover {
+            background: var(--gds-picked) !important;
+        }
+    }
+    .form-control,
+    .custom-select {
+        background-color: var(--gds-field);
+        border-color: var(--gds-field-line);
+        color: var(--gds-text);
+    }
+    .v-text-field--outlined:not(.v-input--has-state):not(.v-input--is-focused) fieldset {
+        border-color: var(--gds-field-line);
+    }
+    .v-btn--outlined {
+        border-color: var(--gds-field-line);
+    }
+    .v-btn--outlined.primary--text,
+    .v-btn--text.primary--text,
+    .primary--text {
+        color: #ff7b85 !important;
+        caret-color: #ff7b85;
+    }
+    // green was the brand colour in markup: actions follow the theme
+    .v-btn.green:not(.v-btn--outlined):not(.v-btn--text) {
+        background-color: var(--gds-accent) !important;
+    }
+    .green--text {
+        color: #ff8a93 !important;
+    }
+    // pale chips, avatars and highlights become tints
+    .green.lighten-5,
+    .green.lighten-4 {
+        background-color: rgba(52, 168, 83, 0.24) !important;
+        .green--text,
+        &.green--text,
+        .v-icon {
+            color: #8fe3a4 !important;
+        }
+    }
+    .blue.lighten-5,
+    .blue.lighten-4 {
+        background-color: rgba(33, 150, 243, 0.24) !important;
+    }
+    .amber.lighten-5,
+    .amber.lighten-4,
+    .orange.lighten-5,
+    .orange.lighten-4 {
+        background-color: rgba(255, 167, 38, 0.24) !important;
+    }
+    .red.lighten-5,
+    .red.lighten-4 {
+        background-color: rgba(244, 67, 54, 0.24) !important;
+    }
+    .grey.lighten-5,
+    .grey.lighten-4,
+    .grey.lighten-3,
+    .grey.lighten-2 {
+        background-color: rgba(255, 255, 255, 0.1) !important;
+    }
+    .red--text {
+        color: #ff7a7a !important;
+    }
+    .gds-crumbs .v-icon.v-icon {
+        color: var(--gds-muted);
+    }
+}
+
+// the quick action button sits low, under the artwork
+.v-speed-dial.gds-fab {
+    bottom: 6px;
+    .v-speed-dial__list ~ .v-btn,
+    > .v-btn {
+        width: 44px;
+        height: 44px;
+        background-color: var(--gds-accent) !important;
+    }
+}
+
+// dashboard banner and quiet details in the dark
+html[data-theme="dark"] {
+    .v-application .dash2-top {
+        background: linear-gradient(115deg, #1c1115 0%, #5c1620 60%, #931f2c 100%);
+        .dash2-sub {
+            color: #f1d3d7;
+        }
+    }
+    .v-application .dash2-quick.v-btn {
+        background: #fff !important;
+        color: #a8101d !important;
+        .v-icon {
+            color: #a8101d;
+        }
+    }
+    // the old table and list rules colour plain text dark green
+    .v-application .dash2 a:not(.v-btn),
+    .v-application .dash2 b,
+    .v-application .dash2 strong,
+    .v-application .dash2 span:not([class*="--text"]):not(.v-chip__content) {
+        color: inherit;
+    }
+    .v-application .dash2 svg text {
+        fill: var(--gds-muted);
+    }
+    .v-application .dash2 svg line {
+        stroke: var(--gds-line);
+    }
+    // status chips keep readable text on their tints
+    .v-application .v-chip.green.lighten-5,
+    .v-application .v-chip.green.lighten-4 {
+        color: #8fe3a4 !important;
+    }
+    .v-application .v-chip.amber.lighten-5,
+    .v-application .v-chip.amber.lighten-4,
+    .v-application .v-chip.orange.lighten-5,
+    .v-application .v-chip.orange.lighten-4 {
+        color: #ffcb74 !important;
+    }
+    .v-application .v-chip.blue.lighten-5,
+    .v-application .v-chip.blue.lighten-4 {
+        color: #9fd0ff !important;
+    }
+    .v-application .v-chip.grey.lighten-5,
+    .v-application .v-chip.grey.lighten-4,
+    .v-application .v-chip.grey.lighten-3,
+    .v-application .v-chip.grey.lighten-2 {
+        color: var(--gds-text) !important;
+    }
+    .v-application .v-progress-linear__determinate.green,
+    .v-application .v-progress-linear__determinate.primary {
+        background-color: var(--gds-accent) !important;
+    }
+    .v-application .v-progress-linear__background.green {
+        background-color: var(--gds-line) !important;
+    }
+    // the "page not found" screen stays a light card
+    .v-application .gs-err {
+        border-radius: 16px;
+        h1,
+        h2,
+        p {
+            color: #1e2b22;
+        }
+    }
+}
+
+// pale panels and leftover green actions
+html[data-theme="dark"] .v-application {
+    .gds-steps__item span:not(.gds-steps__badge) {
+        color: var(--gds-text);
+    }
+    .v-input--switch,
+    .v-input--checkbox {
+        .v-label {
+            color: var(--gds-text) !important;
+        }
+    }
+    [class*="price"] .v-input__slot {
+        background: var(--gds-field) !important;
+    }
+    .v-btn.success:not(.v-btn--outlined):not(.v-btn--text) {
+        background-color: var(--gds-accent) !important;
+    }
+}
+
+// request columns turn red with the rest
+html[data-theme="dark"] .v-application .dash2 svg {
+    stop:first-of-type {
+        stop-color: #f0646f;
+    }
+    stop:last-of-type {
+        stop-color: #a51825;
+    }
+    g > polygon:first-of-type {
+        fill: #86121d;
+    }
+    g > polygon:nth-of-type(2) {
+        fill: #ff9aa2;
+    }
+    text {
+        fill: var(--gds-muted) !important;
+    }
+}
+
+// page header icon stands on its own, as drawn
+.v-application .gds-header .gds-header__icon {
+    background: transparent !important;
+    .v-icon {
+        font-size: 36px !important;
+        color: var(--gds-accent) !important;
+    }
+}
+html[data-theme="dark"] {
+    .v-application .gds-header .gds-header__icon .v-icon {
+        color: #fff !important;
+    }
+    // the green logo turns red; its white lettering is unaffected
+    .gds-sb .gds-sb__logo {
+        filter: hue-rotate(215deg) saturate(1.5);
+    }
+    .v-application .gds-topbar .gds-topbar__avatar .v-avatar.green.lighten-5 {
+        background-color: #f3d4d8 !important;
+        .gds-topbar__initials {
+            color: #7d0f1a !important;
+        }
+    }
+    .v-application .gds-steps__badge {
+        color: #fff;
+        background: #4a4e5b;
+    }
+    .v-application .gds-steps__item.is-done .gds-steps__badge {
+        background: var(--gds-accent);
+    }
+}
+html[data-theme="dark"] .v-application .gds-header .v-avatar.gds-header__icon.green.lighten-5 {
+    background-color: transparent !important;
+}

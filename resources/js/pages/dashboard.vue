@@ -40,7 +40,7 @@ export default {
 }
 */
 .db-container {
-  background: white;
+  background: var(--gds-surface);
   border: 1px whitesmoke solid;
   display: flex;
   align-content: center;

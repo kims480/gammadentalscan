@@ -574,7 +574,7 @@ export default {
 <style lang="scss" scoped>
 .gds-pf-label {
   font-size: 0.8125rem;
-  color: rgba(0, 0, 0, 0.6);
+  color: var(--gds-muted);
   margin-block-end: 6px;
 }
 .gds-pf-seg {

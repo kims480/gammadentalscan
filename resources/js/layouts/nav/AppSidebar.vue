@@ -26,10 +26,12 @@
       @touchstart.passive="onTouchStart"
       @touchend.passive="onTouchEnd"
     >
-      <!-- brand strip (drawer only: the header carries the logo on desktop) -->
-      <div v-if="!desktop" class="gds-sb__brand">
-        <img class="gds-sb__logo" src="/landing/logo-light.svg" alt="Gamma Dental Scan" height="34" />
-        <v-tooltip bottom>
+      <!-- brand strip -->
+      <div class="gds-sb__brand">
+        <router-link :to="{ name: 'home' }" aria-label="Gamma Dental Scan" @click.native="onNavigate()">
+          <img class="gds-sb__logo" src="/landing/logo-light.svg" alt="Gamma Dental Scan" height="46" />
+        </router-link>
+        <v-tooltip v-if="!desktop" bottom>
           <template v-slot:activator="{ on, attrs }">
             <v-btn
               ref="closeBtn"

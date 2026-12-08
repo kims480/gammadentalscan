@@ -120,14 +120,14 @@ export default {
 }
 .perm-picker__count {
   font-size: 13px;
-  color: rgba(0, 0, 0, 0.6);
+  color: var(--gds-muted);
 }
 .perm-group {
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  border: 1px solid var(--gds-line);
   border-radius: 12px;
   padding: 8px 12px 10px;
   margin-bottom: 10px;
-  background: #fafdfa;
+  background: var(--gds-tint);
 }
 .perm-group__head {
   display: flex;

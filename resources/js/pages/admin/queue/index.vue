@@ -33,7 +33,7 @@
                 <b>{{ t.name }}</b>
                 <small>{{ t.scheduled_at.slice(11) }}<template v-if="t.service"> &middot; {{ t.service }}</template><template v-if="t.room"> &middot; {{ t.room }}</template></small>
               </span>
-              <v-icon v-if="t.notified_at" small title="Patient was messaged" color="green">mdi-message-check-outline</v-icon>
+              <v-icon v-if="t.notified_at" small title="Patient was messaged" color="green">mdi-message-text-outline</v-icon>
             </div>
             <div class="d-flex flex-wrap align-center mt-1" style="gap: 2px">
               <v-btn v-if="t.status === 'waiting'" x-small depressed color="green darken-2" dark @click="set(t, 'called')">Call</v-btn>
@@ -263,7 +263,7 @@ export default {
   min-height: 260px;
 }
 .queue-token {
-  border: 1px solid #e0e9e3;
+  border: 1px solid var(--gds-line);
   border-left: 4px solid #ffb300;
   border-radius: 10px;
   padding: 8px 10px;
@@ -272,7 +272,7 @@ export default {
 .queue-token--called,
 .queue-token--serving {
   border-left-color: #1e88e5;
-  background: #f3f8fe;
+  background: rgba(30, 136, 229, 0.1);
 }
 .queue-token--done {
   border-left-color: #2e7d32;
@@ -285,7 +285,7 @@ export default {
 .queue-token__code {
   font-size: 22px;
   font-weight: 800;
-  color: #16331f;
+  color: var(--gds-text);
   margin-right: 12px;
 }
 .queue-token__who b,
@@ -294,6 +294,6 @@ export default {
   line-height: 1.3;
 }
 .queue-token__who small {
-  color: #62776a;
+  color: var(--gds-muted);
 }
 </style>

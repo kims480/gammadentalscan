@@ -853,7 +853,7 @@ export default {
   max-width: none;
 }
 .gdv-card {
-  background: #fff;
+  background: var(--gds-surface);
   border: 1px solid #e3ebe4;
   border-radius: 16px;
   box-shadow: 0 1px 3px rgba(19, 128, 18, 0.06);
@@ -1047,11 +1047,11 @@ a.gdv-person__name:hover {
 .gdv-chip--tooth {
   padding: 2px 9px;
   font-size: 12px;
-  background: #fff;
+  background: var(--gds-surface);
   font-weight: 600;
 }
 .gdv-chip--delivery {
-  background: #fff;
+  background: var(--gds-surface);
   border-color: #81c784;
 }
 .gdv-none {

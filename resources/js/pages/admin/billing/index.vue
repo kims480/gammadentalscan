@@ -400,7 +400,7 @@ export default {
     display: block;
     height: 100%;
     border-radius: 8px;
-    background: #2e7d50;
+    background: var(--gds-accent);
   }
 }
 .bill-filters {
@@ -416,7 +416,7 @@ export default {
   flex: 0 1 170px;
 }
 .bill-box {
-  border: 1px solid #e2e8e4;
+  border: 1px solid var(--gds-line);
   border-radius: 12px;
   padding: 12px;
 }
@@ -427,7 +427,7 @@ export default {
   }
 }
 .bill-table__head td {
-  color: #5b675f;
+  color: var(--gds-muted);
   font-size: 0.75rem;
 }
 .bill-sums {
@@ -440,7 +440,7 @@ export default {
   }
   .is-sum {
     font-size: 1rem;
-    border-top: 1px solid #e2e8e4;
+    border-top: 1px solid var(--gds-line);
   }
 }
 .bill-table {
@@ -448,7 +448,7 @@ export default {
   border-collapse: collapse;
   td {
     padding: 6px 0;
-    border-bottom: 1px solid #edf1ee;
+    border-bottom: 1px solid var(--gds-line);
   }
   td {
     border-width: 0 0 1px !important;
@@ -464,7 +464,7 @@ export default {
   align-items: center;
   gap: 12px;
   padding: 4px 10px;
-  border: 1px solid #e2e8e4;
+  border: 1px solid var(--gds-line);
   border-radius: 12px;
   margin-bottom: 4px;
   &.is-void {

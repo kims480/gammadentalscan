@@ -80,11 +80,9 @@
             <span v-else class="grey--text">-</span>
           </template>
           <template #item.gender="{ item }">
-            <gds-chip
-              v-if="item.gender"
-              :variant="item.gender === 'Male' ? 'info' : 'warn'"
-              :label="item.gender"
-            />
+            <v-chip v-if="item.gender" small dark class="gds-pt-gender" :color="item.gender === 'Male' ? '#1976d2' : '#e8710a'">
+              {{ item.gender }}
+            </v-chip>
             <span v-else class="grey--text">-</span>
           </template>
 
@@ -106,7 +104,7 @@
       :fullscreen="$vuetify.breakpoint.xsOnly"
     >
       <v-card v-if="editOpen && editItem" class="gds-pt-dialog">
-        <v-toolbar flat dense color="white" class="gds-pt-dialog__bar">
+        <v-toolbar flat dense class="gds-pt-dialog__bar">
           <v-toolbar-title class="gds-h2">Edit patient</v-toolbar-title>
           <v-spacer />
           <v-btn icon aria-label="Close" title="Close" @click="editOpen = false">
@@ -133,7 +131,7 @@ import QuickProfile from "@/components/people/QuickProfile.vue";
 import PatientForm from "./add.vue";
 
 const ADMIN_ROLES = ["SUPER_ADMIN", "DEVELOPER", "ADMIN"];
-const COLORS = ["#138012", "#2e7d32", "#00897b", "#1e88e5", "#6d4c41", "#8e24aa", "#fb8c00"];
+const AVATAR = "#1b6e31";
 
 const initialsOf = (s) => {
   const parts = String(s || "").trim().split(/\s+/).filter(Boolean);
@@ -199,8 +197,8 @@ export default {
     },
     rowActions() {
       return [
-        { key: "view", icon: "mdi-account-details-outline", label: "Open profile" },
-        { key: "edit", icon: "mdi-pencil-outline", label: "Edit" },
+        { key: "view", icon: "mdi-account-multiple-outline", label: "Open profile", color: "#2e9e4a" },
+        { key: "edit", icon: "mdi-pencil-outline", label: "Edit", color: "#2e9e4a" },
         {
           key: "delete",
           icon: "mdi-trash-can-outline",
@@ -260,7 +258,7 @@ export default {
             doctor: p.user ? p.user.name : "",
             doctorId: p.user ? p.user.id : null,
             initials: initialsOf(p.name_en || p.name_ar),
-            color: COLORS[(p.id || 0) % COLORS.length],
+            color: AVATAR,
           }));
           if (!this.pickedId && this.$vuetify.breakpoint.mdAndUp && this.items.length) this.pickedId = this.items[0].id;
         })
@@ -339,9 +337,13 @@ export default {
   }
   &__ar {
     font-size: 0.8125rem;
-    color: rgba(0, 0, 0, 0.6);
+    color: var(--gds-muted);
     overflow-wrap: anywhere;
   }
+}
+.gds-pt-gender {
+  min-width: 70px;
+  justify-content: center;
 }
 .gds-pt-avatar {
   flex: 0 0 auto;
@@ -353,7 +355,7 @@ export default {
   text-decoration: none;
   overflow-wrap: anywhere;
   &:hover {
-    color: #138012;
+    color: var(--gds-accent);
     text-decoration: underline;
   }
 }
@@ -363,6 +365,6 @@ export default {
   flex: 1 1 200px;
 }
 .gds-pt-dialog__bar {
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  border-bottom: 1px solid var(--gds-line);
 }
 </style>

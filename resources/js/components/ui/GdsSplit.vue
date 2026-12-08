@@ -136,7 +136,7 @@ export default {
       padding-block: 2px;
     }
     > tbody > tr.is-picked {
-      background: #e7f2eb !important;
+      background: var(--gds-picked) !important;
       box-shadow: inset 3px 0 0 #1e6b3f;
     }
   }

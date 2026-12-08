@@ -2,7 +2,6 @@
   <v-app class="app-admin-wrap layout-sidebar-large clearfix">
     <component
       :is="forceLayoutIfNotLoggedIn"
-      class="green lighten-5"
     ></component>
     <!--<router-view></router-view>-->
     <template v-if="show">

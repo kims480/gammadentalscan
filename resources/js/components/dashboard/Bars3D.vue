@@ -113,6 +113,6 @@ export default {
 }
 .b3d__value {
   text-align: end;
-  color: #16331f;
+  color: var(--gds-text);
 }
 </style>

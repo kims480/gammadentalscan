@@ -18,7 +18,7 @@
           <v-icon size="16" class="gds-tab__icon">{{ t.icon }}</v-icon>
           <span class="gds-tab__text">{{ t.title }}</span>
         </button>
-        <button v-if="closable" type="button" class="gds-tab__close" :aria-label="'Close ' + t.title" @click="close(t.key)">
+        <button v-if="closable && t.name !== 'home'" type="button" class="gds-tab__close" :aria-label="'Close ' + t.title" @click="close(t.key)">
           <v-icon size="14">mdi-close</v-icon>
         </button>
       </div>
@@ -31,7 +31,7 @@
     <!-- every tab in one list: the way to reach them on small screens -->
     <v-menu offset-y :left="!$vuetify.rtl" max-height="70vh" max-width="320" min-width="260">
       <template v-slot:activator="{ on, attrs }">
-        <button type="button" class="gds-tabs__all" v-bind="attrs" :aria-label="'All open tabs (' + tabs.length + ')'" v-on="on">
+        <button type="button" class="gds-tabs__all" :class="{ 'is-extra': !overflow }" v-bind="attrs" :aria-label="'All open tabs (' + tabs.length + ')'" v-on="on">
           <span>{{ tabs.length }}</span>
           <v-icon dark size="18">mdi-chevron-down</v-icon>
         </button>
@@ -98,7 +98,7 @@ export default {
       return buildMenu(Array.isArray(roles) ? roles : []);
     },
     tabs() {
-      return tabsState.list.map((t) => Object.assign({ key: t.key, fullPath: t.route.fullPath }, this.describe(t.route)));
+      return tabsState.list.map((t) => Object.assign({ key: t.key, name: t.route.name, fullPath: t.route.fullPath }, this.describe(t.route)));
     },
     // closing the dashboard when it is the only tab would just reopen it
     closable() {
@@ -279,6 +279,11 @@ export default {
   padding-inline: 8px 4px;
   background: rgba(255, 255, 255, 0.14);
   font-size: 0.82rem;
+}
+@media (min-width: 960px) {
+  .gds-topbar .gds-tabs .gds-tabs__all.is-extra {
+    display: none;
+  }
 }
 // the logo gives its room to the tabs, and on narrow screens the list button is enough
 @media (max-width: 1263px) {

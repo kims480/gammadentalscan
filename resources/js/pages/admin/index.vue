@@ -48,7 +48,7 @@
                 <v-col cols="12" md="7">
                     <v-card class="rounded-lg" elevation="1" height="100%">
                         <v-card-text class="text-center py-8">
-                            <v-icon size="64" color="green darken-2">mdi-hand-wave-outline</v-icon>
+                            <v-icon size="64" color="green darken-2">mdi-hand</v-icon>
                             <div class="text-h6 mt-3">Welcome to Gamma Dental Scan</div>
                             <p class="grey--text text--darken-1 mt-2 mb-4">
                                 {{ isCashier ? "Take payments, give discounts and send insurance claims from Billing." : "Your account does not have clinical access yet. You can review your notifications and manage your profile here." }}
@@ -465,9 +465,9 @@ export default {
     min-width: 0;
     min-height: 260px;
     padding: 8px 12px 10px;
-    border: 1px solid #e0e9e3;
+    border: 1px solid var(--gds-line);
     border-radius: 14px;
-    background: #fff;
+    background: var(--gds-surface);
     box-shadow: 0 6px 18px rgba(20, 50, 35, 0.07);
     > header {
         display: flex;
@@ -478,11 +478,11 @@ export default {
             margin: 0;
             font-size: 14px;
             font-weight: 700;
-            color: #16331f;
+            color: var(--gds-text);
             white-space: nowrap;
         }
         small {
-            color: #6b7f73;
+            color: var(--gds-muted);
             font-size: 11px;
         }
     }
@@ -500,7 +500,7 @@ export default {
     padding: 24px 8px;
     text-align: center;
     font-size: 12px;
-    color: #6b7f73;
+    color: var(--gds-muted);
 }
 .dash2-row {
     box-sizing: border-box;
@@ -511,14 +511,14 @@ export default {
     width: 100%;
     padding: 5px 4px;
     border: 0;
-    border-bottom: 1px solid #eef3f0;
+    border-bottom: 1px solid var(--gds-line);
     background: transparent;
     text-align: start;
-    color: #1d2f24 !important;
+    color: var(--gds-text) !important;
     text-decoration: none !important;
     cursor: pointer;
     &:hover {
-        background: #f3f8f5;
+        background: var(--gds-tint);
     }
     i {
         flex: 0 0 4px;
@@ -559,7 +559,7 @@ export default {
     }
     small {
         font-size: 11px;
-        color: #6b7f73;
+        color: var(--gds-muted);
     }
 }
 .dash2-row .v-chip {

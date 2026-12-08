@@ -2,7 +2,7 @@
   <div class="gds-shell" :class="shellClasses">
     <!-- no href="#...": the document has a <base>, a hash link would reload the app -->
     <button type="button" class="gds-skip" @click="skipToContent">{{ $t("nav.ui.skipToContent") }}</button>
-    <TopNav />
+    <TopNav :class="sbClass" />
     <AppSidebar v-if="isAuth" />
 
     <v-main class="main-content-wrap gds-main" :class="sbClass">
@@ -43,7 +43,7 @@
           <template v-slot:activator="{ on, attrs }">
             <v-btn
               v-model="fab"
-              color="green darken-3"
+              color="primary"
               dark
               fab
               v-bind="attrs"
@@ -111,6 +111,7 @@ import { navState, watchViewport } from "@/layouts/nav/navState";
 import { toggleLocale } from "@/layouts/nav/lang";
 import { quickActions } from "@/layouts/menuConfig";
 import TabPane from "@/layouts/nav/TabPane";
+import { applyTheme } from "@/layouts/theme";
 import { tabsState, startTabs, syncTab, clearTabs } from "@/layouts/nav/tabs";
 
 // One shell for every signed-in layout (admin + doctor): header, sidebar,
@@ -159,10 +160,12 @@ export default {
     },
   },
   created() {
+    applyTheme(this);
     this.stopViewport = watchViewport();
     startTabs(this.$router, this.$store.state.loggedInUserID);
   },
   beforeDestroy() {
+    applyTheme(this, false);
     if (this.stopViewport) this.stopViewport();
     if (!this.$store.getters.isAuth) clearTabs(); // signed out
   },

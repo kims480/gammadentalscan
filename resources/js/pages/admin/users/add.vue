@@ -358,6 +358,6 @@ export default {
 .pw-meter__label {
   font-size: 12px;
   min-width: 56px;
-  color: rgba(0, 0, 0, 0.6);
+  color: var(--gds-muted);
 }
 </style>

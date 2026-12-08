@@ -5,27 +5,8 @@
 // =============================================================================
 
 :root {
-    --gds-bg: #ffffff;
-    --gds-surface: #ffffff;
-    --gds-text: #17211b;
-    --gds-muted: #5b675f;
-    --gds-line: #e2e8e4;
-    --gds-tint: #f6f9f7; // table heads, hover, quiet panels
     --gds-radius: 16px;
     --gds-radius-sm: 12px;
-    --gds-shadow: 0 1px 2px rgba(16, 40, 26, 0.05);
-    --gds-shadow-hover: 0 2px 6px rgba(16, 40, 26, 0.08), 0 10px 24px rgba(16, 40, 26, 0.08);
-}
-
-// ---- white page --------------------------------------------------------------
-.v-application,
-.v-application .gds-shell,
-.layout-sidebar-large .gds-shell .main-content-wrap.gds-main,
-.layout-sidebar-large .gds-shell .gds-footer {
-    background: #fff !important;
-}
-body {
-    background: #fff;
 }
 
 // ---- type: the old global rules made every <span> extra bold -------------------
@@ -56,11 +37,6 @@ body {
     .gds-card .gds-card,
     .gds-card .v-card.v-sheet {
         box-shadow: none !important;
-    }
-    .gds-formcard__head,
-    .gds-factions,
-    .gds-mcard__actions {
-        background: #fff;
     }
     .v-dialog > .v-card,
     .v-dialog > form > .v-card,
@@ -97,7 +73,7 @@ body {
         }
     }
     .v-btn--outlined {
-        border-color: #c5d0c9;
+        border-color: var(--gds-field-line);
     }
 }
 
@@ -109,7 +85,7 @@ body {
             border-radius: var(--gds-radius-sm) !important;
         }
         &:not(.v-input--has-state):not(.v-input--is-focused) fieldset {
-            border-color: #cbd5ce;
+            border-color: var(--gds-field-line);
         }
         &.v-input--is-focused fieldset {
             border-width: 2px;
@@ -120,7 +96,7 @@ body {
         border-radius: var(--gds-radius-sm) !important;
     }
     .v-text-field--solo > .v-input__control > .v-input__slot {
-        border: 1px solid #cbd5ce;
+        border: 1px solid var(--gds-field-line);
         box-shadow: none !important;
     }
     .v-label {
@@ -130,9 +106,9 @@ body {
     .form-control,
     .custom-select {
         min-height: 40px;
-        border: 1px solid #cbd5ce;
+        border: 1px solid var(--gds-field-line);
         border-radius: var(--gds-radius-sm);
-        background-color: #fff;
+        background-color: var(--gds-surface);
         &:focus {
             border-color: var(--v-primary-base);
             box-shadow: 0 0 0 1px var(--v-primary-base);
@@ -163,7 +139,7 @@ body {
     > tbody > tr > td {
         border-left: 0 !important;
         border-right: 0 !important;
-        border-bottom: 1px solid #edf1ee !important;
+        border-bottom: 1px solid var(--gds-line) !important;
     }
     > tbody > tr:last-child > td {
         border-bottom: 0 !important;
@@ -299,7 +275,6 @@ body {
         gap: 4px 10px;
         padding: 2px 10px;
         margin-bottom: 4px;
-        background: #fff;
     }
     .perm-group__head {
         min-height: 32px;

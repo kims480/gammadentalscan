@@ -105,7 +105,7 @@ export default {
 }
 .c3d__axis {
   font-size: 10px;
-  fill: #6b7f73;
+  fill: var(--gds-muted);
 }
 .c3d__value {
   font-size: 11px;

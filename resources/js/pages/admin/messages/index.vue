@@ -231,7 +231,7 @@ export default {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    border-inline-end: 1px solid rgba(0, 0, 0, 0.08);
+    border-inline-end: 1px solid var(--gds-line);
     max-height: 70vh;
 }
 .msg-list__tools {

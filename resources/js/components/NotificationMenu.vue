@@ -174,7 +174,7 @@ export default {
 
 <style lang="scss">
 .notification-menu-content {
-    background: #fff !important;
+    background: var(--gds-surface) !important;
     border-radius: 8px;
     z-index: 1000 !important;
 }
@@ -184,7 +184,7 @@ export default {
     max-height: 70vh;
     display: flex;
     flex-direction: column;
-    background: #fff !important;
+    background: var(--gds-surface) !important;
     overflow: hidden;
     border-radius: 8px;
 }

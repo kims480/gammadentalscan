@@ -4,7 +4,7 @@
       v-if="!readonly"
       :input-value="value"
       label="Calculate price"
-      color="green darken-2"
+      color="primary"
       dense
       hide-details
       class="mt-0 mb-2"
@@ -32,11 +32,11 @@ export default {
 
 <style>
 .gds-price {
-  border: 1px solid #d5e2da;
+  border: 1px solid var(--gds-line);
   border-radius: 12px;
   padding: 10px 12px;
   margin-bottom: 12px;
-  background: #fbfdfc;
+  background: var(--gds-tint);
 }
 /* in the side summary a long list scrolls inside the box and the total stays in view */
 .gds-sticky .gds-price {
@@ -50,7 +50,7 @@ export default {
 .gds-sticky .gds-price .pbd__total {
   position: sticky;
   bottom: 0;
-  background: #fbfdfc;
+  background: var(--gds-tint);
   padding-bottom: 6px;
 }
 </style>

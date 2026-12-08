@@ -1204,7 +1204,7 @@ export default {
 
   /* ---------- step card ---------- */
   .gds-step {
-    background: #fff;
+    background: var(--gds-surface);
     border: 1px solid var(--gds-line);
     border-radius: 20px;
     padding: 20px;
@@ -1376,7 +1376,7 @@ export default {
     gap: 12px;
     min-height: 52px;
     padding: 10px 14px;
-    background: #fff;
+    background: var(--gds-surface);
     border: 1.5px solid var(--gds-line);
     border-radius: 14px;
     position: relative;
@@ -1408,7 +1408,7 @@ export default {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      background: #fff;
+      background: var(--gds-surface);
       transition: all 0.15s;
     }
     &.is-on .gds-opt__check {
@@ -1454,7 +1454,7 @@ export default {
       height: 20px;
       border-radius: 50%;
       border: 1.5px solid #c3d8c3;
-      background: #fff;
+      background: var(--gds-surface);
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -1550,7 +1550,7 @@ export default {
       font: inherit;
       font-weight: 600;
       color: var(--gds-primary);
-      background: #fff;
+      background: var(--gds-surface);
       border: 1.5px solid var(--gds-line);
       border-radius: 12px;
       cursor: pointer;
@@ -1603,7 +1603,7 @@ export default {
     align-items: center;
     justify-content: center;
     gap: 3px;
-    background: #fff;
+    background: var(--gds-surface);
     color: #66786a;
     border: 1.5px solid var(--gds-line);
     border-radius: 10px;
@@ -1654,9 +1654,9 @@ export default {
     align-items: center;
     gap: 12px;
     padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
-    background: #fff;
+    background: var(--gds-surface);
     border-top: 1px solid var(--gds-line);
-    box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.08);
+    box-shadow: 0 -6px 18px var(--gds-line);
     &__info {
       display: flex;
       flex-direction: column;
@@ -1851,7 +1851,7 @@ export default {
 }
 /* bottom sheet / dialogs render outside .gds-nr (teleported) */
 .gds-sheet {
-  background: #fff;
+  background: var(--gds-surface);
   border-radius: 20px 20px 0 0 !important;
   max-height: 88vh;
   .gds-sheet__card {
@@ -2019,14 +2019,15 @@ export default {
     align-items: center;
     gap: 6px;
     padding: 5px 12px 5px 6px;
-    border: 1px solid #cbd5ce;
+    border: 1px solid var(--gds-field-line);
     border-radius: 999px;
-    background: #fff;
+    background: var(--gds-surface);
+    color: var(--gds-text);
     font-size: 0.8125rem;
     cursor: pointer;
     &.is-active {
-      border-color: #1e6b3f;
-      background: #e7f2eb;
+      border-color: var(--gds-accent);
+      background: var(--gds-soft);
       font-weight: 600;
     }
   }
@@ -2037,11 +2038,11 @@ export default {
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    background: #e2e8e4;
+    background: var(--gds-line);
     font-size: 0.6875rem;
   }
   .gds-steps__item.is-done .gds-steps__badge {
-    background: #2e7d50;
+    background: var(--gds-accent);
   }
   .gds-steps__nav {
     display: flex;
