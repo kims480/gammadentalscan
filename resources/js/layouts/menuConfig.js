@@ -81,6 +81,13 @@ export const MENU = [
         match: ["doctor-show", "admin-doctors-name"]
     },
     {
+        id: "queue",
+        icon: "mdi-ticket-confirmation-outline",
+        label: "nav.item.queue",
+        roles: ADMIN_ROLES,
+        to: { name: "queue" }
+    },
+    {
         id: "access",
         icon: "mdi-shield-account-outline",
         label: "nav.item.administration",
@@ -114,6 +121,16 @@ export const MENU = [
                 label: "nav.item.integrations",
                 roles: OWNER_ROLES,
                 to: { name: "integrations" }
+            },
+            {
+                id: "content",
+                icon: "mdi-bullhorn-outline",
+                label: "nav.item.content",
+                children: [
+                    { id: "content-services", icon: "mdi-tooth-outline", label: "nav.item.services", to: { name: "services" } },
+                    { id: "content-offers", icon: "mdi-tag-outline", label: "nav.item.offers", to: { name: "offers" } },
+                    { id: "content-rating", icon: "mdi-star-circle-outline", label: "nav.item.points", to: { name: "points" }, match: ["points-crud"] }
+                ]
             },
             {
                 id: "storage-settings",
@@ -172,46 +189,6 @@ export const MENU = [
             }
         ]
     },
-    {
-        id: "content",
-        icon: "mdi-bullhorn-outline",
-        label: "nav.item.content",
-        roles: OWNER_ROLES,
-        children: [
-            {
-                id: "content-services",
-                icon: "mdi-tooth-outline",
-                label: "nav.item.services",
-                to: { name: "services" }
-            },
-            {
-                id: "content-offers",
-                icon: "mdi-tag-outline",
-                label: "nav.item.offers",
-                to: { name: "offers" }
-            },
-            {
-                id: "content-points",
-                icon: "mdi-star-circle-outline",
-                label: "nav.item.points",
-                children: [
-                    {
-                        id: "content-rating",
-                        icon: "mdi-star-outline",
-                        label: "nav.item.rating",
-                        to: { name: "points" }
-                    },
-                    {
-                        id: "content-points-manager",
-                        icon: "mdi-cog-outline",
-                        label: "nav.item.pointsManager",
-                        to: { name: "points-crud" }
-                    }
-                ]
-            }
-        ]
-    },
-
     // ---- doctors -----------------------------------------------------------
     {
         id: "my-cases",
@@ -256,6 +233,14 @@ export const MENU = [
                 to: { name: "doctor-add-patient" }
             }
         ]
+    },
+    {
+        id: "doctor-rewards",
+        icon: "mdi-gift-outline",
+        label: "nav.item.myRewards",
+        roles: DOCTOR_ROLES,
+        notRoles: ADMIN_ROLES,
+        to: { name: "doctor-rewards" }
     },
     {
         id: "doctor-notifications",

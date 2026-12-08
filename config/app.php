@@ -67,6 +67,9 @@ return [
     |
     */
 
+    // where the clinic is: the queue's "today" and the waiting-room clock
+    'clinic_timezone' => env('CLINIC_TIMEZONE', 'Asia/Muscat'),
+
     'timezone' => 'UTC',
 
     /*

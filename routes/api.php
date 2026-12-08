@@ -87,6 +87,37 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/admin/roles', 'Api\RolesController@index');
     Route::put('/admin/roles/{role}/members', 'Api\RolesController@member');
 
+    // ---- Content & growth: services, offers, points, ratings ----
+    Route::get('/content/services', 'Api\ContentController@services');
+    Route::post('/content/services', 'Api\ContentController@saveService');
+    Route::put('/content/services/{id}', 'Api\ContentController@saveService');
+    Route::delete('/content/services/{id}', 'Api\ContentController@deleteService');
+    Route::put('/content/currency', 'Api\ContentController@saveCurrency');
+    Route::get('/content/offers', 'Api\ContentController@offers');
+    Route::post('/content/offers', 'Api\ContentController@saveOffer');
+    Route::put('/content/offers/{id}', 'Api\ContentController@saveOffer');
+    Route::delete('/content/offers/{id}', 'Api\ContentController@deleteOffer');
+    Route::post('/content/offers/{id}/announce', 'Api\ContentController@announceOffer');
+    Route::get('/loyalty', 'Api\LoyaltyController@overview');
+    Route::get('/loyalty/mine', 'Api\LoyaltyController@mine');
+    Route::put('/loyalty/rules', 'Api\LoyaltyController@saveRules');
+    Route::post('/loyalty/points', 'Api\LoyaltyController@adjust');
+    Route::post('/loyalty/rewards', 'Api\LoyaltyController@saveReward');
+    Route::put('/loyalty/rewards/{id}', 'Api\LoyaltyController@saveReward');
+    Route::delete('/loyalty/rewards/{id}', 'Api\LoyaltyController@deleteReward');
+    Route::post('/loyalty/rewards/{id}/redeem', 'Api\LoyaltyController@redeem');
+    Route::put('/loyalty/ratings/{id}', 'Api\LoyaltyController@publishRating');
+    Route::match(['get', 'post'], '/loyalty/requests/{requestId}/rating', 'Api\LoyaltyController@rateRequest');
+
+    // ---- Reception queue (tokens) ----
+    Route::get('/queue', 'Api\QueueController@index');
+    Route::post('/queue', 'Api\QueueController@store');
+    Route::post('/queue/next', 'Api\QueueController@next');
+    Route::put('/queue/{id}', 'Api\QueueController@update');
+    Route::put('/queue/{id}/status', 'Api\QueueController@status');
+    Route::post('/queue/{id}/notify', 'Api\QueueController@notify');
+    Route::delete('/queue/{id}', 'Api\QueueController@destroy');
+
     // ---- Share result files ----
     Route::get('/results/share-info', 'Api\ResultShareController@info');
     Route::post('/results/share', 'Api\ResultShareController@share');

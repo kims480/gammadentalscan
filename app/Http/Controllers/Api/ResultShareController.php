@@ -4,9 +4,11 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Patient;
+use App\Models\Rating;
 use App\Models\ScanRequests;
 use App\Models\ScanResults;
 use App\Models\User;
+use App\Services\Loyalty;
 use App\Services\Messaging;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -101,13 +103,30 @@ class ResultShareController extends Controller
         return response()->json($out);
     }
 
+    /** The recipient rates the service from the shared page (signed link; one rating per request). */
+    public function rate(Request $request, $requestId)
+    {
+        $scan = ScanRequests::findOrFail((int) $requestId);
+        $data = $request->validate(['stars' => 'required|integer|min:1|max:5', 'comment' => 'nullable|string|max:500']);
+        $patient = (int) $scan->getRawOriginal('patient_id');
+        Rating::updateOrCreate(['request_id' => $scan->id, 'source' => 'patient'], $data + ['patient_id' => $patient, 'published' => false]);
+        if ($patient) Loyalty::award(['patient_id' => $patient], $scan->id, 'rating', Loyalty::rules()['patient_rating'], 'Rated ' . $scan->rq_num);
+        return redirect(URL::temporarySignedRoute('results.shared', now()->addDays(self::DAYS), ['requestId' => $scan->id, 'f' => $request->query('f'), 'thanks' => 1]));
+    }
+
     /** Public, signed and expiring: the page the recipient opens. */
     public function page(Request $request, $requestId)
     {
         $scan = ScanRequests::findOrFail((int) $requestId);
         $ids = array_filter(array_map('intval', explode(',', (string) $request->query('f'))));
         $files = ScanResults::where('request_id', $scan->id)->whereIn('id', $ids)->get();
-        return response()->view('share.results', ['rqNum' => $scan->rq_num, 'files' => $files])
+        return response()->view('share.results', [
+            'rqNum' => $scan->rq_num,
+            'files' => $files,
+            'rating' => Rating::where('request_id', $scan->id)->where('source', 'patient')->first(),
+            'rateUrl' => URL::temporarySignedRoute('results.rate', now()->addDays(self::DAYS), ['requestId' => $scan->id, 'f' => $request->query('f')]),
+            'thanks' => $request->query('thanks') !== null,
+        ])
             ->header('X-Robots-Tag', 'noindex, nofollow')
             ->header('Referrer-Policy', 'no-referrer')
             ->header('Cache-Control', 'no-store');

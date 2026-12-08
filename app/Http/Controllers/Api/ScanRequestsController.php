@@ -321,6 +321,9 @@ class ScanRequestsController extends Controller
         $scanStatus->save();
 
         \App\Services\ScanRequestNotifier::statusChanged($scanRequests, $request->user());
+        if (in_array($request['status'], ['Done', 'Delivered'], true)) {
+            \App\Services\Loyalty::completed($scanRequests);
+        }
 
         return response()->json(
             [

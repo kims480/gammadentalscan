@@ -160,3 +160,6 @@ Route::match(['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS'], '/files-gateway', func
 
 // The page a recipient of shared result files opens (signed, expiring).
 Route::get('/shared/results/{requestId}', 'Api\ResultShareController@page')->middleware('signed')->name('results.shared');
+Route::post('/shared/results/{requestId}', 'Api\\ResultShareController@rate')->middleware('signed')->withoutMiddleware('web')->name('results.rate');
+// Waiting-room screen (token numbers only), opened from Patient queue with a signed link.
+Route::get('/queue/display', 'Api\\QueueController@display')->middleware('signed')->withoutMiddleware('web')->name('queue.display');

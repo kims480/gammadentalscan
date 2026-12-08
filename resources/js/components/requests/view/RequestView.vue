@@ -316,6 +316,7 @@
             </div>
           </section>
 
+          <rate-request v-if="isDoctorOnly && (statusId === 4 || statusId === 5)" :request-id="req.id" />
           <results-panel
             :results="results"
             :can-manage="isAdmin"
@@ -362,6 +363,7 @@
 import StatusStepper from "./StatusStepper.vue";
 import TeethReadOnly from "./TeethReadOnly.vue";
 import ResultsPanel from "./ResultsPanel.vue";
+import RateRequest from "./RateRequest.vue";
 import {
   PURPOSES,
   TWO_D,
@@ -397,7 +399,7 @@ const ADMIN_ROLES = ["SUPER_ADMIN", "DEVELOPER", "ADMIN"];
 
 export default {
   name: "RequestView",
-  components: { StatusStepper, TeethReadOnly, ResultsPanel },
+  components: { StatusStepper, TeethReadOnly, ResultsPanel, RateRequest },
   props: {
     // numeric id or RQ number
     requestId: { type: [Number, String], required: true },

@@ -34,6 +34,16 @@
         @empty
             <p>These files are no longer available.</p>
         @endforelse
+        <form class="file" method="post" action="{{ $rateUrl }}" style="display:block">
+            <b>{{ $thanks ? 'Thank you for your rating!' : 'How was our service?' }}</b>
+            <div style="margin:8px 0">
+                @for ($i = 1; $i <= 5; $i++)
+                    <label style="margin-right:10px"><input type="radio" name="stars" value="{{ $i }}" required {{ optional($rating)->stars === $i ? 'checked' : '' }}> {{ $i }} ★</label>
+                @endfor
+            </div>
+            <textarea name="comment" maxlength="500" rows="2" style="width:100%;box-sizing:border-box" placeholder="Comment (optional)">{{ optional($rating)->comment }}</textarea>
+            <button type="submit" class="btn" style="border:0;margin-top:8px;cursor:pointer;background:#1e6b3c;color:#fff;padding:7px 16px;border-radius:8px">Send rating</button>
+        </form>
         <p class="note">This private link expires automatically. Please do not forward it to people who should not see these files.</p>
     </main>
 </body>

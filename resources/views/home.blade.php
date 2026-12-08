@@ -183,6 +183,8 @@
             </div>
         </section>
 
+        @include('parts.growth')
+
         {{-- SCAN VIEWER (sticky, scroll-driven 3D) --}}
         <section class="viewer" id="viewer">
             <div class="viewer__pin">

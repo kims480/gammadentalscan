@@ -320,7 +320,7 @@ const routes = [
             import(
                 /* webpackChunkName: 'admin-services' */ "@/pages/admin/services/index.vue"
             ),
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
         name: "services"
     },
     {
@@ -329,7 +329,7 @@ const routes = [
             import(
                 /* webpackChunkName: 'admin-offers' */ "@/pages/admin/offers/index.vue"
             ),
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
         name: "offers"
     },
     {
@@ -338,7 +338,7 @@ const routes = [
             import(
                 /* webpackChunkName: 'admin-rating' */ "@/pages/admin/points/index.vue"
             ),
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
         name: "points"
     },
     {
@@ -349,6 +349,12 @@ const routes = [
             ),
         meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
         name: "storage"
+    },
+    {
+        path: "/admin/queue",
+        component: () => import(/* webpackChunkName: 'admin-queue' */ "@/pages/admin/queue/index.vue"),
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
+        name: "queue"
     },
     {
         path: "/admin/roles",
@@ -421,6 +427,12 @@ const routes = [
                     ),
                 meta: { guard: ["SUPER_ADMIN", "DOCTOR", "DEVELOPER"] },
                 name: "doctor-notifications"
+            },
+            {
+                path: "rewards",
+                component: () => import(/* webpackChunkName: 'doctor-rewards' */ "@/pages/doctors/rewards.vue"),
+                meta: { guard: ["SUPER_ADMIN", "DOCTOR", "DEVELOPER"] },
+                name: "doctor-rewards"
             },
             {
                 path: "new-case",

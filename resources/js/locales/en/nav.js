@@ -53,6 +53,8 @@ export default {
         administration: "Administration",
         integrations: "Integrations",
         roles: "Roles",
+        queue: "Patient queue",
+        myRewards: "My rewards",
         storageSettings: "Storage settings",
         communication: "Communication",
         notifications: "Notifications",
