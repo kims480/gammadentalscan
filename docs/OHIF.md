@@ -12,11 +12,11 @@ Doctors and staff open a DICOM study from a request page: **Results and files ->
 | DICOM index (one row per image) | table `dicom_instances` |
 | Header reader (no extra library) | `app/Support/DicomHeader.php` |
 | API | `app/Http/Controllers/Api/DicomController.php` |
-| Uploader / buttons | `S3Uploader.vue` (DICOM checkbox), `ResultsAdmin.vue` (Drive: "Save as DICOM study"), `ResultsPanel.vue` (studies list, View in OHIF) |
+| Uploader / buttons | `DirectUploader.vue` (DICOM checkbox), `ResultsAdmin.vue` (Drive: "Save as DICOM study"), `ResultsPanel.vue` (studies list, View in OHIF) |
 
 ## How a study is opened
 
-1. Files are stored in Amazon S3 (`dicom/<request>/...`) or on Google Drive.
+1. Files are stored in Amazon S3, on the hosting server or the clinic file server (`dicom/<request>/...`), or on Google Drive.
 2. `POST /api/dicom/register` reads each file's first bytes, parses the DICOM header and stores the attributes OHIF needs.
 3. "View in OHIF" calls `GET /api/dicom/viewer-url`, which checks the user may see the request (staff, or the doctor who referred it)
    and returns `/ohif/viewer/dicomjson?url=<signed manifest URL>`.

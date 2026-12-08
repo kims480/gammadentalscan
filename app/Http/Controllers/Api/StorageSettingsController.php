@@ -23,6 +23,11 @@ class StorageSettingsController extends Controller
                 'bucket' => config('filesystems.disks.s3.bucket') ?: null,
                 'region' => config('filesystems.disks.s3.region') ?: null,
             ],
+            'server' => ['configured' => true],
+            'onprem' => [
+                'configured' => ScanFileStorage::configured('onprem'),
+                'url' => config('services.scan_files.onprem_url') ?: null,
+            ],
         ];
     }
 
@@ -33,21 +38,20 @@ class StorageSettingsController extends Controller
 
     public function update(Request $request)
     {
-        $data = $request->validate(['driver' => 'required|in:gdrive,s3']);
-        if ($data['driver'] === 's3') {
-            [$ok, $message] = ScanFileStorage::test();
-            if (!$ok) {
-                return response()->json(['success' => false, 'message' => 'Cannot switch to S3: ' . $message], 422);
-            }
+        $data = $request->validate(['driver' => 'required|in:' . implode(',', ScanFileStorage::DRIVERS)]);
+        $label = ScanFileStorage::LABELS[$data['driver']];
+        [$ok, $message] = ScanFileStorage::test($data['driver']);
+        if (!$ok) {
+            return response()->json(['success' => false, 'message' => 'Cannot switch to ' . $label . ': ' . $message], 422);
         }
         ScanFileStorage::setDriver($data['driver']);
-        $label = $data['driver'] === 's3' ? 'Amazon S3' : 'Google Drive';
         return response()->json($this->payload() + ['message' => 'New uploads will now use ' . $label . '.']);
     }
 
-    public function test()
+    public function test(Request $request)
     {
-        [$ok, $message] = ScanFileStorage::test();
+        $data = $request->validate(['driver' => 'required|in:' . implode(',', ScanFileStorage::DRIVERS)]);
+        [$ok, $message] = ScanFileStorage::test($data['driver']);
         return response()->json(['success' => $ok, 'message' => $message], $ok ? 200 : 422);
     }
 }

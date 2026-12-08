@@ -75,11 +75,11 @@
                   v-on="on"
                 >
                   <v-icon left small>mdi-open-in-new</v-icon>
-                  <span class="d-none d-sm-inline">{{ f.storage === "s3" ? "Open file" : "Open in Google Drive" }}</span>
+                  <span class="d-none d-sm-inline">{{ onDrive(f) ? "Open in Google Drive" : "Open file" }}</span>
                   <span class="d-sm-none">Open</span>
                 </v-btn>
               </template>
-              <span>{{ f.storage === "s3" ? "Open file" : "Open in Google Drive" }}</span>
+              <span>{{ onDrive(f) ? "Open in Google Drive" : "Open file" }}</span>
             </v-tooltip>
             <v-tooltip bottom>
               <template v-slot:activator="{ on, attrs }">
@@ -99,7 +99,7 @@
               <span>Download</span>
             </v-tooltip>
             <template v-if="canManage">
-              <v-tooltip bottom v-if="driveState === 'ready' && f.storage !== 's3'">
+              <v-tooltip bottom v-if="driveState === 'ready' && onDrive(f)">
                 <template v-slot:activator="{ on, attrs }">
                   <v-btn icon small aria-label="Share with link" v-bind="attrs" v-on="on" @click="grant(f)">
                     <v-icon small>mdi-fingerprint</v-icon>
@@ -107,7 +107,7 @@
                 </template>
                 <span>Allow anyone with the link to view</span>
               </v-tooltip>
-              <v-tooltip bottom v-if="driveState === 'ready' && f.storage !== 's3'">
+              <v-tooltip bottom v-if="driveState === 'ready' && onDrive(f)">
                 <template v-slot:activator="{ on, attrs }">
                   <v-btn icon small aria-label="Stop link sharing" v-bind="attrs" v-on="on" @click="revoke(f)">
                     <v-icon small color="orange darken-2">mdi-link-variant-off</v-icon>
@@ -158,7 +158,7 @@
       </div>
 
       <div v-if="canManage && showAdmin" class="mt-4 no-print">
-        <s3-uploader v-if="storageDriver === 's3'" :id="requestId" @saved="saved" />
+        <direct-uploader v-if="storageDriver !== 'gdrive'" :id="requestId" :storage="storageDriver" @saved="saved" />
         <results-admin
           v-else
           ref="admin"
@@ -181,7 +181,7 @@ export default {
   components: {
     // loaded only for admins that open the upload tools (pulls in the Google API code)
     ResultsAdmin: () => import("./ResultsAdmin.vue"),
-    S3Uploader: () => import("./S3Uploader.vue"),
+    DirectUploader: () => import("./DirectUploader.vue"),
   },
   props: {
     results: { type: Array, default: () => [] },
@@ -194,7 +194,8 @@ export default {
   },
   computed: {
     storageName() {
-      return this.storageDriver === "s3" ? "to Amazon S3" : "to Google Drive";
+      const names = { gdrive: "to Google Drive", s3: "to Amazon S3", server: "to the hosting server", onprem: "to the clinic file server" };
+      return names[this.storageDriver];
     },
   },
   created() {
@@ -204,12 +205,15 @@ export default {
       ServicesConst.myApiClient
         .get("storage-settings")
         .then((res) => {
-          this.storageDriver = res.data.driver === "s3" ? "s3" : "gdrive";
+          this.storageDriver = res.data.driver || "gdrive";
         })
         .catch(() => {});
     }
   },
   methods: {
+    onDrive(f) {
+      return !f.storage || f.storage === "gdrive";
+    },
     saved() {
       this.loadDicom();
       this.$emit("refresh");

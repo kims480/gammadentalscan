@@ -55,8 +55,8 @@ class ScanResults extends Model
      */
     public function getDownloadLinkAttribute()
     {
-        if ($this->storage === 's3') {
-            return \App\Services\ScanFileStorage::presignGet((string) $this->s3_key, (string) $this->file_name, true);
+        if ($this->storage && $this->storage !== 'gdrive') {
+            return \App\Services\ScanFileStorage::presignGet($this->storage, (string) $this->s3_key, (string) $this->file_name, true);
         }
         return "https://drive.google.com/uc?id={$this->file_id}&export=download";
     }
@@ -67,8 +67,8 @@ class ScanResults extends Model
      */
     public function getViewLinkAttribute()
     {
-        if ($this->storage === 's3') {
-            return \App\Services\ScanFileStorage::presignGet((string) $this->s3_key, (string) $this->file_name, false);
+        if ($this->storage && $this->storage !== 'gdrive') {
+            return \App\Services\ScanFileStorage::presignGet($this->storage, (string) $this->s3_key, (string) $this->file_name, false);
         }
         return "https://drive.google.com/file/d/{$this->file_id}/preview?usp=drivesdk";
     }

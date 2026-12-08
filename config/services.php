@@ -32,6 +32,13 @@ return [
 
     // Google Drive DICOM viewing: an API key (Drive API enabled, restricted to this site) lets OHIF read
     // files that are shared as "anyone with the link". Leave empty when only Amazon S3 is used.
+    // Scan files kept on the hosting server, or on the clinic's own file server (see onprem-gateway/).
+    'scan_files' => [
+        'root' => env('SCAN_FILES_PATH', storage_path('app/scan-files')),
+        'onprem_url' => env('ONPREM_URL'),
+        'onprem_secret' => env('ONPREM_SECRET'),
+    ],
+
     'google_drive' => [
         'api_key' => env('GOOGLE_DRIVE_API_KEY'),
     ],

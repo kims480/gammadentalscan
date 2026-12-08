@@ -47,92 +47,69 @@ class ScanResultsController extends Controller
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Link files picked from Google Drive to a request (staff only).
      *
      * @param  \Illuminate\Http\Request  $request
      * @return \Illuminate\Http\Response
      */
     public function store(Request $request)
     {
-        if (is_array($request->requestFiles) && count($request->requestFiles) == 1) {
-            $item = $request->requestFiles[0];
-            $scanRequest = ScanResults::firstOrCreate(
-
-                ['file_id' => $item['id']],
+        $this->authorizeStaff();
+        $files = array_filter((array) $request->requestFiles, function ($f) {
+            return is_array($f) && !empty($f['id']) && !empty($f['name']);
+        });
+        if (!$files || !ScanRequests::whereKey((int) $request->request_id)->exists()) {
+            return response()->json(['message' => 'Choose at least one file to save.', 'success' => false], HttpFoundationResponse::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        $saved = null;
+        foreach ($files as $item) {
+            $saved = ScanResults::firstOrCreate(
+                ['file_id' => $item['id'], 'request_id' => (int) $request->request_id],
                 [
-                    // 'file_id' => $item['id'],
-                    'file_name' => $item['name'],
-                    'request_id' => $request->request_id,
-                    'file_categ' => $request->file_categ['id'],
-                    'folder_id' => $request->folder_id,
-                    'file_ext' => pathinfo($item['name'], PATHINFO_EXTENSION),
+                    // the columns are fixed-width: long names would otherwise fail the insert
+                    'file_name' => mb_substr($item['name'], 0, 60),
+                    'file_categ' => $this->categoryId($request->file_categ),
+                    'folder_id' => mb_substr((string) $request->folder_id, 0, 60),
+                    'file_ext' => mb_substr(pathinfo($item['name'], PATHINFO_EXTENSION), 0, 10),
                     'uploaded_by' => Auth::user()->id,
-                    'comment' => $request->comment,
+                    'comment' => mb_substr((string) $request->comment, 0, 100),
                 ]
             );
-            if ($scanRequest) {
-                $scanStatus = ScanStatus::updateOrCreate(
-                    ['Action_id' => 4],
-                    [
-                        'Action_id' => "Done",
-                        'scan_request_id' => $request->request_id,
-                        'Action_by' => Auth::user()->id,
-                        // 'created_at' => date_format(date_create(), 'U = Y-m-d H:i:s')
-                    ]
-                );
-                $scanStatus->save();
-            }
-            return response()->json(['message' => 'File Saved successfully', 'success' => true, 'data' => $scanRequest, 'status' => $scanStatus], HttpFoundationResponse::HTTP_CREATED);
         }
-        if (is_array($request->requestFiles) && count($request->requestFiles) > 1) {
-            foreach ($request->requestFiles as $sFile) {
-                $scanRequest = ScanResults::firstOrCreate(
-                    ['file_id' => $sFile['id']],
-                    [
-                        // 'file_id' => json_encode($sFile)['id'],
-                        'file_name' => $sFile['name'],
-                        'request_id' => $request->request_id,
-                        'file_categ' => $request->file_categ['id'],
-                        'folder_id' => $request->folder_id,
-                        'file_ext' => pathinfo($sFile['name'], PATHINFO_EXTENSION),
-                        'uploaded_by' => Auth::user()->id,
-                        'comment' => $request->comment,
-                    ]
-                );
-            }
-            if ($scanRequest) {
-                $permission = [
-                    [
-                        'Action_id' => 3, //insert has no acces for mutators //create Model::create -- has access to mutator 'Action_id' => 'On-Process',
-                        'scan_request_id' => $request->request_id,
-                        'Action_by' => Auth::user()->id,
-                        'created_at' => date("Y-m-d H:i:s"),
-                        'updated_at' => date("Y-m-d H:i:s")
-                    ],
-                    [
-                        'Action_id' => 4,
-                        'scan_request_id' => $request->request_id,
-                        'Action_by' => Auth::user()->id,
-                        'created_at' => date("Y-m-d H:i:s"),
-                        'updated_at' => date("Y-m-d H:i:s")
-                    ]
-                ];
-                $scanStatus = ScanStatus::insert($permission);
-                // $scanStatus->save();
-            }
-            return response()->json(['message' => 'Files Saved successfully', 'success' => true, 'data' => $scanRequest, 'status' => $scanStatus], HttpFoundationResponse::HTTP_CREATED);
-        }
-
-        return response()->json(['message' => 'Error Saving files', 'success' => false, 'data' => $request->requestFiles], HttpFoundationResponse::HTTP_NOT_ACCEPTABLE);
+        $status = $this->markDone((int) $request->request_id);
+        $message = count($files) === 1 ? 'File Saved successfully' : 'Files Saved successfully';
+        return response()->json(['message' => $message, 'success' => true, 'data' => $saved, 'status' => $status], HttpFoundationResponse::HTTP_CREATED);
     }
 
+    /** The category may arrive as {id, ...}, as an id, or not at all (nothing picked). */
+    private function categoryId($categ)
+    {
+        $id = is_array($categ) ? ($categ['id'] ?? null) : $categ;
+        return is_numeric($id) ? (int) $id : null;
+    }
+
+    /** One "Done" entry in this request's history. */
+    private function markDone(int $requestId)
+    {
+        return ScanStatus::updateOrCreate(
+            ['scan_request_id' => $requestId, 'Action_id' => 4],
+            ['Action_id' => 4, 'Action_by' => Auth::user()->id]
+        );
+    }
+
+    private function authorizeStaff()
+    {
+        // doctors may view results; only staff add or remove them
+        abort_unless(Auth::user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN']), 403, 'Not allowed.');
+    }
 
     /**
-     * S3 step 1: hand the browser a short-lived presigned PUT URL per file (the bucket stays private).
+     * Direct upload step 1 (S3, hosting server or clinic file server): a short-lived signed PUT URL per file.
      */
-    public function s3Presign(Request $request)
+    public function uploadPresign(Request $request)
     {
         $this->authorizeUpload();
+        $driver = ScanFileStorage::driver();
         $data = $request->validate([
             'request_id' => 'required|integer|exists:scan_requests,id',
             'files' => 'required|array|min:1|max:50',
@@ -143,37 +120,38 @@ class ScanResultsController extends Controller
         foreach ($data['files'] as $f) {
             $key = ScanFileStorage::newKey((int) $data['request_id'], $f['name']);
             $type = $f['type'] ?? null;
-            $out[] = ['name' => $f['name'], 'key' => $key, 'content_type' => $type ?: 'application/octet-stream', 'url' => ScanFileStorage::presignPut($key, $type)];
+            $out[] = ['name' => $f['name'], 'key' => $key, 'content_type' => $type ?: 'application/octet-stream'] + ScanFileStorage::presignPut($driver, $key, $type);
         }
-        return response()->json(['success' => true, 'files' => $out]);
+        return response()->json(['success' => true, 'storage' => $driver, 'files' => $out]);
     }
 
     /**
-     * S3 step 2: after the browser uploaded the files, link them to the request.
+     * Direct upload step 2: after the browser uploaded the files, link them to the request.
      */
-    public function s3Save(Request $request)
+    public function uploadSave(Request $request)
     {
         $this->authorizeUpload();
         $data = $request->validate([
             'request_id' => 'required|integer|exists:scan_requests,id',
-            'file_categ' => 'required',
+            'file_categ' => 'nullable',
+            'storage' => 'required|in:s3,server,onprem',
             'comment' => 'nullable|string|max:100',
             'files' => 'required|array|min:1|max:50',
             'files.*.key' => 'required|string|max:500',
             'files.*.name' => 'required|string|max:255',
         ]);
-        $categ = is_array($data['file_categ']) ? ($data['file_categ']['id'] ?? null) : $data['file_categ'];
+        $categ = $this->categoryId($data['file_categ'] ?? null);
         $prefix = 'scan-results/' . (int) $data['request_id'] . '/';
         $saved = [];
         foreach ($data['files'] as $f) {
             // only keys this request's presign could have issued, and only objects that really arrived
-            if (strpos($f['key'], $prefix) !== 0 || strpos($f['key'], '..') !== false || !ScanFileStorage::exists($f['key'])) {
+            if (strpos($f['key'], $prefix) !== 0 || strpos($f['key'], '..') !== false || !ScanFileStorage::exists($data['storage'], $f['key'])) {
                 return response()->json(['success' => false, 'message' => 'File "' . $f['name'] . '" was not found in storage. Upload it again.'], 422);
             }
-            $saved[] = ScanResults::firstOrCreate(['file_id' => 's3:' . substr(md5($f['key']), 0, 20)], [
-                'storage' => 's3',
+            $saved[] = ScanResults::firstOrCreate(['file_id' => 'f:' . substr(md5($f['key']), 0, 20)], [
+                'storage' => $data['storage'],
                 's3_key' => $f['key'],
-                'size' => ScanFileStorage::size($f['key']),
+                'size' => ScanFileStorage::size($data['storage'], $f['key']),
                 'file_name' => substr($f['name'], 0, 60),
                 'request_id' => $data['request_id'],
                 'file_categ' => $categ,
@@ -182,19 +160,15 @@ class ScanResultsController extends Controller
                 'comment' => $data['comment'] ?? null,
             ]);
         }
-        $now = date('Y-m-d H:i:s');
-        ScanStatus::insert([
-            ['Action_id' => 3, 'scan_request_id' => $data['request_id'], 'Action_by' => Auth::user()->id, 'created_at' => $now, 'updated_at' => $now],
-            ['Action_id' => 4, 'scan_request_id' => $data['request_id'], 'Action_by' => Auth::user()->id, 'created_at' => $now, 'updated_at' => $now],
-        ]);
+        $this->markDone((int) $data['request_id']);
         return response()->json(['success' => true, 'message' => count($saved) . ' file(s) saved to this request.', 'data' => $saved], HttpFoundationResponse::HTTP_CREATED);
     }
 
     private function authorizeUpload()
     {
-        // doctors may view results; only staff upload
-        abort_unless(Auth::user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN']), 403, 'Not allowed.');
-        abort_unless(ScanFileStorage::driver() === 's3' && ScanFileStorage::s3Configured(), 409, 'Amazon S3 storage is not active.');
+        $this->authorizeStaff();
+        $driver = ScanFileStorage::driver();
+        abort_unless($driver !== 'gdrive' && ScanFileStorage::configured($driver), 409, 'Direct upload is not active: Google Drive is the selected storage.');
     }
 
     /**
@@ -249,6 +223,7 @@ class ScanResultsController extends Controller
      */
     public function destroy($id)
     {
+        $this->authorizeStaff();
         //\
         $result = ScanResults::find($id);
 
@@ -264,6 +239,7 @@ class ScanResultsController extends Controller
      */
     public function force_destroy($id)
     {
+        $this->authorizeStaff();
         //
         $result = ScanResults::find($id);
 
@@ -281,6 +257,7 @@ class ScanResultsController extends Controller
      */
     public function restore($id)
     {
+        $this->authorizeStaff();
         //
         $result = ScanResults::find($id);
 

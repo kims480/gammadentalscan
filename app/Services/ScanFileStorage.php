@@ -3,18 +3,24 @@
 namespace App\Services;
 
 use App\Models\AppSetting;
+use App\Support\FileGateway;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 /**
- * Where scan result files are kept: Google Drive (browser-side, legacy) or Amazon S3.
- * S3 transfers go straight between the browser and the bucket through short-lived presigned URLs,
- * so large scans never pass through the web server. The bucket stays private.
+ * Where scan result files are kept. Google Drive is handled in the browser; the other three are
+ * "object" storages the browser talks to directly through short-lived signed URLs:
+ *   s3     - a private Amazon S3 bucket
+ *   server - a private folder on the hosting server (served by /files-gateway)
+ *   onprem - the clinic's own file server running onprem-gateway/
  */
 class ScanFileStorage
 {
     const SETTING = 'storage_driver';
-    const DRIVERS = ['gdrive', 's3'];
+    const DRIVERS = ['gdrive', 's3', 'server', 'onprem'];
+    const OBJECT_DRIVERS = ['s3', 'server', 'onprem'];
+    const LABELS = ['gdrive' => 'Google Drive', 's3' => 'Amazon S3', 'server' => 'Hosting server', 'onprem' => 'Clinic file server'];
 
     public static function driver(): string
     {
@@ -31,48 +37,80 @@ class ScanFileStorage
         AppSetting::write(self::SETTING, $driver);
     }
 
-    /** True when the S3 credentials, region and bucket are present in the server .env. */
     public static function s3Configured(): bool
     {
         $c = config('filesystems.disks.s3');
         return !empty($c['key']) && !empty($c['secret']) && !empty($c['region']) && !empty($c['bucket']);
     }
 
-    protected static function client()
+    public static function configured(string $driver): bool
+    {
+        if ($driver === 's3') return self::s3Configured();
+        if ($driver === 'onprem') {
+            return !empty(config('services.scan_files.onprem_url')) && strlen((string) config('services.scan_files.onprem_secret')) >= 32;
+        }
+        return true;
+    }
+
+    public static function newKey(int $requestId, string $filename, string $folder = 'scan-results'): string
+    {
+        $safe = preg_replace('/[^A-Za-z0-9._-]+/', '_', basename($filename));
+        $safe = trim(substr($safe, -120), '._') ?: 'file';
+        if (preg_match(FileGateway::BLOCKED, $safe)) $safe .= '.txt';
+        return $folder . '/' . $requestId . '/' . Str::uuid() . '-' . $safe;
+    }
+
+    /** The folder behind the "hosting server" storage (outside the web root). */
+    public static function gateway(): FileGateway
+    {
+        return new FileGateway(config('services.scan_files.root'), self::serverSecret());
+    }
+
+    private static function serverSecret(): string
+    {
+        return hash_hmac('sha256', 'scan-files', (string) config('app.key'));
+    }
+
+    private static function gatewayUrl(string $driver, string $method, string $key, int $minutes, string $name = '', bool $download = false): string
+    {
+        [$base, $secret] = $driver === 'server'
+            ? [url('/files-gateway'), self::serverSecret()]
+            : [(string) config('services.scan_files.onprem_url'), (string) config('services.scan_files.onprem_secret')];
+        return FileGateway::url($base, $secret, $method, $key, $minutes * 60, $name, $download);
+    }
+
+    private static function client()
     {
         return Storage::disk('s3')->getClient();
     }
 
-    protected static function bucket(): string
+    private static function bucket(): string
     {
         return config('filesystems.disks.s3.bucket');
     }
 
-    public static function newKey(int $requestId, string $filename): string
+    /** @return array ['url' => ..., 'chunked' => bool]  chunked uploads append &offset=&total= to the URL */
+    public static function presignPut(string $driver, string $key, ?string $contentType, int $minutes = 240): array
     {
-        $safe = preg_replace('/[^A-Za-z0-9._-]+/', '_', basename($filename));
-        $safe = trim(substr($safe, -120), '._') ?: 'file';
-        return 'scan-results/' . $requestId . '/' . Str::uuid() . '-' . $safe;
-    }
-
-    public static function presignPut(string $key, ?string $contentType, int $minutes = 60): string
-    {
+        if ($driver !== 's3') return ['url' => self::gatewayUrl($driver, 'PUT', $key, $minutes), 'chunked' => true];
         $cmd = self::client()->getCommand('PutObject', [
             'Bucket' => self::bucket(),
             'Key' => $key,
             'ContentType' => $contentType ?: 'application/octet-stream',
         ]);
-        return (string) self::client()->createPresignedRequest($cmd, '+' . $minutes . ' minutes')->getUri();
+        return ['url' => (string) self::client()->createPresignedRequest($cmd, '+' . $minutes . ' minutes')->getUri(), 'chunked' => false];
     }
 
-    public static function presignGet(string $key, string $name, bool $download, int $minutes = 15): ?string
+    public static function presignGet(string $driver, string $key, string $name, bool $download, int $minutes = 15): ?string
     {
-        if (!self::s3Configured()) return null;
+        if (!in_array($driver, self::OBJECT_DRIVERS, true) || !self::configured($driver)) return null;
         try {
+            $ascii = Str::ascii($name) ?: 'file';
+            if ($driver !== 's3') return self::gatewayUrl($driver, 'GET', $key, $minutes, $ascii, $download);
             $cmd = self::client()->getCommand('GetObject', [
                 'Bucket' => self::bucket(),
                 'Key' => $key,
-                'ResponseContentDisposition' => ($download ? 'attachment' : 'inline') . '; filename="' . addcslashes(Str::ascii($name) ?: 'file', '"\\') . '"',
+                'ResponseContentDisposition' => ($download ? 'attachment' : 'inline') . '; filename="' . addcslashes($ascii, '"\\') . '"',
             ]);
             return (string) self::client()->createPresignedRequest($cmd, '+' . $minutes . ' minutes')->getUri();
         } catch (\Throwable $e) {
@@ -80,41 +118,84 @@ class ScanFileStorage
         }
     }
 
-    public static function exists(string $key): bool
+    /** Size in bytes, or null when the file is not there (or the storage cannot be reached). */
+    public static function size(string $driver, string $key): ?int
     {
         try {
-            return Storage::disk('s3')->exists($key);
-        } catch (\Throwable $e) {
-            return false;
-        }
-    }
-
-    public static function size(string $key): ?int
-    {
-        try {
-            return Storage::disk('s3')->size($key);
+            if ($driver === 's3') return Storage::disk('s3')->size($key);
+            if (!FileGateway::validKey($key)) return null;
+            if ($driver === 'server') {
+                $path = self::gateway()->path($key);
+                return is_file($path) ? filesize($path) : null;
+            }
+            $r = Http::timeout(30)->head(self::gatewayUrl($driver, 'GET', $key, 5));
+            return $r->successful() ? (int) $r->header('Content-Length') : null;
         } catch (\Throwable $e) {
             return null;
         }
     }
 
-    /** Writes, reads back and deletes a tiny object; returns [ok, message]. */
-    public static function test(): array
+    public static function exists(string $driver, string $key): bool
     {
-        if (!self::s3Configured()) {
-            return [false, 'AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION and AWS_BUCKET must be set in the server .env.'];
+        return self::size($driver, $key) !== null;
+    }
+
+    /** The first $bytes of a stored file. */
+    public static function readHead(string $driver, string $key, int $bytes): string
+    {
+        if ($driver === 's3') {
+            return (string) self::client()->getObject(['Bucket' => self::bucket(), 'Key' => $key, 'Range' => 'bytes=0-' . ($bytes - 1)])['Body'];
+        }
+        if ($driver === 'server') {
+            $data = FileGateway::validKey($key) ? @file_get_contents(self::gateway()->path($key), false, null, 0, $bytes) : false;
+            if ($data === false) throw new \RuntimeException('File not found on the server.');
+            return $data;
+        }
+        $r = Http::withHeaders(['Range' => 'bytes=0-' . ($bytes - 1)])->timeout(60)->get(self::gatewayUrl($driver, 'GET', $key, 5));
+        if (!$r->successful()) throw new \RuntimeException('The clinic file server did not return the file (' . $r->status() . ').');
+        return $r->body();
+    }
+
+    private static function human(float $bytes): string
+    {
+        return $bytes >= 1073741824 ? round($bytes / 1073741824, 1) . ' GB' : round($bytes / 1048576) . ' MB';
+    }
+
+    /** Writes, reads back and deletes a tiny file; returns [ok, message]. */
+    public static function test(string $driver): array
+    {
+        if ($driver === 'gdrive') return [true, 'Google Drive is checked when you sign in on the upload screen.'];
+        if (!self::configured($driver)) {
+            return [false, $driver === 's3'
+                ? 'AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION and AWS_BUCKET must be set in the server .env.'
+                : 'ONPREM_URL and ONPREM_SECRET (32 characters or more) must be set in the server .env.'];
         }
         $key = 'connection-test/' . Str::uuid() . '.txt';
         try {
-            $disk = Storage::disk('s3');
-            $disk->put($key, 'ok');
-            $back = $disk->get($key);
-            $disk->delete($key);
-            return $back === 'ok'
-                ? [true, 'Connected to bucket ' . self::bucket() . ' (' . config('filesystems.disks.s3.region') . ').']
-                : [false, 'The test file could not be read back.'];
+            if ($driver === 's3') {
+                $disk = Storage::disk('s3');
+                $disk->put($key, 'ok');
+                $back = $disk->get($key);
+                $disk->delete($key);
+                $where = 'bucket ' . self::bucket() . ' (' . config('filesystems.disks.s3.region') . ')';
+            } elseif ($driver === 'server') {
+                $path = self::gateway()->path($key);
+                if (!is_dir(dirname($path))) mkdir(dirname($path), 0750, true);
+                file_put_contents($path, 'ok');
+                $back = file_get_contents($path);
+                unlink($path);
+                $free = @disk_free_space(config('services.scan_files.root'));
+                $where = 'the hosting server folder' . ($free ? ' (' . self::human($free) . ' free on the disk; your plan quota may be lower)' : '');
+            } else {
+                $put = Http::timeout(20)->withBody('ok', 'application/octet-stream')->put(self::gatewayUrl($driver, 'PUT', $key, 5));
+                if (!$put->successful()) return [false, 'The clinic file server refused to write (HTTP ' . $put->status() . '). Check ONPREM_SECRET and folder permissions.'];
+                $back = Http::timeout(20)->get(self::gatewayUrl($driver, 'GET', $key, 5))->body();
+                Http::timeout(20)->delete(self::gatewayUrl($driver, 'DELETE', $key, 5));
+                $where = 'the clinic file server';
+            }
+            return $back === 'ok' ? [true, 'Connected to ' . $where . '.'] : [false, 'The test file could not be read back.'];
         } catch (\Throwable $e) {
-            return [false, 'S3 error: ' . $e->getMessage()];
+            return [false, self::LABELS[$driver] . ' error: ' . $e->getMessage()];
         }
     }
 }

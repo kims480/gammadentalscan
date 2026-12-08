@@ -48,10 +48,10 @@
             <ul class="storage-option__list">
               <li v-for="line in o.lines" :key="line">{{ line }}</li>
             </ul>
-            <div v-if="o.id === 's3'" class="mt-3">
-              <v-chip v-if="s3.configured" small label color="green lighten-5" text-color="green darken-3">
+            <div v-if="o.id !== 'gdrive'" class="mt-3">
+              <v-chip v-if="info(o.id).configured" small label color="green lighten-5" text-color="green darken-3">
                 <v-icon left x-small>mdi-check-circle-outline</v-icon>
-                Credentials found - {{ s3.bucket }} ({{ s3.region }})
+                {{ readyText(o.id) }}
               </v-chip>
               <v-chip v-else small label color="orange lighten-5" text-color="orange darken-3">
                 <v-icon left x-small>mdi-alert-outline</v-icon>
@@ -66,8 +66,8 @@
         <v-btn color="primary" depressed :loading="saving" :disabled="driver === saved" @click="save">
           <v-icon left>mdi-content-save-outline</v-icon>Save choice
         </v-btn>
-        <v-btn outlined :loading="testing" @click="test">
-          <v-icon left>mdi-connection</v-icon>Test S3 connection
+        <v-btn outlined :loading="testing" :disabled="driver === 'gdrive'" @click="test">
+          <v-icon left>mdi-connection</v-icon>Test connection
         </v-btn>
         <span v-if="driver !== saved" class="gds-caption">Unsaved change</span>
       </div>
@@ -93,6 +93,8 @@ export default {
       saved: "gdrive",
       driver: "gdrive",
       s3: { configured: false, bucket: null, region: null },
+      server: { configured: true },
+      onprem: { configured: false, url: null },
       result: null,
       options: [
         {
@@ -121,6 +123,32 @@ export default {
             "Files stay private and open through short-lived secure links",
           ],
         },
+        {
+          id: "server",
+          title: "Hosting server",
+          caption: "Files stay on the website's own server",
+          icon: "mdi-server",
+          color: "blue darken-3",
+          tint: "blue lighten-5",
+          lines: [
+            "No extra account or cost, nothing to set up",
+            "Uses the disk space of your hosting plan",
+            "Files stay private and open through short-lived secure links",
+          ],
+        },
+        {
+          id: "onprem",
+          title: "Clinic file server",
+          caption: "Files stay on a server inside Gamma Dental",
+          icon: "mdi-nas",
+          color: "teal darken-3",
+          tint: "teal lighten-5",
+          lines: [
+            "Your own disks, kept on the clinic premises",
+            "The server must be on and reachable over HTTPS",
+            "Doctors can only open files while it is online",
+          ],
+        },
       ],
     };
   },
@@ -132,6 +160,8 @@ export default {
       this.saved = d.driver;
       this.driver = d.driver;
       this.s3 = d.s3 || this.s3;
+      this.server = d.server || this.server;
+      this.onprem = d.onprem || this.onprem;
     },
     load() {
       this.loading = true;
@@ -145,6 +175,14 @@ export default {
         .finally(() => {
           this.loading = false;
         });
+    },
+    info(id) {
+      return this[id] || { configured: true };
+    },
+    readyText(id) {
+      if (id === "s3") return "Credentials found - " + this.s3.bucket + " (" + this.s3.region + ")";
+      if (id === "onprem") return this.onprem.url;
+      return "Ready to use";
     },
     choose(id) {
       this.driver = id;
@@ -174,7 +212,7 @@ export default {
       this.testing = true;
       this.result = null;
       ServicesConst.myApiClient
-        .post("storage-settings/test")
+        .post("storage-settings/test", { driver: this.driver })
         .then((res) => {
           this.result = { ok: true, message: res.data.message };
         })

@@ -1,8 +1,8 @@
 <template>
   <v-card outlined class="gdv-admin rounded-lg">
     <v-card-title class="subtitle-1 font-weight-medium py-2">
-      <v-icon left color="orange darken-3">mdi-aws</v-icon>
-      Upload results to Amazon S3
+      <v-icon left :color="target.color">{{ target.icon }}</v-icon>
+      Upload results to {{ target.name }}
       <v-spacer></v-spacer>
       <v-chip small label color="green darken-2" text-color="white">
         <v-icon left x-small>mdi-cloud-check-outline</v-icon>
@@ -73,13 +73,25 @@
 </template>
 
 <script>
-// Browser -> S3 upload with presigned URLs: the server only signs the request and later records the file.
+// Direct upload with signed URLs (Amazon S3, hosting server or clinic file server): the website only signs the
+// request and later records the file.
 import ServicesConst from "@/services/ServicesConst";
 
 export default {
-  name: "S3Uploader",
+  name: "DirectUploader",
   props: {
     id: { type: [Number, String], required: true },
+    storage: { type: String, required: true },
+  },
+  computed: {
+    target() {
+      const map = {
+        s3: { name: "Amazon S3", icon: "mdi-aws", color: "orange darken-3" },
+        server: { name: "the hosting server", icon: "mdi-server", color: "blue darken-3" },
+        onprem: { name: "the clinic file server", icon: "mdi-nas", color: "teal darken-3" },
+      };
+      return map[this.storage] || map.s3;
+    },
   },
   data() {
     return {
@@ -110,6 +122,19 @@ export default {
     message(e, fallback) {
       return (e && e.response && e.response.data && (e.response.data.message || e.response.data.error)) || fallback;
     },
+    // target: {url, chunked, content_type}. The hosting and clinic servers take the file in 5 MB pieces.
+    async send(target, file, type, onProgress) {
+      if (!target.chunked) return this.put(target.url, file, type, onProgress);
+      const step = 5 * 1024 * 1024;
+      let offset = 0;
+      do {
+        const piece = file.slice(offset, offset + step);
+        const url = target.url + "&offset=" + offset + "&total=" + file.size;
+        await this.put(url, piece, "application/octet-stream", (loaded) => onProgress(offset + loaded));
+        offset += piece.size;
+      } while (offset < file.size);
+      return null;
+    },
     put(url, file, type, onProgress) {
       return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
@@ -118,13 +143,14 @@ export default {
         xhr.upload.onprogress = (ev) => ev.lengthComputable && onProgress(ev.loaded);
         xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Upload rejected (" + xhr.status + ")")));
         xhr.onerror = () =>
-          reject(new Error("Could not reach S3. Check the bucket's CORS settings allow this website."));
+          reject(new Error("Could not reach " + this.target.name + ". Check it is online and allows this website (CORS)."));
         xhr.send(file);
       });
     },
     // DICOM: upload every file to storage, then let the server read the headers and index the study for OHIF.
     async uploadDicom(list) {
       const keys = [];
+      let storage = this.storage;
       const total = list.reduce((n, f) => n + f.size, 0) || 1;
       let done = 0;
       for (let i = 0; i < list.length; i += 50) {
@@ -133,15 +159,16 @@ export default {
           request_id: this.id,
           files: chunk.map((f) => ({ name: f.name })),
         });
+        storage = data.storage;
         let next = 0;
         const worker = async () => {
           while (next < chunk.length) {
             const k = next++;
             this.progressText = "Uploading " + (i + k + 1) + " of " + list.length;
-            await this.put(data.files[k].url, chunk[k], "application/dicom", () => {});
+            await this.send(data.files[k], chunk[k], "application/dicom", () => {});
             done += chunk[k].size;
             this.percent = Math.round((done / total) * 90);
-            keys.push({ storage: "s3", key: data.files[k].key, name: chunk[k].name });
+            keys.push({ storage: storage, key: data.files[k].key, name: chunk[k].name });
           }
         };
         await Promise.all([worker(), worker(), worker(), worker()]);
@@ -190,7 +217,7 @@ export default {
       this.percent = 0;
       this.progressText = "Preparing...";
       try {
-        const { data } = await ServicesConst.myApiClient.post("results/s3/presign", {
+        const { data } = await ServicesConst.myApiClient.post("results/upload/presign", {
           request_id: this.id,
           files: list.map((f) => ({ name: f.name, type: f.type || "application/octet-stream" })),
         });
@@ -201,15 +228,16 @@ export default {
           const f = list[i];
           const target = data.files[i];
           this.progressText = "Uploading " + (i + 1) + " of " + list.length + ": " + f.name;
-          await this.put(target.url, f, target.content_type, (loaded) => {
+          await this.send(target, f, target.content_type, (loaded) => {
             this.percent = Math.round(((done + loaded) / total) * 100);
           });
           done += f.size;
           saved.push({ key: target.key, name: f.name });
         }
         this.progressText = "Saving to the request...";
-        const res = await ServicesConst.myApiClient.post("results/s3/save", {
+        const res = await ServicesConst.myApiClient.post("results/upload/save", {
           request_id: this.id,
+          storage: data.storage,
           file_categ: this.categ,
           comment: this.comment || "",
           files: saved,

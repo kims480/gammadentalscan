@@ -350,6 +350,8 @@ export default {
       try {
         const res = await this.$store.dispatch("scanResult/getScanCategs");
         (res.scanCategs || []).forEach((categ) => this.fileCategItems.push(categ));
+        // select the real "General" item so the box is not shown empty
+        this.fileCateg = this.fileCategItems.find((c) => c.id === 1) || this.fileCategItems[0] || this.fileCateg;
       } catch (err) {
         console.log(err);
       }

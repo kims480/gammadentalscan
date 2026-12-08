@@ -72,12 +72,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/doctors/{id}/profile', 'Api\\DoctorsController@profile')->where('id', '[0-9]+')->name('doctors.profile');
     // ---- Doctor profile (end) ----
 
-    // ---- Scan file storage: Google Drive / Amazon S3 (begin) ----
+    // ---- Scan file storage: Google Drive / S3 / hosting server / clinic file server (begin) ----
     Route::get('/storage-settings', 'Api\StorageSettingsController@show');
     Route::put('/storage-settings', 'Api\StorageSettingsController@update');
     Route::post('/storage-settings/test', 'Api\StorageSettingsController@test');
-    Route::post('/results/s3/presign', 'Api\ScanResultsController@s3Presign');
-    Route::post('/results/s3/save', 'Api\ScanResultsController@s3Save');
+    Route::post('/results/upload/presign', 'Api\ScanResultsController@uploadPresign');
+    Route::post('/results/upload/save', 'Api\ScanResultsController@uploadSave');
     // ---- Scan file storage (end) ----
 
     // ---- DICOM viewer (OHIF) (begin) ----

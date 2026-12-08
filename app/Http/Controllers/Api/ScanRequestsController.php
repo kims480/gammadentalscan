@@ -259,7 +259,7 @@ class ScanRequestsController extends Controller
                     'uploaded_at' => $r->created_at ? $r->created_at->toIso8601String() : null,
                     'storage' => $r->storage ?: 'gdrive',
                     'size' => $r->size,
-                    'drive_link' => $r->storage === 's3' ? $r->view_link : 'https://drive.google.com/file/d/' . $r->file_id . '/view',
+                    'drive_link' => $r->storage && $r->storage !== 'gdrive' ? $r->view_link : 'https://drive.google.com/file/d/' . $r->file_id . '/view',
                     'view_link' => $r->view_link,
                     'download_link' => $r->download_link,
                 ];

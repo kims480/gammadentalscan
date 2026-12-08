@@ -38,11 +38,12 @@ class DicomController extends Controller
         return config('services.google_drive.api_key') ?: null;
     }
 
-    /** Step 1 for S3 uploads: presigned PUT URLs under dicom/{request}/. */
+    /** Step 1 for direct uploads (S3, hosting server, clinic file server): signed PUT URLs under dicom/{request}/. */
     public function presign(Request $request)
     {
         abort_unless($this->isStaff(), 403, 'Not allowed.');
-        abort_unless(ScanFileStorage::driver() === 's3' && ScanFileStorage::s3Configured(), 409, 'Amazon S3 storage is not active.');
+        $driver = ScanFileStorage::driver();
+        abort_unless($driver !== 'gdrive' && ScanFileStorage::configured($driver), 409, 'Direct upload is not active: Google Drive is the selected storage.');
         $data = $request->validate([
             'request_id' => 'required|integer|exists:scan_requests,id',
             'files' => 'required|array|min:1|max:100',
@@ -50,14 +51,14 @@ class DicomController extends Controller
         ]);
         $out = [];
         foreach ($data['files'] as $f) {
-            $key = 'dicom/' . (int) $data['request_id'] . '/' . substr(ScanFileStorage::newKey(0, $f['name']), strlen('scan-results/0/'));
-            $out[] = ['name' => $f['name'], 'key' => $key, 'url' => ScanFileStorage::presignPut($key, 'application/dicom')];
+            $key = ScanFileStorage::newKey((int) $data['request_id'], $f['name'], 'dicom');
+            $out[] = ['name' => $f['name'], 'key' => $key] + ScanFileStorage::presignPut($driver, $key, 'application/dicom');
         }
-        return response()->json(['success' => true, 'files' => $out]);
+        return response()->json(['success' => true, 'storage' => $driver, 'files' => $out]);
     }
 
     /**
-     * Step 2: read each file's DICOM header and index it. items: [{storage:'s3', key, name} | {storage:'gdrive', file_id, name}]
+     * Step 2: read each file's DICOM header and index it. items: [{storage:'s3'|'server'|'onprem', key, name} | {storage:'gdrive', file_id, name}]
      * Files that are not DICOM are reported, not stored.
      */
     public function register(Request $request)
@@ -66,7 +67,7 @@ class DicomController extends Controller
         $data = $request->validate([
             'request_id' => 'required|integer|exists:scan_requests,id',
             'items' => 'required|array|min:1|max:25',
-            'items.*.storage' => 'required|in:s3,gdrive',
+            'items.*.storage' => 'required|in:s3,server,onprem,gdrive',
             'items.*.key' => 'nullable|string|max:500',
             'items.*.file_id' => 'nullable|string|max:100',
             'items.*.name' => 'nullable|string|max:255',
@@ -87,10 +88,10 @@ class DicomController extends Controller
                     ['request_id' => $rid, 'sop_uid' => $h['SOPInstanceUID']],
                     [
                         'storage' => $it['storage'],
-                        's3_key' => $it['storage'] === 's3' ? $it['key'] : null,
+                        's3_key' => $it['storage'] !== 'gdrive' ? $it['key'] : null,
                         'file_id' => $it['storage'] === 'gdrive' ? $it['file_id'] : null,
                         'file_name' => $it['name'] ?? null,
-                        'size' => $it['storage'] === 's3' ? ScanFileStorage::size($it['key']) : null,
+                        'size' => $it['storage'] !== 'gdrive' ? ScanFileStorage::size($it['storage'], $it['key']) : null,
                         'study_uid' => $h['StudyInstanceUID'],
                         'series_uid' => $h['SeriesInstanceUID'],
                         'instance_number' => $h['InstanceNumber'] ?? null,
@@ -112,14 +113,12 @@ class DicomController extends Controller
 
     private function readHead(array $it, int $rid, int $bytes = 524288): string
     {
-        if ($it['storage'] === 's3') {
+        if ($it['storage'] !== 'gdrive') {
             $key = $it['key'] ?? '';
             // only objects under this request's folders
             abort_unless(preg_match('#^(dicom|scan-results)/' . $rid . '/#', $key) && strpos($key, '..') === false, 422, 'Invalid file key.');
-            $obj = \Illuminate\Support\Facades\Storage::disk('s3')->getClient()->getObject([
-                'Bucket' => config('filesystems.disks.s3.bucket'), 'Key' => $key, 'Range' => 'bytes=0-' . ($bytes - 1),
-            ]);
-            return (string) $obj['Body'];
+            abort_unless(ScanFileStorage::configured($it['storage']), 422, 'That storage is not configured.');
+            return ScanFileStorage::readHead($it['storage'], $key, $bytes);
         }
         $apiKey = $this->driveKey();
         abort_unless($apiKey, 422, 'Google Drive API key is not configured (GOOGLE_DRIVE_API_KEY).');
@@ -186,8 +185,8 @@ class DicomController extends Controller
             $f = $g->first();
             $instances = [];
             foreach ($g as $row) {
-                if ($row->storage === 's3') {
-                    $url = ScanFileStorage::presignGet((string) $row->s3_key, (string) $row->file_name, false, 180);
+                if ($row->storage !== 'gdrive') {
+                    $url = ScanFileStorage::presignGet($row->storage, (string) $row->s3_key, (string) $row->file_name, false, 180);
                 } else {
                     $url = $apiKey ? "https://www.googleapis.com/drive/v3/files/{$row->file_id}?alt=media&key={$apiKey}" : null;
                 }

@@ -149,3 +149,11 @@ Route::get('/ohif/{any?}', function () {
 
 // Signed, short-lived manifest that OHIF reads (opened from the dashboard's "View in OHIF").
 Route::get('/dicom/manifest/{requestId}', 'Api\DicomController@manifest')->middleware('signed')->name('dicom.manifest');
+
+// "Storage on the hosting server": signed, expiring URLs only (no session, CSRF or rate limit - the
+// signature is the permission, and a DICOM study is hundreds of requests).
+Route::match(['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS'], '/files-gateway', function (\Illuminate\Http\Request $request) {
+    [$status, $headers, $body] = \App\Services\ScanFileStorage::gateway()
+        ->handle($request->getRealMethod(), $request->query(), $request->header('Range'), $request->header('Origin'));
+    return $body instanceof \Closure ? response()->stream($body, $status, $headers) : response((string) $body, $status, $headers);
+})->withoutMiddleware('web');
