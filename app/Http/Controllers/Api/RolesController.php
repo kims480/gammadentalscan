@@ -22,7 +22,8 @@ class RolesController extends Controller
 
     public function index()
     {
-        $roles = Role::all()->unique('name')->sortBy(function ($r) {
+        // the table holds a copy of each role per guard; people are assigned the "web" ones
+        $roles = Role::where('guard_name', 'web')->get()->sortBy(function ($r) {
             $i = array_search($r->name, self::ORDER, true);
             return $i === false ? 99 : $i;
         })->values();
@@ -47,7 +48,7 @@ class RolesController extends Controller
         if (in_array($role, ['SUPER_ADMIN', 'DEVELOPER'], true)) {
             abort_unless(Auth::user()->hasRole('SUPER_ADMIN'), 403, 'Only a super admin can change this role.');
         }
-        $roleModel = Role::where('name', $role)->orderBy('id')->firstOrFail();
+        $roleModel = Role::where('name', $role)->where('guard_name', 'web')->firstOrFail();
         $data['granted'] ? $roleModel->givePermissionTo(Pricing::PERMISSION) : $roleModel->revokePermissionTo(Pricing::PERMISSION);
         Log::info('Price visibility changed', ['role' => $role, 'granted' => (bool) $data['granted'], 'by' => Auth::user()->id]);
         $name = str_replace('_', ' ', $role);
@@ -58,7 +59,7 @@ class RolesController extends Controller
     public function member(Request $request, string $role)
     {
         $data = $request->validate(['user_id' => 'required|integer|exists:users,id', 'member' => 'required|boolean']);
-        $roleModel = Role::where('name', $role)->orderBy('id')->firstOrFail();
+        $roleModel = Role::where('name', $role)->where('guard_name', 'web')->firstOrFail();
         $user = User::findOrFail($data['user_id']);
         $me = Auth::user();
 
