@@ -255,7 +255,7 @@ export default {
       }
     },
     tree() {
-      return buildMenu(this.roles);
+      return buildMenu(this.roles).filter((n) => !n.hidden);
     },
     activeInfo() {
       return resolveActive(this.tree, this.$route, this.$router);

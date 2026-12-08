@@ -88,59 +88,6 @@ export const MENU = [
         to: { name: "queue" }
     },
     {
-        id: "access",
-        icon: "mdi-shield-account-outline",
-        label: "nav.item.administration",
-        roles: ADMIN_ROLES,
-        children: [
-            {
-                id: "access-users-list",
-                icon: "mdi-account-group-outline",
-                label: "nav.item.userList",
-                roles: OWNER_ROLES,
-                to: { name: "users" },
-                match: ["edit-user", "admin-users-name"]
-            },
-            {
-                id: "access-users-add",
-                icon: "mdi-account-plus-outline",
-                label: "nav.item.addUser",
-                roles: OWNER_ROLES,
-                to: { name: "add-user" }
-            },
-            {
-                id: "access-roles",
-                icon: "mdi-account-key-outline",
-                label: "nav.item.roles",
-                roles: OWNER_ROLES,
-                to: { name: "roles" }
-            },
-            {
-                id: "access-integrations",
-                icon: "mdi-connection",
-                label: "nav.item.integrations",
-                roles: OWNER_ROLES,
-                to: { name: "integrations" }
-            },
-            {
-                id: "content",
-                icon: "mdi-bullhorn-outline",
-                label: "nav.item.content",
-                children: [
-                    { id: "content-services", icon: "mdi-tooth-outline", label: "nav.item.services", to: { name: "services" } },
-                    { id: "content-offers", icon: "mdi-tag-outline", label: "nav.item.offers", to: { name: "offers" } },
-                    { id: "content-rating", icon: "mdi-star-circle-outline", label: "nav.item.points", to: { name: "points" }, match: ["points-crud"] }
-                ]
-            },
-            {
-                id: "storage-settings",
-                icon: "mdi-swap-horizontal-circle-outline",
-                label: "nav.item.storageSettings",
-                to: { name: "storage-settings" }
-            }
-        ]
-    },
-    {
         id: "storage",
         icon: "mdi-database-outline",
         label: "nav.item.resultsStorage",
@@ -261,12 +208,69 @@ export const MENU = [
         to: { name: "notification" },
         badge: { source: "notifications" }
     },
+    // not listed in the sidebar (opened from the account icons); kept for the breadcrumb
     {
         id: "profile",
         icon: "mdi-account-circle-outline",
         label: "nav.item.profile",
+        hidden: true,
         to: { name: "profile" },
         match: ["user-profile", "admin-user-profile"]
+    },
+
+    // ---- administration: always last ---------------------------------------
+    {
+        id: "access",
+        icon: "mdi-shield-account-outline",
+        label: "nav.item.administration",
+        roles: ADMIN_ROLES,
+        children: [
+            {
+                id: "access-users-list",
+                icon: "mdi-account-group-outline",
+                label: "nav.item.userList",
+                roles: OWNER_ROLES,
+                to: { name: "users" },
+                match: ["edit-user", "admin-users-name"]
+            },
+            {
+                id: "access-users-add",
+                icon: "mdi-account-plus-outline",
+                label: "nav.item.addUser",
+                roles: OWNER_ROLES,
+                to: { name: "add-user" }
+            },
+            {
+                id: "access-roles",
+                icon: "mdi-account-key-outline",
+                label: "nav.item.roles",
+                roles: OWNER_ROLES,
+                to: { name: "roles" }
+            },
+            {
+                id: "access-integrations",
+                icon: "mdi-connection",
+                label: "nav.item.integrations",
+                roles: OWNER_ROLES,
+                to: { name: "integrations" }
+            },
+            {
+                id: "content",
+                icon: "mdi-bullhorn-outline",
+                label: "nav.item.content",
+                children: [
+                    { id: "content-services", icon: "mdi-tooth-outline", label: "nav.item.services", to: { name: "services" } },
+                    { id: "content-offers", icon: "mdi-tag-outline", label: "nav.item.offers", to: { name: "offers" } },
+                    { id: "content-rating", icon: "mdi-star-circle-outline", label: "nav.item.points", to: { name: "points" }, match: ["points-crud"] }
+                ]
+            },
+            {
+                id: "storage-settings",
+                icon: "mdi-swap-horizontal-circle-outline",
+                label: "nav.item.storageSettings",
+                to: { name: "storage-settings" }
+            }
+        ]
     }
 ];
 
