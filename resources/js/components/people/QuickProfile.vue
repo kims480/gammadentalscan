@@ -60,7 +60,6 @@
             <v-chip v-if="r.tag" x-small label>{{ r.tag }}</v-chip>
           </component>
         </div>
-        <div class="qp__tooth" aria-hidden="true"></div>
       </div>
     </template>
   </section>
@@ -355,16 +354,6 @@ export default {
   text-align: center;
   padding-top: 10px;
 }
-.qp__tooth {
-  flex: 0 0 160px;
-  min-height: 150px;
-  background: url("/images/theme/tooth-light.webp") center bottom / contain no-repeat;
-}
-@media (max-width: 1263px) {
-  .qp__tooth {
-    display: none;
-  }
-}
 .qp__facts {
   display: grid;
   grid-template-columns: minmax(110px, auto) 1fr;
@@ -415,9 +404,6 @@ a.qp__row:hover {
 
 <style lang="scss">
 html[data-theme="dark"] .qp {
-  .qp__tooth {
-    background-image: url("/images/theme/tooth-dark.webp");
-  }
   .qp__full.v-btn {
     background: #123521 !important;
     border: 1px solid #2f6b43;

@@ -6,7 +6,8 @@
 :root {
     --gds-bg: #f6faf8;
     --gds-surface: #ffffff;
-    --gds-glass: rgba(255, 255, 255, 0.94);
+    --gds-glass: rgba(255, 255, 255, 0.5);
+    --gds-tooth: url("/images/theme/tooth-light.webp");
     --gds-text: #0f1c15;
     --gds-muted: #55655b;
     --gds-line: #e1e9e4;
@@ -27,7 +28,8 @@
 html[data-theme="dark"] {
     --gds-bg: #101116;
     --gds-surface: #191b22;
-    --gds-glass: rgba(25, 27, 34, 0.9);
+    --gds-glass: rgba(25, 27, 34, 0.45);
+    --gds-tooth: url("/images/theme/tooth-dark.webp");
     --gds-text: #eef0f4;
     --gds-muted: #a4a9b6;
     --gds-line: #2d303a;
@@ -53,11 +55,14 @@ body {
 }
 .v-application .gds-shell {
     --gds-wide: 250px;
-    background: var(--gds-bg) !important;
+    background: var(--gds-tooth) right 56px bottom 44px / auto 340px no-repeat fixed, var(--gds-bg) !important;
+}
+[dir="rtl"] .v-application .gds-shell {
+    background-position: left 56px bottom 44px, 0 0 !important;
 }
 .layout-sidebar-large .gds-shell .main-content-wrap.gds-main {
     background: url("/images/theme/header-light.webp") right top no-repeat,
-        linear-gradient(180deg, #ffffff 0, var(--gds-bg) 420px) !important;
+        linear-gradient(180deg, #ffffff 0, rgba(246, 250, 248, 0) 420px) !important;
 }
 [dir="rtl"] .layout-sidebar-large .gds-shell .main-content-wrap.gds-main {
     background-position: left top, 0 0 !important;
@@ -69,7 +74,8 @@ body {
 }
 html[data-theme="dark"] {
     .v-application .gds-shell {
-        background: url("/images/theme/footer-dark.webp") right bottom / max(1100px, 100%) 105px no-repeat fixed,
+        background: var(--gds-tooth) right 56px bottom 44px / auto 340px no-repeat fixed,
+            url("/images/theme/footer-dark.webp") right bottom / max(1100px, 100%) 105px no-repeat fixed,
             radial-gradient(900px 480px at 88% 8%, rgba(150, 22, 36, 0.28), transparent 70%),
             var(--gds-bg) !important;
     }
@@ -397,7 +403,7 @@ html[data-theme="dark"] .v-application {
     .v-tabs-bar,
     .v-tabs-items,
     .v-stepper {
-        background: var(--gds-surface) !important;
+        background: var(--gds-glass) !important;
         color: var(--gds-text);
     }
     .v-data-table {
