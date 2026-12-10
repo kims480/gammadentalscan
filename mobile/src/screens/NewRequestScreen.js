@@ -37,6 +37,7 @@ export default function NewRequestScreen({ navigation, route }) {
   });
   const [step, setStep] = useState(1);
   const [q, setQ] = useState('');
+  const [qd, setQd] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
@@ -44,7 +45,7 @@ export default function NewRequestScreen({ navigation, route }) {
   useEffect(() => { load(); }, []); // eslint-disable-line
 
   const patients = useMemo(() => ((opts && opts.patients) || []).filter((p) => p.name.toLowerCase().includes(q.toLowerCase())), [opts, q]);
-  const doctors = (opts && Array.isArray(opts.doctors) ? opts.doctors : []);
+  const doctors = useMemo(() => (opts && Array.isArray(opts.doctors) ? opts.doctors : []).filter((d) => String(d.name || '').toLowerCase().includes(qd.trim().toLowerCase())), [opts, qd]);
 
   const flip = (group, key) => setS((o) => ({ ...o, [group]: { ...o[group], [key]: !o[group][key] } }));
   const setTmj = (v) => setS((o) => {
@@ -96,8 +97,9 @@ export default function NewRequestScreen({ navigation, route }) {
           {isAdmin && (
             <Card>
               <H>{t('pickDoctor')}</H>
-              <View style={{ marginTop: 8 }}>
-                {doctors.map((d) => <Toggle key={d.id} label={d.name} on={s.doctor && s.doctor.id === d.id} onPress={() => setS((o) => ({ ...o, doctor: d }))} />)}
+              <View style={{ marginVertical: 10 }}><SearchBox value={qd} onChangeText={setQd} placeholder={t('search')} /></View>
+              <View>
+                {doctors.length === 0 ? <P muted>{t('noResults')}</P> : doctors.map((d) => <Toggle key={d.id} label={d.name} on={s.doctor && s.doctor.id === d.id} onPress={() => setS((o) => ({ ...o, doctor: d }))} />)}
               </View>
             </Card>
           )}
