@@ -8,6 +8,7 @@ import { useLoad, useUnread } from '../hooks';
 import { Notifications, Profile } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
 import { moreItemsFor } from '../permissions';
+import { useThemeMode } from '../themeContext';
 import { ORIGIN } from '../config';
 
 const when = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
@@ -121,6 +122,7 @@ export function MoreScreen({ navigation }) {
   const { t, lang, setLang } = useI18n();
   const { roles, user, role, logout } = useAuth();
   const items = moreItemsFor(roles);
+  const { dark, setMode } = useThemeMode();
   return (
     <Screen>
       <Card>
@@ -141,6 +143,12 @@ export function MoreScreen({ navigation }) {
           </Row>
         </Card>
       ))}
+      <Card>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Text style={{ color: C.text, fontWeight: '600' }}>{t('theme.label')}</Text>
+          <Row><Chip label={t('theme.light')} active={!dark} onPress={() => setMode('light')} /><Chip label={t('theme.dark')} active={dark} onPress={() => setMode('dark')} /></Row>
+        </Row>
+      </Card>
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
           <Text style={{ color: C.text, fontWeight: '600' }}>{t('language')}</Text>

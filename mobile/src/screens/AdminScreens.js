@@ -27,7 +27,7 @@ export function DoctorListScreen({ navigation }) {
                 <Text style={{ fontWeight: '800', color: C.text, fontSize: 16 }} numberOfLines={1}>{d.name}</Text>
                 {d.name_ar ? <P muted>{d.name_ar}</P> : null}
               </View>
-              <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, backgroundColor: d.active ? C.soft : '#eee' }}>
+              <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, backgroundColor: d.active ? C.soft : C.variant }}>
                 <Text style={{ color: d.active ? C.dark : C.muted, fontSize: 12, fontWeight: '700' }}>{d.active ? t('active') : t('inactive')}</Text>
               </View>
             </Row>
@@ -96,7 +96,7 @@ export function UserListScreen() {
                   {(u.roles || []).map((r) => <View key={r.name} style={{ backgroundColor: C.soft, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ fontSize: 11, color: C.dark, fontWeight: '700' }}>{t('role.' + r.name)}</Text></View>)}
                 </Row>
               </View>
-              <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, backgroundColor: u.active ? C.soft : '#eee' }}>
+              <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, backgroundColor: u.active ? C.soft : C.variant }}>
                 <Text style={{ color: u.active ? C.dark : C.muted, fontSize: 12, fontWeight: '700' }}>{u.active ? t('active') : t('inactive')}</Text>
               </View>
             </Row>

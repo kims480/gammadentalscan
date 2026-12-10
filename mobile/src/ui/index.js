@@ -5,15 +5,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 import { useI18n } from '../i18n';
 import { STATUS } from '../permissions';
-import { colors, tone } from '../theme';
+import { colors, tone, onModeApplied } from '../theme';
 import { iconName, Ionicons } from './icons';
 
-// Static aliases kept for the screens that still reference them.
-export const C = {
-  primary: colors.primary, dark: '#0f3d12', accent: '#4caf50', soft: colors.primaryContainer, bg: colors.background, card: '#ffffff',
-  text: colors.onSurface, muted: colors.onSurfaceVariant, line: colors.outlineVariant, danger: colors.error, warn: '#b25e00', info: '#1565c0',
+// Static aliases kept for the screens that still reference them. Rewritten in place when the theme changes.
+export const C = {};
+const syncC = () => Object.assign(C, {
+  primary: colors.primary, dark: colors.heading, accent: colors.accent, soft: colors.soft, bg: colors.background, card: colors.card,
+  text: colors.onSurface, muted: colors.onSurfaceVariant, line: colors.outlineVariant, danger: colors.error, warn: colors.warn, info: colors.info,
   container: colors.primaryContainer, onContainer: colors.onPrimaryContainer, tonal: colors.secondaryContainer, variant: colors.surfaceVariant,
-};
+  field: colors.field,
+});
+syncC();
+onModeApplied(syncC);
 export { Ionicons };
 
 export const confirm = (title, onYes, t) =>
@@ -50,7 +54,7 @@ export function Screen({ children, onRefresh, refreshing, scroll = true, padded 
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       {scroll ? (
         <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: bottom }}
-          refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} colors={[C.primary]} progressBackgroundColor="#fff" /> : undefined}>
+          refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} colors={[C.primary]} progressBackgroundColor={colors.surface} /> : undefined}>
           {body}
         </ScrollView>
       ) : body}
@@ -61,7 +65,7 @@ export function Screen({ children, onRefresh, refreshing, scroll = true, padded 
 /** Elevated Material card; pressable cards get a ripple. */
 export const Card = ({ children, style, onPress, tonal, animate = true }) => {
   const inner = <View style={{ padding: 16 }}>{children}</View>;
-  const box = [s.card, tonal && { backgroundColor: tonal === true ? colors.secondaryContainer : tonal, elevation: 0, shadowOpacity: 0 }, style];
+  const box = [cardBox(), tonal && { backgroundColor: tonal === true ? colors.secondaryContainer : tonal, elevation: 0, shadowOpacity: 0 }, style];
   const content = onPress ? (
     <View style={[box, { padding: 0, overflow: 'hidden' }]}>
       <TouchableRipple onPress={onPress} borderless={false} rippleColor="rgba(26,107,30,0.12)" accessibilityRole="button" style={{ padding: 16 }}>
@@ -72,7 +76,7 @@ export const Card = ({ children, style, onPress, tonal, animate = true }) => {
   return animate ? <FadeIn distance={10}>{content}</FadeIn> : content;
 };
 
-export const H = ({ children, style }) => <Text style={[s.h, style]} accessibilityRole="header">{children}</Text>;
+export const H = ({ children, style }) => <Text style={[hStyle(), style]} accessibilityRole="header">{children}</Text>;
 export const P = ({ children, style, muted, numberOfLines }) => (
   <Text numberOfLines={numberOfLines} style={[{ color: muted ? C.muted : C.text, fontSize: 15, lineHeight: 22 }, style]}>{children}</Text>
 );
@@ -82,7 +86,7 @@ export function Button({ title, onPress, kind = 'primary', loading, disabled, ic
   const danger = kind === 'danger';
   return (
     <PButton mode={mode} onPress={onPress} loading={loading} disabled={disabled || loading} icon={icon ? ({ size, color }) => <Ionicons name={icon} size={size} color={color} /> : undefined}
-      buttonColor={danger ? colors.error : undefined} textColor={danger ? '#fff' : undefined}
+      buttonColor={danger ? colors.error : undefined} textColor={danger ? colors.onError : undefined}
       style={[{ borderRadius: 100 }, style]} contentStyle={{ minHeight: 48, paddingHorizontal: 6 }} labelStyle={{ fontSize: 15, fontWeight: '700', letterSpacing: 0.2 }}
       accessibilityLabel={title}>
       {title}
@@ -97,7 +101,7 @@ export function Field({ label, value, onChangeText, error, secure, keyboardType,
     <View style={{ marginBottom: 14 }}>
       <TextInput mode="outlined" label={label} value={value} onChangeText={onChangeText} secureTextEntry={hidden} keyboardType={keyboardType}
         multiline={multiline} placeholder={placeholder} autoCapitalize={autoCapitalize} autoCorrect={false} editable={editable} error={!!error}
-        outlineStyle={{ borderRadius: 14 }} style={{ backgroundColor: '#fff', fontSize: 16 }} activeOutlineColor={C.primary}
+        outlineStyle={{ borderRadius: 14 }} style={{ backgroundColor: colors.card, fontSize: 16 }} activeOutlineColor={C.primary}
         right={secure ? <TextInput.Icon icon={hidden ? 'eye-outline' : 'eye-off-outline'} onPress={() => setHidden((h) => !h)} forceTextInputFocus={false} accessibilityLabel={hidden ? t('showPassword') : t('hidePassword')} /> : right} />
       {error ? <Text style={{ color: C.danger, fontSize: 12, marginTop: 4, marginStart: 14 }}>{error}</Text> : null}
     </View>
@@ -195,8 +199,10 @@ export function Form({ children }) {
 
 export { SafeAreaView, MaterialCommunityIcons, iconName };
 
+const cardBox = () => ({ backgroundColor: colors.card, borderRadius: 20, borderWidth: colors.card === '#ffffff' ? 0 : 1, borderColor: colors.outlineVariant, shadowColor: '#0b3d0b', shadowOpacity: 0.1, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 });
+const hStyle = () => ({ fontSize: 18, fontWeight: '800', color: colors.heading, letterSpacing: 0.1 });
 const s = StyleSheet.create({
-  card: { backgroundColor: '#ffffff', borderRadius: 20, shadowColor: '#0b3d0b', shadowOpacity: 0.1, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
-  h: { fontSize: 18, fontWeight: '800', color: '#0f3d12', letterSpacing: 0.1 },
   stat: { borderRadius: 22, padding: 16 },
 });
+
+export { default as AnimatedLogo } from './AnimatedLogo';

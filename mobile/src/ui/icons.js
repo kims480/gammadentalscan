@@ -16,7 +16,8 @@ const MAP = {
   'notifications-off-outline': 'bell-off-outline', 'open-outline': 'open-in-new', people: 'account-group', 'people-circle': 'account-group',
   'people-outline': 'account-group-outline', person: 'account', 'person-outline': 'account-outline', 'person-add': 'account-plus',
   'person-circle': 'account-circle', scan: 'tooth-outline', search: 'magnify', send: 'send', time: 'clock-outline', trash: 'delete-outline',
-  'file-tray-outline': 'inbox-outline', 'close-circle-outline': 'close-circle-outline',
+  'chatbubble-ellipses': 'message-processing', megaphone: 'bullhorn', pricetag: 'tag', 'remove-circle': 'minus-circle', 'shield-checkmark': 'shield-check',
+  'receipt-outline': 'receipt', gift: 'gift-outline', 'file-tray-outline': 'inbox-outline', 'close-circle-outline': 'close-circle-outline',
 };
 
 export const iconName = (n) => MAP[n] || n;

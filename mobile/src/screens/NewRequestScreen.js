@@ -6,6 +6,7 @@ import { useI18n } from '../i18n';
 import { useAuth } from '../auth/AuthContext';
 import { Requests } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
+import { QuoteBox } from './RequestExtras';
 import {
   PURPOSES, TWO_D, TMJ_VIEWS, PHOTOGRAPHY, PRINTING, DELIVERY, QUADRANTS, toothKey, defaultState, totalSelected, buildPayload,
 } from '../requestConfig';
@@ -87,8 +88,8 @@ export default function NewRequestScreen({ navigation, route }) {
         <H>{t('step')} {step}/{STEPS}</H>
         <P muted>{totalSelected(s)} ✓</P>
       </Row>
-      <ProgressBar progress={step / STEPS} color={C.primary} style={{ height: 6, borderRadius: 3, backgroundColor: '#dde5d9' }} />
-      {err ? <View style={{ backgroundColor: '#fdecea', padding: 12, borderRadius: 10 }}><Text style={{ color: C.danger }} accessibilityRole="alert">{err}</Text></View> : null}
+      <ProgressBar progress={step / STEPS} color={C.primary} style={{ height: 6, borderRadius: 3, backgroundColor: C.variant }} />
+      {err ? <View style={{ backgroundColor: C.soft, padding: 12, borderRadius: 10 }}><Text style={{ color: C.danger }} accessibilityRole="alert">{err}</Text></View> : null}
 
       {step === 1 && (
         <>
@@ -167,6 +168,7 @@ export default function NewRequestScreen({ navigation, route }) {
             {isAdmin && <P>{t('doctor')}: <Text style={{ fontWeight: '700' }}>{s.doctor && s.doctor.name}</Text></P>}
             <P muted>{totalSelected(s)} ✓</P>
           </Card>
+          <QuoteBox state={s} />
         </>
       )}
 

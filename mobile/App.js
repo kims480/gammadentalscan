@@ -4,36 +4,60 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { PaperProvider } from 'react-native-paper';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
-import { View } from 'react-native';
+import { View, Image } from 'react-native';
 import { I18nProvider, useI18n } from './src/i18n';
 import { AuthProvider } from './src/auth/AuthContext';
 import { NotificationsProvider } from './src/hooks';
 import Navigation from './src/navigation';
 import { theme } from './src/theme';
+import { ThemeProvider, ThemeBoundary, useThemeMode } from './src/themeContext';
 import { iconName } from './src/ui/icons';
 
 // Paper icons are Material Design Icons; accept the app's legacy icon names too.
 const settings = { icon: (props) => <MaterialCommunityIcons {...props} name={iconName(props.name)} /> };
 
+const TOOTH = { light: require('./assets/theme/tooth-light.webp'), dark: require('./assets/theme/tooth-dark.webp') };
+
 // Explicit layout direction for the whole app (follows the in-app language only).
+// The tooth sits fixed in the corner of every screen, like the web dashboard's background artwork.
 function DirectionRoot({ children }) {
   const { isRTL } = useI18n();
-  return <View style={{ flex: 1, direction: isRTL ? 'rtl' : 'ltr' }}>{children}</View>;
+  const { mode } = useThemeMode();
+  return (
+    <View style={{ flex: 1, direction: isRTL ? 'rtl' : 'ltr' }}>
+      {children}
+      <Image source={TOOTH[mode]} pointerEvents="none" resizeMode="contain"
+        style={{ position: 'absolute', bottom: 70, [isRTL ? 'left' : 'right']: -18, width: 150, height: 190, opacity: mode === 'dark' ? 0.16 : 0.11 }} />
+    </View>
+  );
+}
+
+function Themed({ children }) {
+  const { mode } = useThemeMode();
+  return (
+    <PaperProvider theme={{ ...theme, colors: { ...theme.colors } }} settings={settings}>
+      <StatusBar style={mode === 'dark' ? 'light' : 'dark'} />
+      {children}
+    </PaperProvider>
+  );
 }
 
 export default function App() {
   return (
     <SafeAreaProvider>
-      <PaperProvider theme={theme} settings={settings}>
-        <I18nProvider>
-          <AuthProvider>
-            <NotificationsProvider>
-              <StatusBar style="dark" />
-              <DirectionRoot><Navigation /></DirectionRoot>
-            </NotificationsProvider>
-          </AuthProvider>
-        </I18nProvider>
-      </PaperProvider>
+      <ThemeProvider>
+        <Themed>
+          <I18nProvider>
+            <AuthProvider>
+              <NotificationsProvider>
+                <ThemeBoundary>
+                  <DirectionRoot><Navigation /></DirectionRoot>
+                </ThemeBoundary>
+              </NotificationsProvider>
+            </AuthProvider>
+          </I18nProvider>
+        </Themed>
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }

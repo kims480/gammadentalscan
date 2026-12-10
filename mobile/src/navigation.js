@@ -9,7 +9,8 @@ import { useI18n } from './i18n';
 import { useAuth } from './auth/AuthContext';
 import { useUnread } from './hooks';
 import { tabsFor, can } from './permissions';
-import { C, Loading, IconBadge } from './ui';
+import { C, Loading, IconBadge, AnimatedLogo } from './ui';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, iconName } from './ui/icons';
 import { colors } from './theme';
 import { LoginScreen, ForgotScreen, RegisterScreen } from './screens/AuthScreens';
@@ -18,32 +19,40 @@ import { RequestListScreen, RequestDetailScreen } from './screens/RequestScreens
 import NewRequestScreen from './screens/NewRequestScreen';
 import { PatientListScreen, PatientProfileScreen, PatientFormScreen } from './screens/PatientScreens';
 import { DoctorListScreen, DoctorDetailScreen, UserListScreen, MessagesScreen } from './screens/AdminScreens';
+import { BillingListScreen, BillingDetailScreen } from './screens/BillingScreens';
+import { InsuranceListScreen, InsuranceDetailScreen, InsuranceFormScreen, ClaimDetailScreen } from './screens/InsuranceScreens';
+import { QueueScreen } from './screens/QueueScreens';
+import { LoyaltyScreen } from './screens/LoyaltyScreens';
+import { OffersScreen, ServicesScreen } from './screens/ContentScreens';
 import { NotificationsScreen, ProfileScreen, MoreScreen } from './screens/AccountScreens';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-const navTheme = { ...DefaultTheme, colors: { ...DefaultTheme.colors, primary: C.primary, background: C.bg, card: colors.surface, text: C.text, border: 'transparent' } };
+const makeNavTheme = () => ({ ...DefaultTheme, dark: colors.background === '#101116', colors: { ...DefaultTheme.colors, primary: C.primary, background: C.bg, card: colors.surface, text: C.text, border: 'transparent' } });
 
 const TAB_ICON = {
   home: ['home', 'home-outline'], requests: ['document-text', 'document-text-outline'], patients: ['people', 'people-outline'],
-  notifications: ['notifications', 'notifications-outline'], profile: ['person', 'person-outline'], more: ['menu', 'menu-outline'],
+  notifications: ['notifications', 'notifications-outline'], billing: ['receipt', 'receipt-outline'], profile: ['person', 'person-outline'], more: ['menu', 'menu-outline'],
 };
-const TAB_SCREEN = { home: HomeScreen, requests: RequestListScreen, patients: PatientListScreen, notifications: NotificationsScreen, profile: ProfileScreen, more: MoreScreen };
+const TAB_SCREEN = { home: HomeScreen, requests: RequestListScreen, patients: PatientListScreen, notifications: NotificationsScreen, billing: BillingListScreen, profile: ProfileScreen, more: MoreScreen };
 
 /** Material 3 top app bar: logo on Home, titles elsewhere, back arrow on pushed screens. */
 function TopBar({ navigation, route, options, back }) {
   const logo = route.name === 'home';
+  const on = colors.onBar;
   return (
-    <Appbar.Header mode="center-aligned" elevated={false} style={{ backgroundColor: colors.surface }} statusBarHeight={undefined}>
-      {back ? <Appbar.BackAction onPress={navigation.goBack} /> : null}
-      {logo ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-          <Image source={require('../assets/logo.png')} style={{ height: 36, width: 100 }} resizeMode="contain" accessibilityLabel="Gamma Dental Scan" />
-        </View>
-      ) : <Appbar.Content title={options.title || route.name} titleStyle={{ fontWeight: '800', color: C.dark, fontSize: 20 }} />}
-      {back ? <View style={{ width: 48 }} /> : null}
-    </Appbar.Header>
+    <LinearGradient colors={colors.bar} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+      <Appbar.Header mode="center-aligned" elevated={false} style={{ backgroundColor: 'transparent' }} statusBarHeight={undefined}>
+        {back ? <Appbar.BackAction onPress={navigation.goBack} color={on} /> : null}
+        {logo ? (
+          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+            <AnimatedLogo width={112} tone="light" />
+          </View>
+        ) : <Appbar.Content title={options.title || route.name} titleStyle={{ fontWeight: '800', color: on, fontSize: 20 }} />}
+        {back ? <View style={{ width: 48 }} /> : null}
+      </Appbar.Header>
+    </LinearGradient>
   );
 }
 
@@ -101,7 +110,7 @@ export default function Navigation() {
   // Every screen is also guarded, so a deep link or stale navigation state cannot show a forbidden view.
   const g = (cap, Comp) => (props) => <Guard ok={can(roles, cap)}><Comp {...props} /></Guard>;
   return (
-    <NavigationContainer theme={navTheme}>
+    <NavigationContainer theme={makeNavTheme()}>
       {!user ? (
         <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade_from_bottom' }}>
           <Stack.Screen name="Login" component={LoginScreen} />
@@ -119,6 +128,16 @@ export default function Navigation() {
           <Stack.Screen name="DoctorDetail" component={g('doctors.view', DoctorDetailScreen)} options={{ title: t('doctors.title') }} />
           <Stack.Screen name="Users" component={g('users.view', UserListScreen)} options={{ title: t('users.title') }} />
           <Stack.Screen name="Messages" component={g('messages', MessagesScreen)} options={{ title: t('more.messages') }} />
+          <Stack.Screen name="Billing" component={g('billing', BillingListScreen)} options={{ title: t('title.billing') }} />
+          <Stack.Screen name="BillingDetail" component={g('billing', BillingDetailScreen)} options={{ title: t('title.billing') }} />
+          <Stack.Screen name="Insurance" component={g('billing', InsuranceListScreen)} options={{ title: t('title.insurance') }} />
+          <Stack.Screen name="InsuranceDetail" component={g('billing', InsuranceDetailScreen)} options={{ title: t('title.insurance') }} />
+          <Stack.Screen name="InsuranceForm" component={g('billing.manage', InsuranceFormScreen)} options={{ title: t('title.insurance') }} />
+          <Stack.Screen name="ClaimDetail" component={g('billing', ClaimDetailScreen)} options={{ title: t('title.insurance') }} />
+          <Stack.Screen name="Queue" component={g('queue', QueueScreen)} options={{ title: t('title.queue') }} />
+          <Stack.Screen name="Loyalty" component={LoyaltyScreen} options={{ title: t('title.loyalty') }} />
+          <Stack.Screen name="Offers" component={g('content', OffersScreen)} options={{ title: t('title.offers') }} />
+          <Stack.Screen name="Services" component={g('content', ServicesScreen)} options={{ title: t('title.services') }} />
           <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: t('profile.title') }} />
         </Stack.Navigator>
       )}

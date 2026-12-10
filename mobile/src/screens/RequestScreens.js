@@ -9,6 +9,7 @@ import { Requests } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
 import { STATUS, FLOW, allowedStatusChanges } from '../permissions';
 import { PURPOSES, TWO_D, PHOTOGRAPHY, PRINTING, DELIVERY } from '../requestConfig';
+import { PriceCard, ShareCard, DicomCard } from './RequestExtras';
 
 const fmt = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
 const trueKeys = (o) => Object.keys(o || {}).filter((k) => o[k] === true || o[k] === 'true' || o[k] === 1 || o[k] === '1');
@@ -78,7 +79,7 @@ function Group({ title, items }) {
   );
 }
 
-export function RequestDetailScreen({ route }) {
+export function RequestDetailScreen({ route, navigation }) {
   const { t } = useI18n();
   const { roles, can } = useAuth();
   const id = route.params.id;
@@ -120,10 +121,10 @@ export function RequestDetailScreen({ route }) {
             const reached = FLOW.indexOf(current) >= i;
             return (
               <React.Fragment key={sid}>
-                <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: reached ? STATUS[sid].color : '#dfe7df' }}>
+                <View style={{ width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: reached ? STATUS[sid].color : C.variant }}>
                   <Ionicons name={reached ? 'checkmark' : 'ellipse-outline'} size={13} color="#fff" />
                 </View>
-                {i < FLOW.length - 1 && <View style={{ flex: 1, height: 3, backgroundColor: FLOW.indexOf(current) > i ? C.accent : '#dfe7df' }} />}
+                {i < FLOW.length - 1 && <View style={{ flex: 1, height: 3, backgroundColor: FLOW.indexOf(current) > i ? C.accent : C.variant }} />}
               </React.Fragment>
             );
           })}
@@ -180,6 +181,9 @@ export function RequestDetailScreen({ route }) {
       {!!(r.results || []).length && (
         <Card><H>{t('results')}</H><P muted style={{ marginTop: 6 }}>{r.results.length}</P></Card>
       )}
+      <DicomCard requestId={r.id || id} />
+      {(can('results.share') || roles.includes('DOCTOR')) && <ShareCard requestId={r.id || id} results={r.results} />}
+      <PriceCard requestId={r.id || id} navigation={navigation} />
     </Screen>
   );
 }

@@ -140,7 +140,7 @@ export function PatientProfileScreen({ route, navigation }) {
           {busy ? <P muted style={{ marginTop: 8 }}>{t('uploading')}</P> : null}
           <View style={{ marginTop: 12, gap: 8 }}>
             {docs.length === 0 ? <P muted>{t('noDocuments')}</P> : docs.map((d) => (
-              <Row key={d.id} style={{ borderTopWidth: 1, borderTopColor: '#eef3ee', paddingTop: 8 }}>
+              <Row key={d.id} style={{ borderTopWidth: 1, borderTopColor: C.line, paddingTop: 8 }}>
                 {d.is_image && Platform.OS !== 'web' ? null : <Ionicons name={d.is_image ? 'image' : 'document-text'} size={26} color={C.primary} />}
                 <TouchableOpacity style={{ flex: 1, marginStart: 10 }} onPress={() => Linking.openURL(d.url || `${ORIGIN}/api/patient-documents/${d.id}/file`)}>
                   <Text style={{ color: C.text, fontWeight: '600' }} numberOfLines={1}>{d.title || d.original_name}</Text>
@@ -189,7 +189,7 @@ export function PatientFormScreen({ route, navigation }) {
 
   return (
     <Screen>
-      {err ? <View style={{ backgroundColor: '#fdecea', padding: 12, borderRadius: 10 }}><Text style={{ color: C.danger }} accessibilityRole="alert">{err}</Text></View> : null}
+      {err ? <View style={{ backgroundColor: C.soft, padding: 12, borderRadius: 10 }}><Text style={{ color: C.danger }} accessibilityRole="alert">{err}</Text></View> : null}
       <Card>
         <Field label={t('nameEn')} value={form.name_en} onChangeText={set('name_en')} autoCapitalize="words" />
         <Field label={t('nameAr')} value={form.name_ar} onChangeText={set('name_ar')} autoCapitalize="words" />

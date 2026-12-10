@@ -93,6 +93,74 @@ export const Profile = {
   password: (d) => api.put('/profile/password', d).then((r) => r.data),
 };
 
+// ---- billing, insurance, queue, pricing, rewards, content, sharing (same endpoints as the web dashboard) ----
+const d = (r) => r.data;
+export const Billing = {
+  list: (params) => api.get('/billing', { params }).then(d),
+  get: (id) => api.get('/billing/' + id).then(d),
+  pay: (id, body) => api.post('/billing/' + id + '/payments', body).then(d),
+  voidPayment: (paymentId) => api.delete('/billing/payments/' + paymentId).then(d),
+  terms: (id, body) => api.put('/billing/' + id + '/terms', body).then(d),
+  invoiceProfile: () => api.get('/billing/invoice-profile').then(d),
+};
+export const Insurance = {
+  list: () => api.get('/insurance').then(d),
+  get: (id) => api.get('/insurance/' + id).then(d),
+  save: (id, body) => (id ? api.put('/insurance/' + id, body) : api.post('/insurance', body)).then(d),
+  createClaim: (id, body) => api.post('/insurance/' + id + '/claims', body).then(d),
+  claim: (id) => api.get('/claims/' + id).then(d),
+  updateClaim: (id, body) => api.put('/claims/' + id, body).then(d),
+  deleteClaim: (id) => api.delete('/claims/' + id).then(d),
+  receive: (id, body) => api.post('/claims/' + id + '/payments', body).then(d),
+  voidReceipt: (id) => api.delete('/claim-payments/' + id).then(d),
+};
+export const Queue = {
+  list: (params) => api.get('/queue', { params }).then(d),
+  add: (body) => api.post('/queue', body).then(d),
+  next: (body) => api.post('/queue/next', body || {}).then(d),
+  update: (id, body) => api.put('/queue/' + id, body).then(d),
+  setStatus: (id, status) => api.put('/queue/' + id + '/status', { status }).then(d),
+  notify: (id) => api.post('/queue/' + id + '/notify').then(d),
+  remove: (id) => api.delete('/queue/' + id).then(d),
+};
+export const Pricing = {
+  access: () => api.get('/pricing/access').then(d),
+  quote: (body) => api.post('/pricing/quote', body).then(d),
+  forRequest: (id) => api.get('/pricing/requests/' + id).then(d),
+  save: (id, body) => api.post('/pricing/requests/' + id, body).then(d),
+  remove: (id) => api.delete('/pricing/requests/' + id).then(d),
+};
+export const Loyalty = {
+  overview: () => api.get('/loyalty').then(d),
+  mine: () => api.get('/loyalty/mine').then(d),
+  saveRules: (body) => api.put('/loyalty/rules', body).then(d),
+  adjust: (body) => api.post('/loyalty/points', body).then(d),
+  saveReward: (id, body) => (id ? api.put('/loyalty/rewards/' + id, body) : api.post('/loyalty/rewards', body)).then(d),
+  deleteReward: (id) => api.delete('/loyalty/rewards/' + id).then(d),
+  redeem: (id, body) => api.post('/loyalty/rewards/' + id + '/redeem', body || {}).then(d),
+  publishRating: (id, body) => api.put('/loyalty/ratings/' + id, body).then(d),
+};
+export const Content = {
+  services: () => api.get('/content/services').then(d),
+  saveService: (id, body) => (id ? api.put('/content/services/' + id, body) : api.post('/content/services', body)).then(d),
+  deleteService: (id) => api.delete('/content/services/' + id).then(d),
+  savePrices: (body) => api.put('/content/service-prices', body).then(d),
+  offers: () => api.get('/content/offers').then(d),
+  saveOffer: (id, body) => (id ? api.put('/content/offers/' + id, body) : api.post('/content/offers', body)).then(d),
+  deleteOffer: (id) => api.delete('/content/offers/' + id).then(d),
+  announceOffer: (id) => api.post('/content/offers/' + id + '/announce').then(d),
+};
+export const Share = {
+  info: (params) => api.get('/results/share-info', { params }).then(d),
+  share: (body) => api.post('/results/share', body).then(d),
+};
+export const Dicom = {
+  studies: (params) => api.get('/dicom/studies', { params }).then(d),
+  viewerUrl: (params) => api.get('/dicom/viewer-url', { params }).then(d),
+};
+export const AppSettings = { get: () => api.get('/app-settings').then(d) };
+export const UserInsights = { get: (id) => api.get('/admin/users/' + id + '/insights').then(d) };
+
 // Laravel reads nested bracket keys from multipart bodies, like the web dashboard does.
 export function toFormData(data, form = new FormData(), parent) {
   if (data && typeof data === 'object' && !(data instanceof Date) && !data.uri) {

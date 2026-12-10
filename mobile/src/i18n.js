@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState, useCallback } from 'react';
 import { Alert, BackHandler, I18nManager, Platform } from 'react-native';
 import { getItem, setItem } from './storage';
+import { EXTRA_EN, EXTRA_AR } from './locale';
 
 const EN = {
   appName: 'Gamma Dental Scan',
@@ -110,10 +111,10 @@ const AR = {
   'err.inactive': 'هذا الحساب غير مفعّل. يرجى التواصل مع فريق جاما.',
 };
 
-const DICT = { en: EN, ar: AR };
+const DICT = { en: { ...EN, ...EXTRA_EN }, ar: { ...AR, ...EXTRA_AR } };
 const LANG_KEY = 'gds_lang';
 let currentLang = 'en';
-export const translate = (key, lang = currentLang) => (DICT[lang] && DICT[lang][key]) || EN[key] || key;
+export const translate = (key, lang = currentLang) => (DICT[lang] && DICT[lang][key]) || DICT.en[key] || key;
 
 const I18nContext = createContext({ t: translate, lang: 'en', setLang: () => {}, isRTL: false });
 export const useI18n = () => useContext(I18nContext);

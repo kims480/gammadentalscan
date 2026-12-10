@@ -1,9 +1,11 @@
-import React, { useState } from 'react';
-import { View, Text, ScrollView, Image } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { View, Text, ScrollView, Animated, Easing, Platform, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Button as PButton } from 'react-native-paper';
 import { colors } from '../theme';
-import { Button, Field, C, notify, FadeIn, SafeAreaView, Ionicons } from '../ui';
+import { Button, Field, C, notify, FadeIn, SafeAreaView, Ionicons, AnimatedLogo } from '../ui';
+import { useThemeMode } from '../themeContext';
+import { getItem, setItem } from '../storage';
 import { useI18n } from '../i18n';
 import { useAuth } from '../auth/AuthContext';
 import { Auth } from '../api/client';
@@ -11,28 +13,71 @@ import { friendlyError } from '../api/friendlyError';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+const DOTS = [8, 19, 31, 43, 55, 66, 78, 90].map((left, i) => ({ left, size: 4 + (i % 3) * 2, dur: 5200 + i * 900, delay: i * 650 }));
+
+/** Rising light dots + pulsing rings behind the logo: the sign-in screen is never still. */
+function HeroMotion() {
+  const rings = useRef([new Animated.Value(0), new Animated.Value(0)]).current;
+  const dots = useRef(DOTS.map(() => new Animated.Value(0))).current;
+  useEffect(() => {
+    const native = Platform.OS !== 'web';
+    const loops = [];
+    rings.forEach((v, i) => loops.push(Animated.loop(Animated.sequence([
+      Animated.delay(i * 1600),
+      Animated.timing(v, { toValue: 1, duration: 3200, easing: Easing.out(Easing.quad), useNativeDriver: native }),
+    ]))));
+    dots.forEach((v, i) => loops.push(Animated.loop(Animated.sequence([
+      Animated.delay(DOTS[i].delay),
+      Animated.timing(v, { toValue: 1, duration: DOTS[i].dur, easing: Easing.linear, useNativeDriver: native }),
+    ]))));
+    loops.forEach((l) => l.start());
+    return () => loops.forEach((l) => l.stop());
+  }, [rings, dots]);
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {rings.map((v, i) => (
+        <Animated.View key={'r' + i} style={{
+          position: 'absolute', alignSelf: 'center', top: 60, width: 200, height: 200, borderRadius: 100, borderWidth: 2, borderColor: '#ffffff',
+          opacity: v.interpolate({ inputRange: [0, 0.2, 1], outputRange: [0, 0.28, 0] }),
+          transform: [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.6, 2.1] }) }],
+        }} />
+      ))}
+      {DOTS.map((d, i) => (
+        <Animated.View key={'d' + i} style={{
+          position: 'absolute', bottom: 40, start: d.left + '%', width: d.size, height: d.size, borderRadius: d.size, backgroundColor: '#ffffff',
+          opacity: dots[i].interpolate({ inputRange: [0, 0.15, 0.8, 1], outputRange: [0, 0.55, 0.25, 0] }),
+          transform: [{ translateY: dots[i].interpolate({ inputRange: [0, 1], outputRange: [0, -300] }) }],
+        }} />
+      ))}
+    </View>
+  );
+}
+
 function Shell({ children, title, subtitle }) {
   const { t, lang, setLang } = useI18n();
+  const { dark, toggle } = useThemeMode();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.surface }}>
-      <LinearGradient colors={['#08300c', '#136b17', '#2f9a35']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingBottom: 56 }}>
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <LinearGradient colors={colors.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingBottom: 64, overflow: 'hidden' }}>
+        <HeroMotion />
         <SafeAreaView edges={['top']}>
-          {/* decorative rings */}
-          <View pointerEvents="none" style={{ position: 'absolute', end: -70, top: -50, width: 220, height: 220, borderRadius: 110, borderWidth: 2, borderColor: '#ffffff22' }} />
-          <View pointerEvents="none" style={{ position: 'absolute', end: -20, top: 0, width: 130, height: 130, borderRadius: 65, borderWidth: 2, borderColor: '#ffffff1a' }} />
-          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingTop: 8 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingHorizontal: 16, paddingTop: 8 }}>
+            <PButton mode="contained-tonal" compact onPress={toggle} icon={dark ? 'white-balance-sunny' : 'weather-night'} buttonColor="#ffffff26" textColor="#fff"
+              accessibilityLabel={dark ? t('theme.light') : t('theme.dark')}>
+              {dark ? t('theme.light') : t('theme.dark')}
+            </PButton>
             <PButton mode="contained-tonal" compact onPress={() => setLang(lang === 'ar' ? 'en' : 'ar')} icon="translate" buttonColor="#ffffff26" textColor="#fff">
               {lang === 'ar' ? t('english') : t('arabic')}
             </PButton>
           </View>
-          <FadeIn style={{ alignItems: 'center', paddingTop: 8 }}>
-            <Image source={require('../../assets/logo-light.png')} style={{ width: 210, height: 75 }} resizeMode="contain" accessibilityLabel="Gamma Dental Scan" />
+          <FadeIn style={{ alignItems: 'center', paddingTop: 14 }}>
+            <AnimatedLogo width={250} tone="light" />
           </FadeIn>
         </SafeAreaView>
       </LinearGradient>
-      <ScrollView keyboardShouldPersistTaps="handled" style={{ marginTop: -36 }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
-        <FadeIn delay={120} distance={24}>
-          <View style={{ backgroundColor: '#fff', borderRadius: 28, padding: 22, shadowColor: '#0b3d0b', shadowOpacity: 0.16, shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 5 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" style={{ marginTop: -44 }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
+        <FadeIn delay={120} distance={28}>
+          <View style={{ backgroundColor: colors.card, borderRadius: 28, padding: 22, borderWidth: dark ? 1 : 0, borderColor: colors.outlineVariant, shadowColor: '#000', shadowOpacity: dark ? 0.5 : 0.16, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 6 }}>
             <Text style={{ fontSize: 26, fontWeight: '800', color: C.dark }}>{title}</Text>
             {subtitle ? <Text style={{ color: C.muted, marginTop: 4, marginBottom: 16, fontSize: 15 }}>{subtitle}</Text> : <View style={{ height: 14 }} />}
             {children}
@@ -55,6 +100,7 @@ export function LoginScreen({ navigation }) {
   const { t } = useI18n();
   const { login } = useAuth();
   const [email, setEmail] = useState('');
+  useEffect(() => { getItem('gds_email').then((e) => { if (e) setEmail(e); }); }, []);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -67,6 +113,7 @@ export function LoginScreen({ navigation }) {
     setBusy(true);
     try {
       await login(email.trim(), password);
+      setItem('gds_email', email.trim());
     } catch (e) {
       const st = e.response && e.response.status;
       const msg = e.response && e.response.data && String(e.response.data.message || '').toLowerCase();

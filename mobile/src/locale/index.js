@@ -1,0 +1,10 @@
+import common from './common';
+import billing from './billing';
+import insurance from './insurance';
+import queue from './queue';
+import loyalty from './loyalty';
+import content from './content';
+
+const parts = [common, billing, insurance, queue, loyalty, content];
+export const EXTRA_EN = Object.assign({}, ...parts.map((p) => p.en));
+export const EXTRA_AR = Object.assign({}, ...parts.map((p) => p.ar));

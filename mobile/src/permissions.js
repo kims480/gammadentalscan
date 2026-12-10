@@ -2,8 +2,9 @@
 // controllers' own checks) and the web dashboard menu (resources/js/layouts/menuConfig.js).
 // The server stays the source of truth: this file only decides what the app SHOWS.
 
-export const ROLES = ['SUPER_ADMIN', 'DEVELOPER', 'ADMIN', 'DOCTOR', 'USER'];
+export const ROLES = ['SUPER_ADMIN', 'DEVELOPER', 'ADMIN', 'CASHIER', 'DOCTOR', 'USER'];
 export const ADMIN_ROLES = ['SUPER_ADMIN', 'DEVELOPER', 'ADMIN'];
+export const BILLING_ROLES = ['SUPER_ADMIN', 'DEVELOPER', 'ADMIN', 'CASHIER'];
 export const OWNER_ROLES = ['SUPER_ADMIN', 'DEVELOPER'];
 
 // request status ids -> value sent to PUT /accept-request/{id} (same as the web dashboard)
@@ -20,7 +21,7 @@ export const FLOW = [1, 2, 3, 4, 5];
 
 const has = (roles, list) => (roles || []).some((r) => list.includes(r));
 
-/** Highest role first (SUPER_ADMIN > DEVELOPER > ADMIN > DOCTOR > USER). */
+/** Highest role first (SUPER_ADMIN > DEVELOPER > ADMIN > CASHIER > DOCTOR > USER). */
 export const primaryRole = (roles) => ROLES.find((r) => (roles || []).includes(r)) || 'USER';
 
 export const isAdminTeam = (roles) => has(roles, ADMIN_ROLES);
@@ -66,6 +67,23 @@ export function can(roles, capability) {
     case 'messages':
     case 'storage':
       return admin;
+    case 'billing': // invoices, payments, discounts, insurance companies and claims
+      return has(roles, BILLING_ROLES);
+    case 'billing.manage': // edit insurance companies, reopen claims (cashiers only collect and discount)
+      return admin;
+    case 'billing.void': // cancel a recorded payment
+      return owner;
+    case 'pricing.view': // prices are hidden from doctors
+      return has(roles, BILLING_ROLES);
+    case 'queue':
+    case 'loyalty.admin':
+    case 'content':
+    case 'results.share':
+      return admin;
+    case 'loyalty.mine':
+      return doctor && !admin;
+    case 'insights':
+      return admin;
     default:
       return false;
   }
@@ -89,6 +107,7 @@ export function allowedStatusChanges(roles, current) {
 
 /** Bottom tabs per role. `more` always exists and holds the rest. */
 export function tabsFor(roles) {
+  if (has(roles, ['CASHIER']) && !isAdminTeam(roles)) return ['home', 'billing', 'notifications', 'more'];
   if (can(roles, 'requests.view')) {
     return ['home', 'requests', 'patients', 'notifications', 'more'];
   }
@@ -100,6 +119,12 @@ export function moreItemsFor(roles) {
   const items = [];
   if (can(roles, 'requests.create')) items.push({ id: 'newRequest', icon: 'add-circle', to: 'NewRequest' });
   if (can(roles, 'patients.edit')) items.push({ id: 'addPatient', icon: 'person-add', to: 'PatientForm' });
+  if (can(roles, 'queue')) items.push({ id: 'queue', icon: 'ticket', to: 'Queue' });
+  if (can(roles, 'billing') && can(roles, 'requests.view')) items.push({ id: 'billing', icon: 'receipt', to: 'Billing' });
+  if (can(roles, 'billing')) items.push({ id: 'insurance', icon: 'shield-checkmark', to: 'Insurance' });
+  if (can(roles, 'loyalty.mine')) items.push({ id: 'rewards', icon: 'gift', to: 'Loyalty' });
+  if (can(roles, 'loyalty.admin')) items.push({ id: 'loyalty', icon: 'gift', to: 'Loyalty' });
+  if (can(roles, 'content')) items.push({ id: 'offers', icon: 'pricetag', to: 'Offers' }, { id: 'services', icon: 'medkit', to: 'Services' });
   if (can(roles, 'doctors.view')) items.push({ id: 'doctors', icon: 'medkit', to: 'Doctors' });
   if (can(roles, 'users.view')) items.push({ id: 'users', icon: 'people', to: 'Users' });
   if (can(roles, 'messages')) items.push({ id: 'messages', icon: 'chatbubbles', to: 'Messages' });

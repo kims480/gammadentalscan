@@ -46,10 +46,17 @@ check(P.tabsFor(['SUPER_ADMIN']).join() === 'home,requests,patients,notification
 check(P.tabsFor(['DOCTOR']).join() === 'home,requests,patients,notifications,more', 'doctor tabs');
 check(P.tabsFor(['USER']).join() === 'home,notifications,profile,more', 'user tabs have no requests/patients');
 const ids = (r) => P.moreItemsFor(r).map((i) => i.id).join();
-check(ids(['SUPER_ADMIN']) === 'newRequest,addPatient,doctors,users,messages,storage,profile', 'super admin more menu: ' + ids(['SUPER_ADMIN']));
-check(ids(['ADMIN']) === 'newRequest,addPatient,messages,storage,profile', 'admin more menu: ' + ids(['ADMIN']));
-check(ids(['DOCTOR']) === 'newRequest,addPatient,profile', 'doctor more menu: ' + ids(['DOCTOR']));
+check(ids(['SUPER_ADMIN']) === 'newRequest,addPatient,queue,billing,insurance,loyalty,offers,services,doctors,users,messages,storage,profile', 'super admin more menu: ' + ids(['SUPER_ADMIN']));
+check(ids(['ADMIN']) === 'newRequest,addPatient,queue,billing,insurance,loyalty,offers,services,messages,storage,profile', 'admin more menu: ' + ids(['ADMIN']));
+check(ids(['DOCTOR']) === 'newRequest,addPatient,rewards,profile', 'doctor more menu: ' + ids(['DOCTOR']));
 check(ids(['USER']) === 'profile', 'user more menu: ' + ids(['USER']));
+// cashier: billing and insurance only, no clinical screens
+check(P.tabsFor(['CASHIER']).join() === 'home,billing,notifications,more', 'cashier tabs');
+check(ids(['CASHIER']) === 'insurance,profile', 'cashier more menu: ' + ids(['CASHIER']));
+['billing', 'pricing.view'].forEach((c) => check(P.can(['CASHIER'], c) && P.can(['ADMIN'], c) && !P.can(['DOCTOR'], c) && !P.can(['USER'], c), c + ' for billing roles only'));
+['billing.manage', 'queue', 'content', 'loyalty.admin', 'results.share', 'requests.view', 'patients.view'].forEach((c) => check(!P.can(['CASHIER'], c), 'cashier cannot ' + c));
+check(P.can(['ADMIN'], 'billing.manage') && !P.can(['ADMIN'], 'billing.void') && P.can(['DEVELOPER'], 'billing.void'), 'only owners void payments');
+check(P.can(['DOCTOR'], 'loyalty.mine') && !P.can(['ADMIN'], 'loyalty.mine') && P.can(['ADMIN'], 'loyalty.admin'), 'doctor sees own rewards, admin sees the programme');
 check(P.primaryRole(['USER', 'ADMIN']) === 'ADMIN' && P.primaryRole([]) === 'USER', 'primary role');
 
 console.log(fail ? `${fail} FAILED` : 'all permission checks passed');

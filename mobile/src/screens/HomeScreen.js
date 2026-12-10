@@ -14,7 +14,7 @@ const STATUS_ID = { Dispatched: 1, Accepted: 2, Processing: 3, Done: 4, Delivere
 
 function Hero({ user, role, t, greeting }) {
   return (
-    <LinearGradient colors={['#0a3a0f', '#1a6b1e', '#3aa140']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 28, padding: 20, overflow: 'hidden' }}>
+    <LinearGradient colors={colors.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 28, padding: 20, overflow: 'hidden' }}>
       <View pointerEvents="none" style={{ position: 'absolute', end: -40, top: -40, width: 160, height: 160, borderRadius: 80, borderWidth: 2, borderColor: '#ffffff26' }} />
       <View pointerEvents="none" style={{ position: 'absolute', end: 10, bottom: -50, width: 120, height: 120, borderRadius: 60, backgroundColor: '#ffffff12' }} />
       <Row>
