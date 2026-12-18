@@ -88,7 +88,24 @@ Add `-WhatIf` first to see every step without changing anything. The installer:
    **GammaClinic-Scheduler** (runs the sync every minute);
 5. opens port 8080 on the private network.
 
-Staff then open `http://<clinic-pc-ip>:8080` and can install it as an app from the browser menu.
+Staff then open `http://<clinic-pc-ip>:8080` (the installer prints the exact address).
+
+## Which address do staff use?
+
+| Who | Address | Works when |
+|---|---|---|
+| Branch staff (reception, radiologist, cashier, waiting-room screen) | `http://<clinic-pc-ip>:8080` | The device is on the branch network (cable or Wi-Fi). Internet is not needed. |
+| Owner, admins, referring doctors | `https://gamma-dental-scan.dandywaves.com` | Internet is up. They see all branches. |
+
+- Give the clinic PC a **fixed IP** (reserve it in the router) so the address never changes, and bookmark it on every staff device.
+  A friendlier name such as `http://gamma-hel:8080` can be added with a router DNS entry or each device's hosts file.
+- The address is private: it can only be reached from inside the branch network. A phone on mobile data cannot open it.
+- **A branch should use one address for daily work.** Use the local address, not the cloud one. If the branch PC is down and
+  the internet is up, staff can use the cloud address as a fallback; the PC catches up when it is back.
+- **Limit of plain HTTP:** browsers only allow the offline page cache and "install as an app" on `https://` or `localhost`.
+  On `http://<clinic-pc-ip>:8080` the app works fully while the clinic PC is reachable, but the saved-page fallback and the install
+  option are not available on staff devices (they are on the clinic PC itself, using `http://localhost:8080`). Adding local HTTPS is possible
+  as a follow-up if you want installable apps on every device.
 
 > Re-running `sync:init-clinic` on a PC that has already synced is refused, because it would drop changes
 > that are not online yet. Use `--force` only on a fresh restore.
