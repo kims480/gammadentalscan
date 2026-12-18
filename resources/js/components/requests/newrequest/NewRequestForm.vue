@@ -219,8 +219,51 @@
               hint="Leave empty to dispatch the request under your own account."
               persistent-hint
               class="gds-field gds-field--doctor"
+              :filter="doctorFilter"
+            >
+              <template v-slot:item="{ item }">
+                <v-list-item-content>
+                  <v-list-item-title>{{ item.name }}</v-list-item-title>
+                  <v-list-item-subtitle v-if="item.phone">{{ item.phone }}</v-list-item-subtitle>
+                </v-list-item-content>
+              </template>
+              <template v-slot:no-data>
+                <v-list-item @click="newDoctorOpen = true">
+                  <v-list-item-content>
+                    <v-list-item-title>
+                      No doctor found. <strong class="green--text">Add a new doctor</strong>
+                    </v-list-item-title>
+                  </v-list-item-content>
+                </v-list-item>
+              </template>
+            </v-autocomplete>
+            <v-btn
+              text
+              small
+              color="green darken-2"
+              class="mb-3"
+              @click="newDoctorOpen = true"
+            >
+              <v-icon left small>mdi-account-plus-outline</v-icon>New doctor (no login needed)
+            </v-btn>
+            <doctor-form
+              v-model="newDoctorOpen"
+              source="request"
+              @saved="onDoctorCreated"
+              @existing="onDoctorExisting"
             />
           </template>
+
+          <v-select
+            v-model="state.paymentMethod"
+            :items="paymentItems"
+            label="Payment method (optional)"
+            prepend-inner-icon="mdi-cash-multiple"
+            outlined
+            clearable
+            color="green darken-2"
+            class="gds-field"
+          />
         </step-card>
 
         <!-- STEP 2: Purpose -->
@@ -647,6 +690,7 @@ import SegmentedControl from "./SegmentedControl.vue";
 import TeethChart from "./TeethChart.vue";
 import RequestSummary from "./RequestSummary.vue";
 import DispatchButton from "./DispatchButton.vue";
+import { PAYMENT_METHODS } from "@/utils/paymentMethods";
 import {
   PURPOSES,
   PURPOSE_ICONS,
@@ -682,6 +726,7 @@ export default {
       PricePanel,
       DentalChart,
       AddPatient: () => import("@/pages/admin/patients/add.vue"),
+      DoctorForm: () => import("@/components/doctors/DoctorForm.vue"),
     },
     PURPOSE_ICONS
   ),
@@ -709,6 +754,8 @@ export default {
       successInfo: { rq: "", message: "" },
       sheet: false,
       addDialog: false,
+      newDoctorOpen: false,
+      paymentItems: PAYMENT_METHODS,
       resetDialog: false,
       draftInfo: null,
       autosaveEnabled: true,
@@ -805,7 +852,8 @@ export default {
     priceInput() {
       const d = this.doctorOverride || this.state.doctor;
       const body = buildPayload(this.state, this.doctorOverride);
-      return JSON.stringify(Object.assign(body, { patient: this.state.patient ? this.state.patient.id : null, doctor: d ? d.id : null }));
+      // the payment method does not change the price
+      return JSON.stringify(Object.assign(body, { patient: this.state.patient ? this.state.patient.id : null, doctor: d ? d.id : null, paymentMethod: undefined }));
     },
     doctorOverride() {
       // Doctors always dispatch under their own account.
@@ -859,6 +907,28 @@ export default {
     names: splitName,
 
     /* ---------------- lists ---------------- */
+    // search the picker by name or phone number (digits, any formatting)
+    doctorFilter(item, queryText, itemText) {
+      const q = (queryText || "").toLowerCase().trim();
+      if (!q) return true;
+      if (String(itemText || "").toLowerCase().indexOf(q) > -1) return true;
+      const digits = q.replace(/\D+/g, "");
+      return (
+        digits.length >= 3 &&
+        String(item.phone || "").replace(/\D+/g, "").indexOf(digits) > -1
+      );
+    },
+    // a doctor just created here: add to the list and pick them for this request
+    onDoctorCreated(doc) {
+      const item = { id: doc.user_id, name: doc.name, phone: doc.phone };
+      this.doctors.push(item);
+      this.state.doctor = item;
+    },
+    // "use this doctor" from the duplicate warning
+    onDoctorExisting(d) {
+      const found = this.doctors.find((x) => x.id === d.user_id);
+      if (found) this.state.doctor = found;
+    },
     withSelected(list, selected) {
       const arr = Array.isArray(list) ? list.slice() : [];
       if (selected && selected.id && !arr.some((i) => i.id === selected.id))

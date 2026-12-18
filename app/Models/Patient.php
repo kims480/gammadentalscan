@@ -20,6 +20,7 @@ class Patient extends Model
     protected $fillable = [
         'address',
         'dob',
+        'age',
         'email',
         'gender',
         'id',
@@ -48,6 +49,26 @@ class Patient extends Model
         'refered_by',
 
     ];
+    /**
+     * Accessor
+     * Age in years: worked out from the date of birth when there is one,
+     * otherwise the age that was typed in.
+     *
+     * @return int|null
+     */
+    public function getAgeAttribute($value)
+    {
+        $dob = $this->attributes['dob'] ?? null;
+        if ($dob) {
+            try {
+                return \Carbon\Carbon::parse($dob)->age;
+            } catch (\Exception $e) {
+                // unparsable date: fall back to the typed age
+            }
+        }
+        return $value === null ? null : (int) $value;
+    }
+
     /**
      * Accessor
      * Get the Patinet Gender

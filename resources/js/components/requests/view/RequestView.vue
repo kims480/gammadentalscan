@@ -316,6 +316,16 @@
             </div>
           </section>
 
+          <!-- notes tied to the process, payment method, patient age (feedback = the rating card below, print = header) -->
+          <request-extras
+            v-if="req.id"
+            :key="'extras-' + req.id"
+            :request-id="req.id"
+            :show-feedback="false"
+            :show-print="false"
+            class="gdv-extras"
+          />
+
           <rate-request v-if="isDoctorOnly && (statusId === 4 || statusId === 5)" :request-id="req.id" />
           <price-card v-if="req.id" :key="'price-' + req.id" :request-id="req.id" />
           <results-panel
@@ -365,6 +375,7 @@ import StatusStepper from "./StatusStepper.vue";
 import TeethReadOnly from "./TeethReadOnly.vue";
 import ResultsPanel from "./ResultsPanel.vue";
 import RateRequest from "./RateRequest.vue";
+import RequestExtras from "@/components/requests/RequestExtras.vue";
 import PriceCard from "./PriceCard.vue";
 import {
   PURPOSES,
@@ -401,7 +412,7 @@ const ADMIN_ROLES = ["SUPER_ADMIN", "DEVELOPER", "ADMIN"];
 
 export default {
   name: "RequestView",
-  components: { StatusStepper, TeethReadOnly, ResultsPanel, RateRequest, PriceCard },
+  components: { StatusStepper, TeethReadOnly, ResultsPanel, RateRequest, PriceCard, RequestExtras },
   props: {
     // numeric id or RQ number
     requestId: { type: [Number, String], required: true },

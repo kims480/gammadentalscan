@@ -42,13 +42,13 @@ export const mutations = {
 };
 
 export const actions = {
-    getDoctors({ commit, rootState }) {
+    getDoctors({ commit, rootState }, params = {}) {
         // DoctorServices.defaults.headers.common["Authorization"] =
         //     "" + this.$auth.getToken("local");
 
         return new Promise((resolve, reject) => {
             DoctorServices
-                .getDoctors()
+                .getDoctors(params)
                 .then(res => {
                     console.log(res);
                     commit("SET_DOCTORS", res.data);

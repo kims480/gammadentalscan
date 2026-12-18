@@ -196,6 +196,7 @@
               requests.length
             }})</v-tab
           >
+          <v-tab><v-icon left>mdi-card-account-phone</v-icon>Contact &amp; clinics</v-tab>
         </v-tabs>
 
         <v-tabs-items v-model="tab">
@@ -375,6 +376,52 @@
               </div>
             </v-card-text>
           </v-tab-item>
+          <!-- Contact, address, notes, clinics -->
+          <v-tab-item>
+            <v-card-text>
+              <v-row>
+                <v-col cols="12" md="6">
+                  <v-list dense>
+                    <v-list-item><v-list-item-content>
+                      <v-list-item-subtitle>Phone</v-list-item-subtitle>
+                      <v-list-item-title>{{ user.phone || "-" }}</v-list-item-title>
+                    </v-list-item-content></v-list-item>
+                    <v-list-item><v-list-item-content>
+                      <v-list-item-subtitle>Second phone</v-list-item-subtitle>
+                      <v-list-item-title>{{ details.phone2 || "-" }}</v-list-item-title>
+                    </v-list-item-content></v-list-item>
+                    <v-list-item><v-list-item-content>
+                      <v-list-item-subtitle>WhatsApp</v-list-item-subtitle>
+                      <v-list-item-title>{{ user.whatsapp || "-" }}</v-list-item-title>
+                    </v-list-item-content></v-list-item>
+                    <v-list-item><v-list-item-content>
+                      <v-list-item-subtitle>Email</v-list-item-subtitle>
+                      <v-list-item-title>{{ placeholderEmail ? "-" : user.email || "-" }}</v-list-item-title>
+                    </v-list-item-content></v-list-item>
+                    <v-list-item><v-list-item-content>
+                      <v-list-item-subtitle>Address</v-list-item-subtitle>
+                      <v-list-item-title class="text-wrap">{{ details.address || "-" }}</v-list-item-title>
+                    </v-list-item-content></v-list-item>
+                  </v-list>
+                </v-col>
+                <v-col cols="12" md="6">
+                  <div class="subtitle-2 mb-1">Keywords</div>
+                  <div class="mb-3">{{ details.keywords || "-" }}</div>
+                  <div class="subtitle-2 mb-1">Notes</div>
+                  <div class="mb-3" style="white-space: pre-wrap">{{ details.notes || "-" }}</div>
+                  <v-chip small :color="details.has_login ? 'green lighten-4' : 'grey lighten-2'">{{ details.has_login ? "Has a login" : "Record only (no login)" }}</v-chip>
+                </v-col>
+              </v-row>
+              <div class="subtitle-1 mt-3 mb-2"><v-icon left small>mdi-hospital-building</v-icon>Clinics</div>
+              <div v-if="!(details.clinics || []).length" class="grey--text">No clinics added.</div>
+              <v-card v-for="c in details.clinics" :key="c.id" outlined class="pa-3 mb-2">
+                <strong>{{ c.name || "Clinic" }}</strong>
+                <v-chip v-if="c.is_primary" x-small class="ml-2" color="green" dark>Main</v-chip>
+                <div v-if="c.address">{{ c.address }}</div>
+                <div v-if="c.phone"><v-icon x-small>mdi-phone</v-icon> {{ c.phone }}</div>
+              </v-card>
+            </v-card-text>
+          </v-tab-item>
         </v-tabs-items>
       </v-card>
     </template>
@@ -436,6 +483,12 @@ export default {
     },
     stats() {
       return (this.profile && this.profile.stats) || {};
+    },
+    details() {
+      return (this.profile && this.profile.details) || {};
+    },
+    placeholderEmail() {
+      return /@no-login\.invalid$/i.test(this.user.email || "");
     },
     patients() {
       return (this.profile && this.profile.patients) || [];

@@ -165,6 +165,23 @@
             />
           </v-dialog>
         </v-col>
+        <v-col cols="12" sm="6">
+          <v-text-field
+            :value="form.dob ? ageYears : form.age"
+            label="Age (years)"
+            outlined
+            dense
+            type="number"
+            min="0"
+            max="120"
+            :readonly="!!form.dob"
+            :hint="form.dob ? 'Calculated from the date of birth' : 'Type the age if the date of birth is not known'"
+            persistent-hint
+            :error-messages="serverErrors.age"
+            prepend-inner-icon="mdi-account-clock-outline"
+            @input="setAge"
+          />
+        </v-col>
         <v-col v-if="isEdit && canPickDoctor" cols="12">
           <v-autocomplete
             v-model="form.refered_by"
@@ -208,6 +225,7 @@ const blank = () => ({
   whatsapp: "",
   email: "",
   dob: null,
+  age: null,
   gender: null,
   refered_by: null,
 });
@@ -291,6 +309,17 @@ export default {
         { text: this.isEdit ? "Edit" : "Add" },
       ];
     },
+    // whole years from the date of birth (null without a valid date)
+    ageYears() {
+      if (!this.form.dob) return null;
+      const d = new Date(this.form.dob);
+      if (isNaN(d.getTime())) return null;
+      const now = new Date();
+      let age = now.getFullYear() - d.getFullYear();
+      const m = now.getMonth() - d.getMonth();
+      if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age--;
+      return age >= 0 ? age : null;
+    },
     ageText() {
       if (!this.form.dob) return "";
       const d = new Date(this.form.dob);
@@ -354,6 +383,10 @@ export default {
         this.$nextTick(() => this.$refs.card && this.$refs.card.reset());
       }
     },
+    setAge(value) {
+      const n = parseInt(value, 10);
+      this.form.age = isNaN(n) ? null : n;
+    },
     loadPatient() {
       this.loadingPatient = true;
       this.loadError = null;
@@ -368,6 +401,7 @@ export default {
             whatsapp: p.whatsapp || "",
             email: p.email || "",
             dob: p.dob ? String(p.dob).substr(0, 10) : null,
+            age: p.dob ? null : p.age === undefined || p.age === "" ? null : p.age,
             gender: p.gender === "Male" || p.gender === "Female" ? p.gender : null,
             refered_by: p.user ? p.user.id : null,
           };
@@ -506,6 +540,7 @@ export default {
       add("whatsapp", f.whatsapp);
       add("email", f.email);
       add("dob", f.dob);
+      if (!f.dob) add("age", f.age);
       add("gender", f.gender);
       return this.$store.dispatch("patient/addPatient", data);
     },
@@ -518,6 +553,8 @@ export default {
         ["whatsapp", f.whatsapp || ""],
         ["email", f.email || ""],
         ["dob", f.dob],
+        // typed age only counts when there is no date of birth
+        ["age", f.dob || f.age === null || f.age === undefined ? "" : f.age],
         ["gender", f.gender],
       ];
       if (this.canPickDoctor && f.refered_by)

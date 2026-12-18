@@ -207,7 +207,12 @@ class PatientController extends Controller
         }
 
         try {
-            $patient->update($request->all());
+            $data = $request->all();
+            if (array_key_exists('age', $data)) {
+                // the form posts everything as text: "", "null" or "42"
+                $data['age'] = is_numeric($data['age']) ? (int) $data['age'] : null;
+            }
+            $patient->update($data);
         } catch (Exception $e) {
             return response()->json([
                 'success' => false,
@@ -302,6 +307,7 @@ class PatientController extends Controller
             'email' => $request->email,
             'telephone' => $request['phone'],
             'dob' => $request->dob,
+            'age' => is_numeric($request->age) ? (int) $request->age : null,
             'gender' => $request['gender'],
             'whatsapp' => $request['whatsapp'],
             'refered_by' => Auth::user()->id

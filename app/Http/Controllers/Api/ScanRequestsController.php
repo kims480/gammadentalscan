@@ -517,10 +517,11 @@ class ScanRequestsController extends Controller
         $patientList = '';
         if ($request->user()->hasRole('SUPER_ADMIN') || $request->user()->hasRole('DEVELOPER') || $request->user()->hasRole('ADMIN')) {
             $patient = Patient::select('id', 'name_en', 'name_ar')->get();
-            $doctor = User::role('DOCTOR')->select('id', 'name')->get();
+            $doctor = User::role('DOCTOR')->select('users.id', 'users.name', 'users.phone')->orderBy('users.name')->get();
             $doctors = collect($doctor);
             $doctorList = $doctors->transform(function ($value, $key) {
-                return ['id' => $value['id'], 'name' => $value['name']];
+                // phone lets the New Request picker search by number too
+                return ['id' => $value['id'], 'name' => $value['name'], 'phone' => $value['phone']];
             });
         } elseif ($request->user()->hasRole('DOCTOR')) {
             $patient = Patient::select('id', 'name_en', 'name_ar')->where('refered_by', Auth::user()->id)->get();
@@ -568,7 +569,9 @@ class ScanRequestsController extends Controller
             'report_type' => $request->requiredPhoto,
             'scan_name' => $request->getOtherPurpose ? $request->getOtherPurpose : '',
             'status' => "Dispatched",
-            'rq_num' => $this->genRq()
+            'rq_num' => $this->genRq(),
+            // only a known method is stored; anything else is ignored rather than failing the request
+            'payment_method' => array_key_exists((string) $request->paymentMethod, ScanRequests::PAYMENT_METHODS) ? $request->paymentMethod : null,
         ]);
         if ($scanRequest)
             \App\Services\ScanRequestNotifier::newRequest($scanRequest, $request->user());

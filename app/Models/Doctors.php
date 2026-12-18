@@ -29,9 +29,14 @@ class Doctors extends Model
         "active", "name", "name_ar", 'user_id', "whatsapp", "points",
         "photo",
         "interstedToRecvMails",
-        "interstedToRecvNot"
+        "interstedToRecvNot",
+        "address", "phone2", "notes", "keywords", "source"
 
     ];
+    public function clinics()
+    {
+        return $this->hasMany(DoctorClinic::class, 'doctor_id');
+    }
     protected static function booted()
     {
         /*User::withoutGlobalScope(AgeScope::class)->get();*/

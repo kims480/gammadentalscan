@@ -87,6 +87,8 @@ const SHAPES = {
     const user = d.user || {};
     const s = d.stats || {};
     const by = s.requests_by_status || {};
+    const x = d.details || {};
+    const clinics = x.clinics || [];
     return {
       name: doc.name, nameAr: doc.name_ar, phone: user.phone, whatsapp: user.whatsapp, email: user.email,
       chips: [doc.active == 1 ? { text: "Active", color: "green lighten-4" } : { text: "Inactive", color: "grey lighten-2" }],
@@ -105,11 +107,20 @@ const SHAPES = {
         { label: "Last request", value: day(s.last_request_at) },
         { label: "Last sign-in", value: day(user.last_login_at) },
         { label: "Joined", value: day(user.created_at || doc.created_at) },
+        { label: "Second phone", value: x.phone2 },
+        { label: "Address", value: x.address },
+        { label: "Keywords", value: x.keywords },
+        { label: "Notes", value: x.notes },
+        { label: "Login", value: x.has_login ? "Has a login" : "Record only (no login)" },
       ],
       lists: [
         {
           icon: "mdi-history", title: "Recent requests", empty: "No requests yet.",
           rows: (d.requests || []).slice(0, 6).map((r) => ({ main: r.patient_name, sub: r.rq_num, tag: statusText(r.status), to: { name: "request-view", params: { id: r.id } } })),
+        },
+        {
+          icon: "mdi-hospital-building", title: "Clinics", empty: "No clinics added.",
+          rows: clinics.map((c) => ({ main: c.name || c.address, sub: [c.name ? c.address : "", c.phone].filter(Boolean).join(" · "), tag: c.is_primary ? "Main" : "" })),
         },
         {
           icon: "mdi-account-multiple-outline", title: "Patients", empty: "No patients yet.",

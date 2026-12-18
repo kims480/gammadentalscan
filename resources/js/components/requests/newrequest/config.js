@@ -106,6 +106,7 @@ const allTeeth = () => {
 export const defaultState = () => ({
   patient: null,
   doctor: null,
+  paymentMethod: null,
   purposes: flags(PURPOSES),
   otherEnabled: false,
   otherPurpose: "",
@@ -189,6 +190,7 @@ export const buildPayload = (s, doctorOverride) => ({
   Photography: Object.assign({}, s.photography),
   purposesFinal: Object.assign({}, s.purposes),
   getOtherPurpose: s.otherEnabled ? (s.otherPurpose || "").trim() : "",
+  paymentMethod: s.paymentMethod || null,
 });
 
 export const buildFormData = (formData, data, parentKey) => {

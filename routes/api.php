@@ -47,7 +47,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/doctors-patients-list', 'Api\\ScanRequestsController@getDoctorsPatientsList')->name('doctors.patients.list');
     Route::post('/dispatch-request', 'Api\\ScanRequestsController@dispatchRequest')->name('dispatch.request');
     Route::get('/scanrequest/{id}', 'Api\\ScanRequestsController@scanRequest')->name('scan.request.id');
-    Route::put('/accept-request/{id}', 'Api\\ScanRequestsController@updateRequestStatus')->name('accept.request.id');
+    // notes (tied to the Process), payment method, feedback
+    Route::get('/scanrequest/{id}/extras', 'Api\\RequestExtrasController@show')->name('request.extras');
+    Route::post('/scanrequest/{id}/notes', 'Api\\RequestExtrasController@addNote')->name('request.notes.add');
+    Route::delete('/scanrequest/{id}/notes/{noteId}', 'Api\\RequestExtrasController@deleteNote')->name('request.notes.delete');
+    Route::put('/scanrequest/{id}/payment', 'Api\\RequestExtrasController@setPayment')->name('request.payment');
+    Route::put('/scanrequest/{id}/feedback', 'Api\\RequestExtrasController@setFeedback')->name('request.feedback');
+    Route::put('/accept-request/{id}','Api\\ScanRequestsController@updateRequestStatus')->name('accept.request.id');
     Route::post('/scanresult/{id}', 'Api\\ScanRequestsController@scanResult')->name('scan.result.id');
 
     // ---- Patient documents / profile (begin) ----
@@ -163,6 +169,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/dicom/viewer-url', 'Api\DicomController@viewerUrl');
     Route::delete('/dicom/studies', 'Api\DicomController@destroyStudy');
     // ---- DICOM viewer (OHIF) (end) ----
+    // Doctors directory: these must be registered before the doctors resource ("me" would match {doctor}).
+    Route::get('/doctors/me', 'Api\\DoctorsController@me')->name('doctors.me');
+    Route::post('/doctors/import', 'Api\\DoctorsController@import')->name('doctors.import');
 
     Route::apiResources([
 
