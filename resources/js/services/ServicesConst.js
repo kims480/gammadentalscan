@@ -36,6 +36,11 @@ myApiClient.interceptors.response.use(response => {
     //     );
     // }
     return response;
+}, error => {
+    // a failed request (401/409/422/timeout...) must not leave the overlay and progress bar stuck
+    store.dispatch("removeOverlay");
+    nProgress.done();
+    return Promise.reject(error);
 });
 export default {
     myBaseURL: myBaseURL,

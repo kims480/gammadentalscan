@@ -72,6 +72,19 @@
         >
         </v-autocomplete>
       </v-card-text>
+      <v-card-text class="d-flex flex-wrap align-center pt-0">
+        <v-select
+          v-model="paymentMethod"
+          :items="paymentItems"
+          label="Payment method"
+          prepend-icon="mdi-cash-multiple"
+          clearable
+          dense
+          outlined
+          hide-details
+          style="max-width: 320px"
+        ></v-select>
+      </v-card-text>
     </v-card>
     <!-- End Patient Data -->
 
@@ -907,6 +920,7 @@ function buildFormData(formData, data, parentKey) {
 
 import Purposes from "@/components/requests/purpose/Purposes.vue";
 import { mapGetters, mapActions } from "vuex";
+import { PAYMENT_METHODS } from "@/utils/paymentMethods";
 import ThreeDPrint from "@/components/requests/teeth/threeDPrint.vue";
 import GammaTeethLL1 from "@/components/requests/teeth/GammaTeethLL1.vue";
 import GammaTeethLL2 from "@/components/requests/teeth/GammaTeethLL2.vue";
@@ -1000,6 +1014,8 @@ export default {
       output: null,
       patient: null,
       doctor: null,
+      paymentMethod: null,
+      paymentItems: PAYMENT_METHODS,
       newPatient: {
         name_ar: null,
         name_en: null,
@@ -1241,6 +1257,7 @@ export default {
       let fm = {
         patient: this.patient,
         doctor: this.doctor,
+        paymentMethod: this.paymentMethod,
         threeDImaging: this.threeDImaging,
         twoDImaging: this.twoDImaging,
         requiredPhoto: this.requiredPhoto,

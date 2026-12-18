@@ -402,6 +402,15 @@ const routes = [
                 props: true
             },
             {
+                path: "my-profile",
+                component: () =>
+                    import(
+                        /* webpackChunkName: 'Doctors-Portal' */ "@/pages/doctors/my-profile.vue"
+                    ),
+                name: "doctor-my-profile",
+                meta: { guard: ["SUPER_ADMIN", "DOCTOR", "DEVELOPER"] }
+            },
+            {
                 path: "cases-list",
                 component: () =>
                     import(

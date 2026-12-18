@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div id="request-details">
     <!-- <ul class="progress-tracker">
   <li class="progress-step is-complete">
     <div class="progress-marker"></div>
@@ -105,6 +105,7 @@
         </v-card>
       </div>
     </v-row>
+    <request-extras :request-id="id || rqNum"></request-extras>
     <v-divider></v-divider>
 
     <div class="row">
@@ -246,8 +247,10 @@
 import formatDateTimeMixin from "@/mixins/formatDateTimeMixin.js";
 import tableResizeMixin from "@/mixins/tableResizeMixin.js";
 import ProgressTrackerMixin from "@/mixins/ProgressTrackerMixin.js";
+import RequestExtras from "@/components/requests/RequestExtras.vue";
 
 export default {
+  components: { RequestExtras },
   props: {
     scanRequest: {
       type: Object,

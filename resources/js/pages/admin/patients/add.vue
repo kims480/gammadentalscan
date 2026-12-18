@@ -301,6 +301,24 @@
                 </v-date-picker>
               </v-dialog>
             </div>
+            <div class="input-group col-md-6 col-sm-12 mb-3">
+              <v-text-field
+                :value="ageFromDob !== null ? ageFromDob : myForm.age"
+                label="Age (years)"
+                prepend-icon="mdi-account-clock"
+                type="number"
+                min="0"
+                max="120"
+                :readonly="ageFromDob !== null"
+                :hint="
+                  ageFromDob !== null
+                    ? 'Calculated from the date of birth'
+                    : 'Type the age if the date of birth is not known'
+                "
+                persistent-hint
+                @input="setAge"
+              ></v-text-field>
+            </div>
             <div
               class="input-group col-md-6 col-sm-12 mb-3"
               :class="{ 'form-group--error': $v.myForm.gender.$error }"
@@ -402,6 +420,7 @@ export default {
       name_ar: null,
       whatsapp: null,
       dob: null,
+      age: null,
       gender: 1,
       telephone: null,
     });
@@ -431,8 +450,22 @@ export default {
     dateText() {
       return this.myForm.dob;
     },
+    // whole years since the date of birth, or null when there is no (valid) date
+    ageFromDob() {
+      const dob = this.myForm.dob ? new Date(this.myForm.dob) : null;
+      if (!dob || isNaN(dob)) return null;
+      const now = new Date();
+      let age = now.getFullYear() - dob.getFullYear();
+      const m = now.getMonth() - dob.getMonth();
+      if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) age--;
+      return age >= 0 ? age : null;
+    },
   },
   methods: {
+    setAge(value) {
+      const n = parseInt(value, 10);
+      this.myForm.age = isNaN(n) ? null : n;
+    },
     setNameEn(value) {
       this.myForm.name_en = value;
       this.$v.myForm.name_en.$touch();

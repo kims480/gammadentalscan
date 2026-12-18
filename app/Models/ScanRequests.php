@@ -25,9 +25,26 @@ class ScanRequests extends Model
     protected $fillable = [
         'scan_name',    'details',    'created_at',    'updated_at',    'refered_by',
         'patient_id',    'purpose',    'two_d_imaging',    'three_d_imaging',
-        'photography',    'three_d_printing',    'report_type', 'status', 'rq_num'
+        'photography',    'three_d_printing',    'report_type', 'status', 'rq_num',
+        'payment_method'
 
     ];
+
+    /** Allowed payment methods: key => label shown in the UI. */
+    const PAYMENT_METHODS = [
+        'cash' => 'Cash',
+        'card' => 'Card',
+        'bank_transfer' => 'Bank transfer',
+        'mobile_wallet' => 'Mobile wallet',
+        'insurance' => 'Insurance',
+        'credit' => 'On account (credit)',
+        'other' => 'Other',
+    ];
+
+    public function notes()
+    {
+        return $this->hasMany(RequestNote::class, 'scan_request_id');
+    }
     /**
      * The attributes that should be hidden for arrays.
      *

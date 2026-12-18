@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div id="request-details">
     <progress-tracker text alignment="center" v-if="scanRequestData.status">
       <step-item
         v-for="n in trackerSteps"
@@ -127,6 +127,7 @@
         </v-card>
       </div>
     </v-row>
+    <request-extras :request-id="id"></request-extras>
 
     <v-divider></v-divider>
     <v-row class="grey lighten-5 mb-3" no-gutters style="height: auto">
@@ -583,6 +584,7 @@ import ProgressTrackerMixin from "@/mixins/ProgressTrackerMixin.js";
 // import the styles
 import "vue-good-table/dist/vue-good-table.css";
 import { VueGoodTable } from "vue-good-table";
+import RequestExtras from "@/components/requests/RequestExtras.vue";
 //import { mapGetters } from "vuex";
 export default {
   props: {
@@ -597,6 +599,7 @@ export default {
   },
   components: {
     VueGoodTable,
+    RequestExtras,
   },
   mixins: [gapiMixins, formatDateTimeMixin, ProgressTrackerMixin],
   data() {

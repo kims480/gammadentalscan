@@ -61,6 +61,15 @@ class LoginController extends Controller
                     'message' => 'Unable to login - Please Contact System Admin'
                 ], HttpFoundationResponse::HTTP_UNAUTHORIZED);
 
+            // doctors created from New Request / Excel are records only, not accounts
+            if (!$user->login_enabled) {
+                MyAuth::logout();
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Unable to login'
+                ], HttpFoundationResponse::HTTP_UNAUTHORIZED);
+            }
+
             $jwt = $user->createToken('token')->plainTextToken;
             $cookie = Cookie('cookie-token', $jwt, 60 * 24);
             return response()->json([

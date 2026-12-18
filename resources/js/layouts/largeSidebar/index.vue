@@ -181,6 +181,12 @@ export default {
         target: "doctor-request-new",
         color: "green",
       },
+      {
+        text: "My Profile",
+        icon: "mdi-account-circle",
+        target: "doctor-my-profile",
+        color: "green",
+      },
     ],
   }),
   methods: {

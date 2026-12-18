@@ -92,10 +92,57 @@
           filled
           rounded
           small-chips
+          :filter="doctorFilter"
           @change="setDoctor"
           solo
         >
+          <template v-slot:item="{ item }">
+            <v-list-item-content>
+              <v-list-item-title>{{ item.name }}</v-list-item-title>
+              <v-list-item-subtitle v-if="item.phone">{{ item.phone }}</v-list-item-subtitle>
+            </v-list-item-content>
+          </template>
+          <template v-slot:no-data>
+            <v-list-item @click="newDoctorOpen = true">
+              <v-list-item-content>
+                <v-list-item-title>
+                  No doctor found. <strong class="green--text">Add a new doctor</strong>
+                </v-list-item-title>
+              </v-list-item-content>
+            </v-list-item>
+          </template>
         </v-autocomplete>
+        <v-btn
+          v-if="is_SuperAdmin"
+          fab
+          x-small
+          color="success"
+          class="no-print ml-1"
+          title="New doctor"
+          @click="newDoctorOpen = true"
+        >
+          <v-icon>mdi-account-plus</v-icon>
+        </v-btn>
+        <doctor-form
+          v-if="is_SuperAdmin"
+          v-model="newDoctorOpen"
+          source="request"
+          @saved="onDoctorCreated"
+          @existing="onDoctorExisting"
+        ></doctor-form>
+      </v-card-text>
+      <v-card-text class="d-flex flex-wrap align-center pt-0">
+        <v-select
+          v-model="paymentMethod"
+          :items="paymentItems"
+          label="Payment method"
+          prepend-icon="mdi-cash-multiple"
+          clearable
+          dense
+          outlined
+          hide-details
+          style="max-width: 320px"
+        ></v-select>
       </v-card-text>
 
       <!-- <v-snackbar v-model="hasSaved" :timeout="2000" absolute bottom left>
@@ -825,7 +872,9 @@ function buildFormData(formData, data, parentKey) {
 }
 
 import Purposes from "@/components/requests/purpose/Purposes.vue";
+import DoctorForm from "@/components/doctors/DoctorForm.vue";
 import { mapGetters, mapActions } from "vuex";
+import { PAYMENT_METHODS } from "@/utils/paymentMethods";
 import ThreeDPrint from "@/components/requests/teeth/threeDPrint.vue";
 import GammaTeethLL1 from "@/components/requests/teeth/GammaTeethLL1.vue";
 import GammaTeethLL2 from "@/components/requests/teeth/GammaTeethLL2.vue";
@@ -866,6 +915,7 @@ import { jsPDF } from "jspdf";
 
 export default {
   components: {
+    DoctorForm,
     Purposes,
     Logo,
     ThreeDPrint,
@@ -926,6 +976,9 @@ export default {
       ],
       patient: null,
       doctor: null,
+      newDoctorOpen: false,
+      paymentMethod: null,
+      paymentItems: PAYMENT_METHODS,
       purposeInfo: {
         Impaction: false,
         threeDPrint: false,
@@ -1136,6 +1189,32 @@ export default {
     setDoctor() {
       this.$store.dispatch("scanRequest/setDoctor", this.doctor);
     },
+    // type a name or part of a phone number
+    doctorFilter(item, queryText, itemText) {
+      const q = (queryText || "").toLowerCase().trim();
+      if (!q) return true;
+      if (String(itemText || "").toLowerCase().indexOf(q) > -1) return true;
+      const digits = q.replace(/\D+/g, "");
+      return (
+        digits.length >= 3 &&
+        String(item.phone || "").replace(/\D+/g, "").indexOf(digits) > -1
+      );
+    },
+    // a doctor just created from this screen: add to the list and pick them for this request
+    onDoctorCreated(doc) {
+      const item = { id: doc.id, name: doc.name, phone: doc.phone };
+      this.doctors.push(item);
+      this.doctor = item;
+      this.setDoctor();
+    },
+    // "use this doctor" from the duplicate warning
+    onDoctorExisting(d) {
+      const found = this.doctors.find((x) => x.id === d.id);
+      if (found) {
+        this.doctor = found;
+        this.setDoctor();
+      }
+    },
     setUpperLeft() {
       for (let i = 1; i < 9; i++) {
         this.threeDImaging[`GammaTeethUL` + `${i}`] = this.upperLeft;
@@ -1189,6 +1268,7 @@ export default {
       let fm = {
         patient: this.patient,
         doctor: this.doctor,
+        paymentMethod: this.paymentMethod,
         threeDImaging: this.threeDImaging,
         twoDImaging: this.twoDImaging,
         requiredPhoto: this.requiredPhoto,
