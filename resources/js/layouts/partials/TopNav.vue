@@ -46,7 +46,7 @@
             <v-tooltip bottom>
               <template v-slot:activator="{ on, attrs }">
                 <v-btn
-                  :class="tabsOn ? 'd-lg-none' : 'd-sm-none'"
+                  :class="['gds-topbar__plus', tabsOn ? 'd-lg-none' : 'd-sm-none']"
                   icon
                   color="white"
                   :to="action.to"

@@ -164,6 +164,38 @@ body:not(.gds-sb-lock):has(.gds-shell) {
     .gds-topbar .gds-topbar__brand {
         margin-inline: 0 4px;
     }
+    // Phones: everything on the right must fit the screen. The group may shrink, the shortcuts grid
+    // (the sidebar has the same links) and the logo give way, and icon buttons get a tighter touch size.
+    .gds-topbar .gds-topbar__inner {
+        gap: 2px;
+        min-width: 0;
+    }
+    .gds-topbar .gds-topbar__right {
+        flex: 0 1 auto;
+        min-width: 0;
+        gap: 0;
+    }
+    .gds-topbar .gds-quick__btn {
+        display: none !important;
+    }
+    .gds-topbar .gds-topbar__right .v-btn--icon.v-size--default {
+        width: 40px;
+        height: 40px;
+    }
+    .gds-topbar .gds-topbar__avatar {
+        width: 40px;
+        height: 40px;
+    }
+}
+@media (max-width: 479px) {
+    .gds-topbar .gds-topbar__brand {
+        display: none;
+    }
+}
+@media (max-width: 389px) {
+    .gds-topbar .gds-topbar__plus {
+        display: none !important;
+    }
 }
 
 // burger keeps its hover-open behaviour; just make it a proper touch target

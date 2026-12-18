@@ -13,11 +13,13 @@
       hide-details
       background-color="white"
       aria-label="Branch"
+      class="branch-switch__select"
+      :title="currentName"
       style="max-width: 190px"
       @change="pick"
     ></v-select>
     <v-chip v-else small dark color="rgba(255,255,255,0.16)" :title="'Your branch'">
-      <v-icon left small>mdi-source-branch</v-icon>{{ ownName }}
+      <v-icon left small>mdi-source-branch</v-icon><span class="branch-switch__name">{{ ownName }}</span>
     </v-chip>
   </div>
 </template>
@@ -37,6 +39,10 @@ export default {
         this.state.branches.filter((b) => b.active).map((b) => ({ label: b.name + (b.is_main ? " (main)" : ""), value: String(b.id) }))
       );
     },
+    currentName() {
+      const it = this.items.find((i) => i.value === this.state.selected);
+      return it ? it.label : "All branches";
+    },
     ownName() {
       return branchName(this.state.mine);
     },
@@ -53,5 +59,16 @@ export default {
 </script>
 
 <style scoped>
-.branch-switch { display: inline-flex; align-items: center; margin: 0 8px; }
+.branch-switch { display: inline-flex; align-items: center; margin: 0 8px; min-width: 0; }
+/* phones: just the branch icon and the arrow; the name is in the tooltip and the list */
+@media (max-width: 599px) {
+  .branch-switch { margin: 0 2px; }
+  .branch-switch .branch-switch__name { display: none; }
+  .branch-switch ::v-deep .branch-switch__select { max-width: 68px !important; }
+  .branch-switch ::v-deep .v-select__selections { display: none; }
+  .branch-switch ::v-deep .v-input__prepend-inner { margin-top: 0; padding-right: 0; }
+  .branch-switch ::v-deep .v-input__append-inner { padding-left: 0; }
+  .branch-switch ::v-deep .v-input__slot { padding: 0 6px !important; min-height: 40px !important; }
+  .branch-switch ::v-deep .v-chip .v-icon { margin-right: 0 !important; }
+}
 </style>
