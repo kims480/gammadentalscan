@@ -44,4 +44,46 @@ class SyncController extends Controller
         $this->authorizeCall($request, 'ping');
         return response()->json(['ok' => true, 'time' => now()->toIso8601String()]);
     }
+
+    /** Clinic asks where to upload a file that was synced earlier (cloud picks its configured object storage). */
+    public function filePresign(Request $request)
+    {
+        $this->authorizeCall($request, $request->getContent());
+        $row = \App\Models\ScanResults::where('uuid', (string) $request->input('uuid'))->first();
+        if (!$row) {
+            return response()->json(['success' => false, 'message' => 'The file record has not reached the online server yet.', 'retry' => true], 409);
+        }
+        $driver = \App\Services\ScanFileStorage::driver();
+        if ($driver === 'gdrive' || !\App\Services\ScanFileStorage::configured($driver)) {
+            return response()->json(['success' => false, 'message' => 'The online storage is Google Drive (or not configured): set SYNC_FILES_TARGET=gdrive on the clinic PC, or choose S3 / hosting server online.'], 409);
+        }
+        $key = \App\Services\ScanFileStorage::newKey((int) $row->request_id, (string) ($request->input('name') ?: $row->file_name));
+        return response()->json(['success' => true, 'storage' => $driver, 'key' => $key] + \App\Services\ScanFileStorage::presignPut($driver, $key, $request->input('type')));
+    }
+
+    /** Clinic reports the upload finished: the online row now points at the online copy. */
+    public function fileComplete(Request $request)
+    {
+        $this->authorizeCall($request, $request->getContent());
+        $row = \App\Models\ScanResults::where('uuid', (string) $request->input('uuid'))->first();
+        if (!$row) {
+            return response()->json(['success' => false, 'message' => 'Unknown file.'], 404);
+        }
+        $storage = (string) $request->input('storage');
+        if ($storage === 'gdrive') {
+            $fileId = (string) $request->input('file_id');
+            if ($fileId === '') {
+                return response()->json(['success' => false, 'message' => 'file_id is required.'], 422);
+            }
+            $row->update(['storage' => 'gdrive', 'file_id' => $fileId, 'folder_id' => mb_substr((string) $request->input('folder_id'), 0, 60), 's3_key' => null]);
+        } else {
+            $key = (string) $request->input('key');
+            $prefix = 'scan-results/' . (int) $row->request_id . '/';
+            if (!in_array($storage, ['s3', 'server', 'onprem'], true) || strpos($key, $prefix) !== 0 || !\App\Services\ScanFileStorage::exists($storage, $key)) {
+                return response()->json(['success' => false, 'message' => 'The file did not arrive in online storage.'], 422);
+            }
+            $row->update(['storage' => $storage, 's3_key' => $key, 'size' => \App\Services\ScanFileStorage::size($storage, $key)]);
+        }
+        return response()->json(['success' => true]);
+    }
 }

@@ -67,6 +67,9 @@ class ChangeExporter
     {
         $id = $row['id'];
         unset($row['id'], $row['uuid']);
+        foreach ($this->tables[$tbl]['local'] ?? [] as $col) {
+            unset($row[$col]);
+        }
         foreach ($this->tables[$tbl]['fks'] as $col => $parent) {
             $row[$col] = $row[$col] === null ? null : $this->uuidOf($parent, $row[$col]);
         }

@@ -28,6 +28,8 @@ Route::post('/reset',   ['App\\Http\\Controllers\\Api\\PasswordController', 'res
 Route::post('/sync/push', ['App\\Http\\Controllers\\Api\\SyncController', 'push']);
 Route::get('/sync/pull', ['App\\Http\\Controllers\\Api\\SyncController', 'pull']);
 Route::get('/sync/ping', ['App\\Http\\Controllers\\Api\\SyncController', 'ping']);
+Route::post('/sync/files/presign', ['App\\Http\\Controllers\\Api\\SyncController', 'filePresign']);
+Route::post('/sync/files/complete', ['App\\Http\\Controllers\\Api\\SyncController', 'fileComplete']);
 Route::middleware('auth:sanctum')->group(function () {
     // ---- Dashboard (begin) ----
     Route::get('/dashboard', ['App\\Http\\Controllers\\Api\\DashboardController', 'index']);
@@ -86,6 +88,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/storage-settings', 'Api\StorageSettingsController@show');
     Route::put('/storage-settings', 'Api\StorageSettingsController@update');
     Route::post('/storage-settings/test', 'Api\StorageSettingsController@test');
+    Route::get('/clinic-files/mode', 'Api\\ClinicFilesController@mode');
+    Route::put('/clinic-files/default', 'Api\\ClinicFilesController@setDefault');
+    Route::put('/clinic-files/{id}/push', 'Api\\ClinicFilesController@toggle')->whereNumber('id');
     Route::post('/results/upload/presign', 'Api\ScanResultsController@uploadPresign');
     Route::post('/results/upload/save', 'Api\ScanResultsController@uploadSave');
     // ---- Scan file storage (end) ----

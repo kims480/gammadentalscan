@@ -23,7 +23,8 @@ class ScanResults extends Model
     protected $fillable = [
 
         'request_id',  'file_categ', 'folder_id', 'file_id', 'storage', 's3_key', 'size', 'file_name',
-        'file_downloadLink', 'file_ext', 'downloadtimes', 'delivered',    'uploaded_by', 'comment'
+        'file_downloadLink', 'file_ext', 'downloadtimes', 'delivered',    'uploaded_by', 'comment',
+        'clinic_key', 'push_to_cloud', 'pushed_at', 'push_error'
     ];
 
     /**
@@ -55,6 +56,13 @@ class ScanResults extends Model
      */
     public function getDownloadLinkAttribute()
     {
+        if ($this->clinic_key && \App\Sync\ClinicFiles::isClinic()) {
+            // this clinic holds the file itself, whatever the online copy says
+            return \App\Services\ScanFileStorage::presignGet('server', (string) $this->clinic_key, (string) $this->file_name, true);
+        }
+        if ($this->storage === 'clinic') {
+            return null; // only at the clinic so far
+        }
         if ($this->storage && $this->storage !== 'gdrive') {
             return \App\Services\ScanFileStorage::presignGet($this->storage, (string) $this->s3_key, (string) $this->file_name, true);
         }
@@ -67,6 +75,13 @@ class ScanResults extends Model
      */
     public function getViewLinkAttribute()
     {
+        if ($this->clinic_key && \App\Sync\ClinicFiles::isClinic()) {
+            // this clinic holds the file itself, whatever the online copy says
+            return \App\Services\ScanFileStorage::presignGet('server', (string) $this->clinic_key, (string) $this->file_name, false);
+        }
+        if ($this->storage === 'clinic') {
+            return null; // only at the clinic so far
+        }
         if ($this->storage && $this->storage !== 'gdrive') {
             return \App\Services\ScanFileStorage::presignGet($this->storage, (string) $this->s3_key, (string) $this->file_name, false);
         }

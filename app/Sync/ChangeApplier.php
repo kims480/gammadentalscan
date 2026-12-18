@@ -95,6 +95,10 @@ class ChangeApplier
         $this->db->transaction(function () use ($tbl, $c, $data, $roles) {
             $q = $this->db->table($tbl)->where('uuid', $c['uuid']);
             if ($q->exists()) {
+                if ($this->direction === 'push') {
+                    // the online server owns where a pushed file lives
+                    $data = array_diff_key($data, array_flip($this->tables[$tbl]['cloud_owned'] ?? []));
+                }
                 $q->update($data);
             } else {
                 $this->db->table($tbl)->insert($data + ['uuid' => $c['uuid']]);

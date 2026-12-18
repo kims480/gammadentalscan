@@ -14,6 +14,15 @@ return [
     'remote_url' => env('SYNC_REMOTE_URL'),       // clinic only: https://gamma-dental-scan.dandywaves.com
     'secret' => env('SYNC_SECRET'),               // shared by both sides, 32+ random characters
     'batch' => 300,
+    // clinic only: where pushed files go. cloud = the online server's own storage (S3, hosting server...),
+    // gdrive = Google Drive straight from the clinic PC with a service account (SYNC_GDRIVE_* below)
+    'files' => [
+        'target' => env('SYNC_FILES_TARGET', 'cloud'),
+        'push_default' => env('SYNC_PUSH_DEFAULT', false),   // initial state of the toggle on new uploads
+        'gdrive_credentials' => env('SYNC_GDRIVE_CREDENTIALS'), // path to the service-account JSON
+        'gdrive_folder' => env('SYNC_GDRIVE_FOLDER'),
+        'chunk' => 5 * 1024 * 1024,
+    ],
     'tables' => [
         'users' => ['fks' => []],
         'patients' => ['fks' => ['refered_by' => 'users']],
@@ -24,7 +33,13 @@ return [
         'scan_purposes' => ['fks' => []],
         'scan_requests' => ['fks' => ['refered_by' => 'users', 'patient_id' => 'patients']],
         'request_notes' => ['fks' => ['scan_request_id' => 'scan_requests', 'user_id' => 'users']],
-        'scan_results' => ['fks' => ['request_id' => 'scan_requests', 'uploaded_by' => 'users']],
+        // local: columns that stay on one side only. cloud_owned: where the file lives online - once a file is pushed
+        // the online server decides these, so a later clinic edit of the same row cannot point it back at the clinic.
+        'scan_results' => [
+            'fks' => ['request_id' => 'scan_requests', 'uploaded_by' => 'users'],
+            'local' => ['clinic_key', 'push_to_cloud', 'pushed_at', 'push_error'],
+            'cloud_owned' => ['storage', 's3_key', 'size', 'file_id', 'folder_id'],
+        ],
         'scan_status' => ['fks' => ['scan_request_id' => 'scan_requests', 'Action_by' => 'users']],
         'patient_documents' => ['fks' => ['patient_id' => 'patients', 'uploaded_by' => 'users']],
         'insurers' => ['fks' => []],
