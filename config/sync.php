@@ -12,6 +12,8 @@ return [
     'enabled' => env('SYNC_ENABLED', false),
     'role' => env('SYNC_ROLE', 'cloud'),          // cloud | clinic
     'remote_url' => env('SYNC_REMOTE_URL'),       // clinic only: https://gamma-dental-scan.dandywaves.com
+    // clinic only: the branch this PC serves (its code, e.g. HEL). It receives and may change only that branch's work.
+    'branch' => env('SYNC_BRANCH'),
     'secret' => env('SYNC_SECRET'),               // shared by both sides, 32+ random characters
     'batch' => 300,
     // clinic only: where pushed files go. cloud = the online server's own storage (S3, hosting server...),
@@ -23,15 +25,31 @@ return [
         'gdrive_folder' => env('SYNC_GDRIVE_FOLDER'),
         'chunk' => 5 * 1024 * 1024,
     ],
+    // Which branch a row belongs to, for a clinic that serves one branch: 'self' = its own branch_id, [fk, parent table] =
+    // follows its request, 'transfer' = branch_transfers. Tables not listed are shared by every branch.
+    'branch_scope' => [
+        'scan_requests' => 'self',
+        'queue_tokens' => 'self',
+        'request_notes' => ['scan_request_id', 'scan_requests'],
+        'scan_results' => ['request_id', 'scan_requests'],
+        'scan_status' => ['scan_request_id', 'scan_requests'],
+        'bills' => ['scan_request_id', 'scan_requests'],
+        'payments' => ['scan_request_id', 'scan_requests'],
+        'ratings' => ['request_id', 'scan_requests'],
+        'points' => ['request_id', 'scan_requests'],
+        'dicom_instances' => ['request_id', 'scan_requests'],
+        'branch_transfers' => 'transfer',
+    ],
     'tables' => [
-        'users' => ['fks' => []],
+        'branches' => ['fks' => []],
+        'users' => ['fks' => ['branch_id' => 'branches']],
         'patients' => ['fks' => ['refered_by' => 'users']],
         'doctors' => ['fks' => ['user_id' => 'users']],
         'doctor_clinics' => ['fks' => ['doctor_id' => 'doctors']],
         'scan_categs' => ['fks' => []],
         'scans' => ['fks' => ['Categ_id' => 'scan_categs']],
         'scan_purposes' => ['fks' => []],
-        'scan_requests' => ['fks' => ['refered_by' => 'users', 'patient_id' => 'patients']],
+        'scan_requests' => ['fks' => ['refered_by' => 'users', 'patient_id' => 'patients', 'branch_id' => 'branches']],
         'request_notes' => ['fks' => ['scan_request_id' => 'scan_requests', 'user_id' => 'users']],
         // local: columns that stay on one side only. cloud_owned: where the file lives online - once a file is pushed
         // the online server decides these, so a later clinic edit of the same row cannot point it back at the clinic.
@@ -45,10 +63,11 @@ return [
         'insurers' => ['fks' => []],
         'claims' => ['fks' => ['insurer_id' => 'insurers', 'created_by' => 'users']],
         'claim_payments' => ['fks' => ['claim_id' => 'claims', 'created_by' => 'users']],
-        'bills' => ['fks' => ['scan_request_id' => 'scan_requests', 'discount_by' => 'users', 'insurer_id' => 'insurers', 'claim_id' => 'claims']],
-        'payments' => ['fks' => ['scan_request_id' => 'scan_requests', 'created_by' => 'users', 'voided_by' => 'users']],
+        'bills' => ['fks' => ['branch_id' => 'branches', 'scan_request_id' => 'scan_requests', 'discount_by' => 'users', 'insurer_id' => 'insurers', 'claim_id' => 'claims']],
+        'payments' => ['fks' => ['branch_id' => 'branches', 'scan_request_id' => 'scan_requests', 'created_by' => 'users', 'voided_by' => 'users']],
         'points' => ['fks' => ['user_id' => 'users', 'patient_id' => 'patients', 'request_id' => 'scan_requests', 'created_by' => 'users']],
-        'queue_tokens' => ['fks' => ['patient_id' => 'patients', 'request_id' => 'scan_requests', 'created_by' => 'users']],
+        'queue_tokens' => ['fks' => ['patient_id' => 'patients', 'request_id' => 'scan_requests', 'created_by' => 'users', 'branch_id' => 'branches', 'radiologist_id' => 'users']],
+        'branch_transfers' => ['fks' => ['scan_request_id' => 'scan_requests', 'queue_token_id' => 'queue_tokens', 'from_branch_id' => 'branches', 'to_branch_id' => 'branches', 'created_by' => 'users']],
         'ratings' => ['fks' => ['request_id' => 'scan_requests', 'user_id' => 'users', 'patient_id' => 'patients']],
         'services' => ['fks' => []],
         'offers' => ['fks' => ['created_by' => 'users']],

@@ -92,7 +92,7 @@ class ScanRequestsController extends Controller
         //
         // $scanRequest = ScanRequests::get();
         $viewColumns = [
-            'id', 'rq_num', 'status', 'created_at', 'updated_at', 'patient_id', 'refered_by', 'scan_name',
+            'id', 'rq_num', 'status', 'created_at', 'updated_at', 'patient_id', 'refered_by', 'scan_name', 'branch_id',
             'purpose', 'two_d_imaging', 'three_d_imaging', 'photography', 'three_d_printing', 'report_type'
         ];
         $relations = [
@@ -130,6 +130,7 @@ class ScanRequestsController extends Controller
             return  [
                 'id' => $value['id'],
                 'rqNum' => $value['rq_num'],
+                'branch_id' => $value['branch_id'],
                 'patient' => $value['patient_name'],
                 'doctor' => $value['doctor_name'] ? $value['doctor_name'] : json_decode("{'id':" . Auth::user()->id . ",'name':" . Auth::user()->name . "'}"),
                 'status' =>  $value['status'],
@@ -576,7 +577,12 @@ class ScanRequestsController extends Controller
             ], HttpFoundationResponse::HTTP_UNPROCESSABLE_ENTITY);
         }
 
-        $scanRequest = ScanRequests::create([
+        // The branch that will do the scan: chosen on the form, else the staff member's own, else the main branch.
+        $branchId = (int) $request->input('branch_id') ?: null;
+        if ($branchId && !\App\Models\Branch::where('active', true)->whereKey($branchId)->exists()) {
+            return response()->json(['success' => false, 'message' => 'That branch is not available.'], HttpFoundationResponse::HTTP_UNPROCESSABLE_ENTITY);
+        }
+        $scanRequest = new ScanRequests([
             // return    response()->json([
             'refered_by' => $request->doctor ? intval($request->doctor['id']) : Auth::user()->id,
             'patient_id' => intval($patientId),
@@ -592,6 +598,8 @@ class ScanRequestsController extends Controller
             // only a known method is stored; anything else is ignored rather than failing the request
             'payment_method' => array_key_exists((string) $request->paymentMethod, ScanRequests::PAYMENT_METHODS) ? $request->paymentMethod : null,
         ]);
+        if ($branchId) $scanRequest->branch_id = $branchId;
+        $scanRequest->save();
         if ($scanRequest)
             \App\Services\ScanRequestNotifier::newRequest($scanRequest, $request->user());
         // "Calculate price" ticked on the form: freeze the price (always computed here, never taken from the browser)
@@ -623,7 +631,7 @@ class ScanRequestsController extends Controller
     }
     public function genRq()
     {
-        $latest_RQ = ScanRequests::select('id', 'rq_num')->orderBy('id', 'desc')->limit(1)->get();
+        $latest_RQ = ScanRequests::withoutGlobalScopes()->select('id', 'rq_num')->orderBy('id', 'desc')->limit(1)->get();
 
         if (count($latest_RQ) > 0) {
             $latest_RQ_decoded = json_decode($latest_RQ, true);

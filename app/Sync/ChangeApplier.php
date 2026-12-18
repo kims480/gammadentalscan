@@ -10,9 +10,12 @@ class ChangeApplier
     private $db;
     private $tables;
     private $direction;
+    private $branch;
 
-    public function __construct($connection = null, string $direction = 'push')
+    /** @param int|null $branch  a clinic serving one branch: it may only change that branch's rows (push to the cloud) */
+    public function __construct($connection = null, string $direction = 'push', ?int $branch = null)
     {
+        $this->branch = $branch;
         $this->db = DB::connection($connection);
         $this->tables = config('sync.tables');
         $this->direction = $direction;
@@ -68,6 +71,9 @@ class ChangeApplier
         if (!isset($this->tables[$tbl])) {
             throw new \RuntimeException("Unknown table $tbl");
         }
+        if ($this->branch && $this->direction === 'push' && $tbl === 'branches') {
+            return; // branches are set up online; a clinic cannot change them
+        }
         if ($c['op'] === 'delete') {
             $this->db->table($tbl)->where('uuid', $c['uuid'])->delete();
             return;
@@ -94,6 +100,14 @@ class ChangeApplier
 
         $this->db->transaction(function () use ($tbl, $c, $data, $roles) {
             $q = $this->db->table($tbl)->where('uuid', $c['uuid']);
+            if ($this->branch && $this->direction === 'push' && config("sync.branch_scope.$tbl")) {
+                $old = $q->first();
+                $newIn = BranchScope::inScope($this->db, $tbl, $data + ['id' => $old ? $old->id : null], $this->branch);
+                $oldIn = $old ? BranchScope::inScope($this->db, $tbl, (array) $old, $this->branch) : false;
+                if (!$newIn && !$oldIn) {
+                    throw new \RuntimeException('This clinic serves another branch and cannot change this record.');
+                }
+            }
             if ($q->exists()) {
                 if ($this->direction === 'push') {
                     // the online server owns where a pushed file lives

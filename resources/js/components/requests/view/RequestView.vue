@@ -49,6 +49,9 @@
                 {{ createdText }}
                 <span class="grey--text text--darken-1">({{ createdRelative }})</span>
               </span>
+              <span class="gdv-hero__by" v-if="branchLabel">
+                <v-icon x-small>mdi-source-branch</v-icon> <strong>{{ branchLabel }}</strong> branch
+              </span>
               <span class="gdv-hero__by" v-if="doctorName">
                 <v-icon x-small>mdi-stethoscope</v-icon> Requested by <strong>{{ doctorName }}</strong>
               </span>
@@ -56,6 +59,14 @@
           </div>
 
           <div class="gdv-hero__tools no-print">
+            <v-tooltip bottom v-if="canTransfer">
+              <template v-slot:activator="{ on, attrs }">
+                <v-btn icon v-bind="attrs" v-on="on" aria-label="Transfer to another branch" @click="transferOpen = true">
+                  <v-icon>mdi-swap-horizontal</v-icon>
+                </v-btn>
+              </template>
+              <span>Transfer to another branch</span>
+            </v-tooltip>
             <v-tooltip bottom>
               <template v-slot:activator="{ on, attrs }">
                 <v-btn icon v-bind="attrs" v-on="on" aria-label="Print" @click="printSheet">
@@ -367,6 +378,14 @@
         </div>
       </div>
     </template>
+    <transfer-branch-dialog
+      v-if="canTransfer"
+      v-model="transferOpen"
+      :request-id="req ? Number(req.id) : null"
+      :from-branch="req ? Number(req.branch_id) : null"
+      :label="'Request ' + (req ? req.rqNum : '')"
+      @done="onTransferred"
+    />
   </div>
 </template>
 
@@ -377,6 +396,8 @@ import ResultsPanel from "./ResultsPanel.vue";
 import RateRequest from "./RateRequest.vue";
 import RequestExtras from "@/components/requests/RequestExtras.vue";
 import PriceCard from "./PriceCard.vue";
+import TransferBranchDialog from "@/components/TransferBranchDialog.vue";
+import { branchState, loadBranches, branchName } from "@/utils/branches";
 import {
   PURPOSES,
   TWO_D,
@@ -412,7 +433,7 @@ const ADMIN_ROLES = ["SUPER_ADMIN", "DEVELOPER", "ADMIN"];
 
 export default {
   name: "RequestView",
-  components: { StatusStepper, TeethReadOnly, ResultsPanel, RateRequest, PriceCard, RequestExtras },
+  components: { StatusStepper, TeethReadOnly, ResultsPanel, RateRequest, PriceCard, RequestExtras, TransferBranchDialog },
   props: {
     // numeric id or RQ number
     requestId: { type: [Number, String], required: true },
@@ -428,6 +449,8 @@ export default {
       loading: false,
       req: null,
       viewer: { roles: [] },
+      transferOpen: false,
+      branches: branchState,
       error: null,
       updating: null,
       copied: false,
@@ -437,6 +460,12 @@ export default {
   computed: {
     roles() {
       return (this.viewer && this.viewer.roles) || [];
+    },
+    branchLabel() {
+      return this.branches.branches.length > 1 && this.req && this.req.branch_id ? branchName(this.req.branch_id) : "";
+    },
+    canTransfer() {
+      return this.branches.branches.filter((b) => b.active).length > 1 && !!(this.req && this.req.branch_id) && hasAnyRole(this.roles, ["SUPER_ADMIN", "DEVELOPER", "ADMIN"]);
     },
     isAdmin() {
       return hasAnyRole(this.roles, ADMIN_ROLES);
@@ -672,12 +701,20 @@ export default {
     },
   },
   created() {
+    loadBranches();
     this.load();
   },
   beforeDestroy() {
     if (this.copyTimer) clearTimeout(this.copyTimer);
   },
   methods: {
+    onTransferred(d) {
+      this.$emit("transferred", d);
+      this.$store.dispatch("notifications/pushSuccessNotify", d.message);
+      // a branch user can no longer see the request once it is in another branch
+      if (this.branches.restricted && !this.embedded) this.$router.back();
+      else this.load();
+    },
     load(silent) {
       if (!silent) {
         this.loading = true;

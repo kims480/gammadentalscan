@@ -13,6 +13,7 @@
 export const ADMIN_ROLES = ["SUPER_ADMIN", "DEVELOPER", "ADMIN"];
 export const OWNER_ROLES = ["SUPER_ADMIN", "DEVELOPER"];
 export const DOCTOR_ROLES = ["DOCTOR"];
+export const RADIOLOGIST_ROLES = ["SUPER_ADMIN", "DEVELOPER", "ADMIN", "RADIOLOGIST"];
 export const BILLING_ROLES = [...ADMIN_ROLES, "CASHIER"];
 const ROLE_PRIORITY = ["SUPER_ADMIN", "DEVELOPER", "ADMIN", "DOCTOR", "USER"];
 
@@ -87,6 +88,20 @@ export const MENU = [
         label: "nav.item.queue",
         roles: ADMIN_ROLES,
         to: { name: "queue" }
+    },
+    {
+        id: "branches",
+        icon: "mdi-source-branch",
+        label: "nav.item.branches",
+        roles: OWNER_ROLES,
+        to: { name: "branches" }
+    },
+    {
+        id: "radiologist",
+        icon: "mdi-radioactive-circle-outline",
+        label: "nav.item.radiologist",
+        roles: RADIOLOGIST_ROLES,
+        to: { name: "radiologist" }
     },
     {
         id: "billing",

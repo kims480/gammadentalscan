@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Branches\BranchContext;
+use App\Models\Branch;
 use App\Models\Patient;
 use App\Models\QueueToken;
 use App\Models\Services;
@@ -40,7 +42,8 @@ class QueueController extends Controller
             'tokens' => $this->dayList($day),
             'patients' => Patient::orderByDesc('id')->limit(1000)->get(['id', 'name_en', 'telephone', 'email']),
             'services' => Services::where('available', true)->orderBy('sort')->orderBy('name')->pluck('name'),
-            'display_url' => URL::signedRoute('queue.display'),
+            'branch' => Branch::find(BranchContext::effective()),
+            'display_url' => URL::signedRoute('queue.display', ['branch' => BranchContext::effective()]),
             'direct' => ['email' => (bool) Messaging::ready('email'), 'whatsapp' => (bool) Messaging::ready('whatsapp'), 'sms' => (bool) Messaging::ready('sms')],
         ]);
     }
@@ -61,9 +64,9 @@ class QueueController extends Controller
         ];
     }
 
-    private function nextNumber(string $day): int
+    private function nextNumber(string $day, ?int $branch = null): int
     {
-        return (int) QueueToken::whereDate('day', $day)->max('number') + 1;
+        return (int) QueueToken::withoutGlobalScopes()->where('branch_id', $branch ?: BranchContext::effective())->whereDate('day', $day)->max('number') + 1;
     }
 
     public function store(Request $request)
@@ -71,8 +74,9 @@ class QueueController extends Controller
         $data = $request->validate($this->rules());
         $at = \Carbon\Carbon::parse($data['scheduled_at']);
         $token = DB::transaction(function () use ($data, $at) {
-            QueueToken::whereDate('day', $at->toDateString())->lockForUpdate()->count(); // one number per person
-            return QueueToken::create($data + ['day' => $at->toDateString(), 'number' => $this->nextNumber($at->toDateString()), 'created_by' => Auth::user()->id]);
+            $branch = BranchContext::effective();
+            QueueToken::withoutGlobalScopes()->where('branch_id', $branch)->whereDate('day', $at->toDateString())->lockForUpdate()->count(); // one number per person
+            return QueueToken::create($data + ['branch_id' => $branch, 'day' => $at->toDateString(), 'number' => $this->nextNumber($at->toDateString(), $branch), 'created_by' => Auth::user()->id]);
         });
         return response()->json(['success' => true, 'message' => 'Token ' . $token->code . ' created.', 'token' => $token], 201);
     }
@@ -85,7 +89,7 @@ class QueueController extends Controller
         if ($at->toDateString() !== $token->day->toDateString()) {
             // moved to another day: it gets that day's next number
             $data['day'] = $at->toDateString();
-            $data['number'] = $this->nextNumber($data['day']);
+            $data['number'] = $this->nextNumber($data['day'], (int) $token->branch_id);
             $data['status'] = 'waiting';
         }
         $token->update($data);
@@ -108,7 +112,8 @@ class QueueController extends Controller
     public function next(Request $request)
     {
         $room = $request->validate(['room' => 'nullable|string|max:40'])['room'] ?? null;
-        $token = $this->dayList($this->today())->firstWhere('status', 'waiting');
+        $branch = BranchContext::effective();
+        $token = $this->dayList($this->today())->where('branch_id', $branch)->firstWhere('status', 'waiting');
         if (!$token) return response()->json(['success' => false, 'message' => 'Nobody is waiting.'], 404);
         $token->update(['status' => 'called', 'called_at' => now(), 'room' => $room ?: $token->room]);
         return response()->json(['success' => true, 'message' => 'Now calling ' . $token->code . '.', 'token' => $token]);
@@ -159,8 +164,11 @@ class QueueController extends Controller
     /** Waiting-room screen: numbers only, no names. Opened with a signed link. */
     public function display(Request $request)
     {
-        $tokens = $this->dayList($this->today());
+        // Public screen (signed link): no signed-in user, so the branch comes from the link.
+        $branch = (int) $request->query('branch') ?: BranchContext::mainId();
+        $tokens = $this->dayList($this->today())->where('branch_id', $branch);
         $view = [
+            'branch' => Branch::find($branch),
             'current' => $tokens->whereIn('status', ['called', 'serving'])->sortByDesc('called_at')->take(4)->values(),
             'waiting' => $tokens->where('status', 'waiting')->take(10)->values(),
         ];

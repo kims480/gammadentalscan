@@ -26,7 +26,8 @@ class SyncController extends Controller
     {
         $this->authorizeCall($request, $request->getContent());
         $changes = (array) $request->input('changes', []);
-        $report = (new ChangeApplier(null, 'push'))->apply($changes);
+        $branch = \App\Sync\BranchScope::idForCode(\Illuminate\Support\Facades\DB::connection(), $request->header('X-Sync-Branch'));
+        $report = (new ChangeApplier(null, 'push', $branch))->apply($changes);
         return response()->json(['success' => true] + $report);
     }
 
@@ -36,7 +37,8 @@ class SyncController extends Controller
         $cursor = (int) $request->query('cursor', 0);
         $limit = min(1000, max(1, (int) $request->query('limit', config('sync.batch'))));
         $this->authorizeCall($request, $cursor . '|' . $limit);
-        return response()->json((new ChangeExporter())->since($cursor, $limit));
+        $branch = \App\Sync\BranchScope::idForCode(\Illuminate\Support\Facades\DB::connection(), $request->header('X-Sync-Branch'));
+        return response()->json((new ChangeExporter())->since($cursor, $limit, $branch));
     }
 
     public function ping(Request $request)

@@ -29,6 +29,7 @@
       <div class="header-part-right gds-topbar__right">
         <template v-if="isAuth">
           <SyncStatus />
+          <BranchSwitcher />
           <NotificationMenu @unread="onUnread" />
 
           <!-- primary action -->
@@ -158,6 +159,7 @@
 import LogoMain from "@/components/LogoMain";
 import NotificationMenu from "@/components/NotificationMenu";
 import SyncStatus from "@/components/SyncStatus";
+import BranchSwitcher from "@/components/BranchSwitcher";
 import Util from "@/utils";
 import { mapGetters } from "vuex";
 import { hoverOpen, scheduleClose, pin } from "@/layouts/sidebarHover";
@@ -177,6 +179,7 @@ export default {
   components: {
     NotificationMenu,
     SyncStatus,
+    BranchSwitcher,
     TopTabs,
     QuickMenu,
     "logo-main": LogoMain,

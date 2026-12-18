@@ -18,7 +18,7 @@ class ChangeExporter
     }
 
     /** @return array{changes: array, cursor: int, more: bool} */
-    public function since(int $cursor, int $limit = 300): array
+    public function since(int $cursor, int $limit = 300, ?int $branch = null): array
     {
         $rows = $this->db->table('sync_changes')->where('id', '>', $cursor)->orderBy('id')->limit($limit + 1)->get();
         $more = $rows->count() > $limit;
@@ -38,7 +38,8 @@ class ChangeExporter
             if (!isset($this->tables[$r->tbl])) {
                 continue;
             }
-            $changes[] = $this->describe($r->tbl, $r->uuid, $r->op);
+            $c = $this->describe($r->tbl, $r->uuid, $r->op, $branch);
+            if ($c) $changes[] = $c;
         }
         $order = array_flip(array_keys($this->tables));
         usort($changes, function ($a, $b) use ($order) {
@@ -52,11 +53,13 @@ class ChangeExporter
         return ['changes' => $changes, 'cursor' => $newCursor, 'more' => $more];
     }
 
-    private function describe(string $tbl, string $uuid, string $op): array
+    private function describe(string $tbl, string $uuid, string $op, ?int $branch = null): ?array
     {
         if ($op !== 'delete') {
             $row = $this->db->table($tbl)->where('uuid', $uuid)->first();
             if ($row) {
+                // a clinic serving one branch only receives that branch's work (and what is shared)
+                if ($branch && !BranchScope::inScope($this->db, $tbl, (array) $row, $branch)) return null;
                 return ['tbl' => $tbl, 'uuid' => $uuid, 'op' => 'upsert', 'data' => $this->payload($tbl, (array) $row)];
             }
         }

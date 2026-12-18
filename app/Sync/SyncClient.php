@@ -22,7 +22,9 @@ class SyncClient
     private function headers(string $payload): array
     {
         $t = (string) time();
-        return ['X-Sync-Time' => $t, 'X-Sync-Signature' => Signature::make((string) config('sync.secret'), $t, $payload)];
+        $h = ['X-Sync-Time' => $t, 'X-Sync-Signature' => Signature::make((string) config('sync.secret'), $t, $payload)];
+        if (config('sync.branch')) $h['X-Sync-Branch'] = (string) config('sync.branch');
+        return $h;
     }
 
     private function url(string $path): string

@@ -1,6 +1,6 @@
 <template>
   <div class="gds-page">
-    <gds-page-header title="Patient queue" subtitle="Tokens, appointment times and calling" icon="mdi-ticket-confirmation-outline"
+    <gds-page-header title="Patient queue" :subtitle="'Tokens, appointment times and calling' + (branch ? ' · ' + branch.name : '')" icon="mdi-ticket-confirmation-outline"
       :breadcrumbs="[{ text: 'Home', to: '/' }, { text: 'Queue' }]">
       <template #primary>
         <v-btn color="primary" depressed @click="edit()"><v-icon left>mdi-plus</v-icon>New token</v-btn>
@@ -124,7 +124,7 @@ export default {
   name: "AdminQueue",
   data() {
     return {
-      day: localDay(), tokens: [], patients: [], services: [], displayUrl: "", room: this.savedRoom(),
+      branch: null, day: localDay(), tokens: [], patients: [], services: [], displayUrl: "", room: this.savedRoom(),
       dialog: false, busy: false, error: "", form: {}, timer: null,
       message: { open: false, token: null, kind: "appointment", channels: ["email"], result: null },
     };
@@ -184,6 +184,7 @@ export default {
           this.patients = r.data.patients;
           this.services = r.data.services;
           this.displayUrl = r.data.display_url;
+          this.branch = r.data.branch;
         })
         .catch((e) => toast(this, errorText(e), true));
     },

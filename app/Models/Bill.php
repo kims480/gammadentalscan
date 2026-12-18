@@ -6,7 +6,17 @@ use Illuminate\Database\Eloquent\Model;
 
 class Bill extends Model
 {
+    use \App\Models\Concerns\BelongsToBranch;
+
+    public $branchScoped = false;
+
     protected $guarded = ['id'];
+
+    protected function branchForNew(): ?int
+    {
+        $b = ScanRequests::withoutGlobalScopes()->whereKey($this->scan_request_id)->value('branch_id');
+        return $b ? (int) $b : \App\Branches\BranchContext::effective();
+    }
 
     protected $casts = ['discount_percent' => 'float', 'rules' => 'array', 'claimed_amount' => 'float'];
 

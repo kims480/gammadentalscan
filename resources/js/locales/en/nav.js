@@ -58,6 +58,8 @@ export default {
         insurance: "Insurance companies",
         roles: "Roles",
         queue: "Patient queue",
+        radiologist: "Scan room",
+        branches: "Branches",
         myRewards: "My rewards",
         storageSettings: "Storage settings",
         communication: "Communication",
