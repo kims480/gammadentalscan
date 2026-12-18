@@ -284,8 +284,8 @@ body.gds-sb-lock {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 14px 14px 10px;
-    min-height: 68px;
+    padding: 4px 4px 10px;
+    min-height: 56px;
 }
 .gds-sb__avatar {
     flex: 0 0 auto;
@@ -446,7 +446,63 @@ body.gds-sb-lock {
     }
 }
 
-// footer toggle
+// animated hamburger (top of the sidebar, replaces the old user card slot)
+.gds-sb__burgerrow {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    padding: 12px 14px 6px;
+}
+.gds-burger {
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.08);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background 0.18s ease;
+    &:hover {
+        background: rgba(255, 255, 255, 0.18);
+    }
+    &:focus-visible {
+        outline: 2px solid #fff;
+        outline-offset: 2px;
+    }
+}
+.gds-burger__bars {
+    position: relative;
+    display: block;
+    width: 22px;
+    height: 16px;
+    i {
+        position: absolute;
+        left: 0;
+        width: 100%;
+        height: 2.5px;
+        border-radius: 2px;
+        background: #fff;
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.2s ease, top 0.3s cubic-bezier(0.4, 0, 0.2, 1), width 0.3s ease;
+        &:nth-child(1) { top: 0; }
+        &:nth-child(2) { top: 6.75px; width: 70%; }
+        &:nth-child(3) { top: 13.5px; }
+    }
+}
+.gds-burger:hover .gds-burger__bars i:nth-child(2) {
+    width: 100%;
+}
+.gds-burger.is-open .gds-burger__bars i {
+    &:nth-child(1) { top: 6.75px; transform: rotate(45deg); }
+    &:nth-child(2) { opacity: 0; transform: translateX(-8px); }
+    &:nth-child(3) { top: 6.75px; transform: rotate(-45deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .gds-burger__bars i { transition: none; }
+}
+
+// footer: user card + toggle
 .gds-sb__foot {
     flex: 0 0 auto;
     padding: 8px 10px;
@@ -709,12 +765,36 @@ body.gds-sb-lock {
 .gds-nav__li--l1 > .gds-nav__collapse > .gds-nav__sub {
     margin-top: 2px;
 }
+// Vuetify gives every list `.v-application ul { padding-left: 24px }`, which out-ranks the rules above: it pushed every
+// row 24px to the right (icons off-centre in the rail, uneven margins when expanded). Win it back with the same prefix.
+.v-application {
+    .gds-nav,
+    .gds-nav__sub {
+        padding: 0;
+        margin: 0;
+    }
+    .gds-nav__sub {
+        margin-inline-start: 22px;
+        padding-inline-start: 8px;
+    }
+    .gds-nav__li--l2 > .gds-nav__collapse > .gds-nav__sub {
+        margin-inline-start: 18px;
+        padding-inline-start: 6px;
+    }
+    .gds-nav__li--l1 > .gds-nav__collapse > .gds-nav__sub {
+        margin-top: 2px;
+    }
+}
 
 // ---------------------------------------------------------- rail (collapsed)
 .gds-sb.is-rail {
     .gds-sb__user {
         justify-content: center;
-        padding: 14px 0 10px;
+        padding: 4px 0 8px;
+    }
+    .gds-sb__burgerrow {
+        justify-content: center;
+        padding: 12px 14px 6px;
     }
     .gds-sb__who,
     .gds-sb__quick {
@@ -819,6 +899,41 @@ body.gds-sb-lock {
 .gds-fly .gds-nav--flyout > .gds-nav__li > .gds-nav__sub--flat {
     margin-inline-start: 18px;
 }
+// The flyout lives outside .gds-sb, so the sidebar's link colours did not reach it: its links fell back to the page's
+// dark link colour and nearly vanished on the dark panel. Same palette as the sidebar rows.
+.gds-fly a.gds-nav__row,
+.gds-fly a.gds-nav__row:visited {
+    color: #d3e2d8;
+    text-decoration: none;
+    font-size: 14px;
+    min-height: 40px;
+    padding: 0 10px;
+    gap: 10px;
+}
+.gds-fly a.gds-nav__row:hover,
+.gds-fly a.gds-nav__row:focus-visible,
+.gds-fly a.gds-nav__row.is-trail,
+.gds-fly a.gds-nav__row.is-active {
+    color: #fff;
+}
+.gds-fly a.gds-nav__row.is-active {
+    background: #26503a;
+}
+.gds-fly .gds-nav__sub--flat {
+    border-inline-start: 1px solid rgba(143, 211, 166, 0.28);
+}
+.gds-fly .gds-nav__dot {
+    opacity: 0.9;
+    background: #8fd3a6;
+}
+.gds-fly .gds-nav__heading {
+    color: #fff;
+}
+.gds-fly .gds-nav__label {
+    opacity: 1;
+    flex: 1 1 auto;
+    width: auto;
+}
 @keyframes gds-pop {
     from {
         opacity: 0;
@@ -854,7 +969,7 @@ body.gds-sb-lock {
         height: 48px;
     }
     .gds-sb__user {
-        padding-top: 16px;
+        padding-top: 6px;
     }
 }
 
@@ -885,6 +1000,17 @@ body.gds-sb-lock {
     max-width: none;
     margin: 0 auto;
     padding: 16px clamp(16px, 2vw, 40px) 8px;
+}
+// the loading veil covers the page area only; give a short page some height so the veil and logo are visible
+.gds-page #page-content.gds-content {
+    position: relative;
+    &.is-loading {
+        min-height: 60vh;
+    }
+    > .gds-content__veil.v-overlay--absolute {
+        align-items: flex-start;
+        padding-top: 16vh;
+    }
 }
 .gds-page #page-content.gds-content {
     margin-bottom: 24px;

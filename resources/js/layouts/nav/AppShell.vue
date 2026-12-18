@@ -8,7 +8,7 @@
     <v-main class="main-content-wrap gds-main" :class="sbClass">
       <div class="gds-page">
         <dash-bread-crumb />
-        <div id="page-content" class="gds-content" tabindex="-1">
+        <div id="page-content" class="gds-content" :class="{ 'is-loading': overlay }" tabindex="-1">
           <template v-if="tabbed">
             <tab-pane
               v-for="t in openTabs"
@@ -20,6 +20,10 @@
           <transition v-else name="page" mode="out-in">
             <router-view></router-view>
           </transition>
+          <!-- loading veil: only the page area, so the menu, tabs and top bar stay usable -->
+          <v-overlay absolute :value="overlay" :z-index="5" class="gds-content__veil">
+            <logo-main></logo-main>
+          </v-overlay>
         </div>
       </div>
     </v-main>
@@ -93,9 +97,6 @@
       </v-tooltip>
     </v-speed-dial>
 
-    <v-overlay :value="overlay">
-      <logo-main></logo-main>
-    </v-overlay>
   </div>
 </template>
 

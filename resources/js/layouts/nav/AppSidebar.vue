@@ -49,51 +49,21 @@
         </v-tooltip>
       </div>
 
-      <!-- user card -->
-      <div class="gds-sb__user">
-        <router-link :to="{ name: 'profile' }" class="gds-sb__avatar" :aria-label="$t('nav.ui.profile')" @click.native="onNavigate()">
-          <img v-if="userPhoto" :src="userPhoto" alt="" />
-          <span v-else>{{ initials }}</span>
-        </router-link>
-        <div class="gds-sb__who">
-          <div v-marquee class="gds-sb__name"><span class="gds-nav__text">{{ userName }}</span></div>
-          <span v-if="roleLabel" class="gds-sb__role">{{ roleLabel }}</span>
-        </div>
-        <div class="gds-sb__quick">
-          <v-tooltip bottom>
-            <template v-slot:activator="{ on, attrs }">
-              <v-btn
-                icon
-                small
-                dark
-                :to="{ name: 'profile' }"
-                v-bind="attrs"
-                :aria-label="$t('nav.ui.profile')"
-                v-on="on"
-                @click="onNavigate()"
-              >
-                <v-icon size="20">mdi-account-circle-outline</v-icon>
-              </v-btn>
-            </template>
-            <span>{{ $t("nav.ui.profile") }}</span>
-          </v-tooltip>
-          <v-tooltip bottom>
-            <template v-slot:activator="{ on, attrs }">
-              <v-btn
-                icon
-                small
-                dark
-                :to="{ name: 'logout' }"
-                v-bind="attrs"
-                :aria-label="$t('nav.ui.logout')"
-                v-on="on"
-              >
-                <v-icon size="20">mdi-logout</v-icon>
-              </v-btn>
-            </template>
-            <span>{{ $t("nav.ui.logout") }}</span>
-          </v-tooltip>
-        </div>
+      <!-- animated hamburger: expand / collapse (desktop) -->
+      <div v-if="desktop" class="gds-sb__burgerrow">
+        <button
+          type="button"
+          class="gds-burger"
+          :class="{ 'is-open': isSideNavOpen && !hoverOpened }"
+          :aria-label="isSideNavOpen && !hoverOpened ? $t('nav.ui.collapse') : $t('nav.ui.expand')"
+          :aria-expanded="isSideNavOpen ? 'true' : 'false'"
+          aria-controls="gds-sidebar"
+          @click="toggleMode"
+          @mouseenter="onTip($event, isSideNavOpen && !hoverOpened ? $t('nav.ui.collapse') : $t('nav.ui.expand'))"
+          @mouseleave="onRailLeave()"
+        >
+          <span class="gds-burger__bars" aria-hidden="true"><i></i><i></i><i></i></span>
+        </button>
       </div>
 
       <!-- search -->
@@ -146,9 +116,56 @@
         </p>
       </nav>
 
-      <!-- footer: collapse / expand (desktop) -->
-      <div v-if="desktop" class="gds-sb__foot">
+      <!-- footer: user card, then collapse / expand (desktop) -->
+      <div class="gds-sb__foot">
+      <!-- user card -->
+      <div class="gds-sb__user">
+        <router-link :to="{ name: 'profile' }" class="gds-sb__avatar" :aria-label="$t('nav.ui.profile')" @click.native="onNavigate()">
+          <img v-if="userPhoto" :src="userPhoto" alt="" />
+          <span v-else>{{ initials }}</span>
+        </router-link>
+        <div class="gds-sb__who">
+          <div v-marquee class="gds-sb__name"><span class="gds-nav__text">{{ userName }}</span></div>
+          <span v-if="roleLabel" class="gds-sb__role">{{ roleLabel }}</span>
+        </div>
+        <div class="gds-sb__quick">
+          <v-tooltip bottom>
+            <template v-slot:activator="{ on, attrs }">
+              <v-btn
+                icon
+                small
+                dark
+                :to="{ name: 'profile' }"
+                v-bind="attrs"
+                :aria-label="$t('nav.ui.profile')"
+                v-on="on"
+                @click="onNavigate()"
+              >
+                <v-icon size="20">mdi-account-circle-outline</v-icon>
+              </v-btn>
+            </template>
+            <span>{{ $t("nav.ui.profile") }}</span>
+          </v-tooltip>
+          <v-tooltip bottom>
+            <template v-slot:activator="{ on, attrs }">
+              <v-btn
+                icon
+                small
+                dark
+                :to="{ name: 'logout' }"
+                v-bind="attrs"
+                :aria-label="$t('nav.ui.logout')"
+                v-on="on"
+              >
+                <v-icon size="20">mdi-logout</v-icon>
+              </v-btn>
+            </template>
+            <span>{{ $t("nav.ui.logout") }}</span>
+          </v-tooltip>
+        </div>
+      </div>
         <button
+          v-if="desktop"
           type="button"
           class="gds-sb__toggle"
           :aria-label="isSideNavOpen && !hoverOpened ? $t('nav.ui.collapse') : $t('nav.ui.expand')"

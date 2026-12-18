@@ -49,8 +49,12 @@ myApiClient.interceptors.request.use(
         // A main-branch admin can look at one branch; the server ignores this for everybody else.
         const branch = localStorage.getItem("gds.branch");
         if (branch && /^\d+$/.test(branch)) config.headers["X-Branch"] = branch;
-        config.__overlay = true;
-        store.dispatch("setOverlay");
+        // A page showing its own loading state (a side panel opening one record) sets { localLoading: true } so the
+        // veil over the whole page area is kept for moving to another page.
+        if (!config.localLoading) {
+            config.__overlay = true;
+            store.dispatch("setOverlay");
+        }
         return config;
     },
     error => {
