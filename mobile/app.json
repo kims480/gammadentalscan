@@ -34,7 +34,7 @@
         "CAMERA",
         "READ_EXTERNAL_STORAGE"
       ],
-      "versionCode": 5
+      "versionCode": 7
     },
     "web": {
       "bundler": "webpack",
