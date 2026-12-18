@@ -49,7 +49,15 @@ export default function HomeScreen({ navigation }) {
       <Screen onRefresh={refresh} refreshing={refreshing} bottom={canCreate ? 100 : 24}>
         <Hero user={user} role={role} t={t} greeting={t('greeting')} />
 
-        {view === 'user' ? (
+        {view === 'user' && can('scanroom') ? (
+          <Card tonal>
+            <Row>
+              <IconBadge icon="scan" bg={colors.tertiaryContainer} fg={colors.onTertiaryContainer} />
+              <P style={{ marginStart: 14, flex: 1 }}>{t('scan.homeHint')}</P>
+            </Row>
+            <Button style={{ marginTop: 12 }} icon="scan" title={t('title.scanroom')} onPress={() => navigation.navigate('scanroom')} />
+          </Card>
+        ) : view === 'user' ? (
           <Card tonal>
             <Row>
               <IconBadge icon="information-circle" bg={colors.tertiaryContainer} fg={colors.onTertiaryContainer} />

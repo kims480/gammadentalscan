@@ -7,8 +7,11 @@ import { useAuth } from '../auth/AuthContext';
 import { Requests } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
 import { QuoteBox } from './RequestExtras';
+import { DoctorForm } from './DoctorScreens';
+import { Sheet } from '../ui/Sheet';
+import { useBranches } from '../branch';
 import {
-  PURPOSES, TWO_D, TMJ_VIEWS, PHOTOGRAPHY, PRINTING, DELIVERY, QUADRANTS, toothKey, defaultState, totalSelected, buildPayload,
+  PURPOSES, TWO_D, TMJ_VIEWS, PHOTOGRAPHY, PRINTING, DELIVERY, QUADRANTS, toothKey, defaultState, totalSelected, buildPayload, PAYMENT_METHODS,
 } from '../requestConfig';
 
 const STEPS = 4;
@@ -25,14 +28,19 @@ function Toggle({ label, on, onPress }) {
 }
 
 export default function NewRequestScreen({ navigation, route }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const { can } = useAuth();
+  const branches = useBranches();
   const isAdmin = can('requests.allScope');
+  const [payment, setPayment] = useState(null);
+  const [branchId, setBranchId] = useState(null);
+  const [newDoctor, setNewDoctor] = useState(false);
   const [opts, setOpts] = useState(null);
   const [loadErr, setLoadErr] = useState(null);
   const [s, setS] = useState(() => {
     const d = defaultState();
     if (route && route.params && route.params.patient) d.patient = route.params.patient;
+    if (route && route.params && route.params.doctor) d.doctor = route.params.doctor;
     return d;
   });
   const [step, setStep] = useState(1);
@@ -41,11 +49,25 @@ export default function NewRequestScreen({ navigation, route }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
 
+  // the scan branch defaults to the user's own branch (same rule as the web form)
+  useEffect(() => { if (branchId == null && branches.loaded) setBranchId(branches.defaultBranchId()); }, [branches.loaded]); // eslint-disable-line
+
   const load = () => Requests.options().then(setOpts).catch((e) => setLoadErr(friendlyError(e)));
   useEffect(() => { load(); }, []); // eslint-disable-line
 
   const patients = useMemo(() => ((opts && opts.patients) || []).filter((p) => p.name.toLowerCase().includes(q.toLowerCase())), [opts, q]);
-  const doctors = useMemo(() => (opts && Array.isArray(opts.doctors) ? opts.doctors : []).filter((d) => String(d.name || '').toLowerCase().includes(qd.trim().toLowerCase())), [opts, qd]);
+  // the picker searches by name or by phone number (digits only, any formatting)
+  const doctors = useMemo(() => {
+    const text = qd.trim().toLowerCase();
+    const dg = text.replace(/\D+/g, '');
+    return (opts && Array.isArray(opts.doctors) ? opts.doctors : []).filter((d) => !text || String(d.name || '').toLowerCase().includes(text) || (dg.length >= 3 && String(d.phone || '').replace(/\D+/g, '').includes(dg)));
+  }, [opts, qd]);
+  const pickCreatedDoctor = (row) => {
+    const d = { id: row.user_id || row.id, name: row.name, phone: row.phone };
+    setOpts((o) => ({ ...o, doctors: [...(o.doctors || []).filter((x) => x.id !== d.id), d] }));
+    setS((o) => ({ ...o, doctor: d }));
+    setNewDoctor(false);
+  };
 
   const flip = (group, key) => setS((o) => ({ ...o, [group]: { ...o[group], [key]: !o[group][key] } }));
   const setTmj = (v) => setS((o) => {
@@ -74,7 +96,7 @@ export default function NewRequestScreen({ navigation, route }) {
     if (e) return setErr(e);
     setBusy(true);
     try {
-      await Requests.dispatch(buildPayload(s));
+      await Requests.dispatch({ ...buildPayload(s), ...(payment ? { paymentMethod: payment } : {}), ...(branchId ? { branch_id: branchId } : {}) });
       notify(t('requestSent'));
       navigation.replace('Main', { screen: 'requests' });
     } catch (x) { setErr(friendlyError(x)); } finally { setBusy(false); }
@@ -97,10 +119,11 @@ export default function NewRequestScreen({ navigation, route }) {
           {isAdmin && (
             <Card>
               <H>{t('pickDoctor')}</H>
-              <View style={{ marginVertical: 10 }}><SearchBox value={qd} onChangeText={setQd} placeholder={t('search')} /></View>
+              <View style={{ marginVertical: 10 }}><SearchBox value={qd} onChangeText={setQd} placeholder={t('req.doctorSearch')} /></View>
               <View>
-                {doctors.length === 0 ? <P muted>{t('noResults')}</P> : doctors.map((d) => <Toggle key={d.id} label={d.name} on={s.doctor && s.doctor.id === d.id} onPress={() => setS((o) => ({ ...o, doctor: d }))} />)}
+                {doctors.length === 0 ? <P muted>{t('noResults')}</P> : doctors.map((d) => <Toggle key={d.id} label={d.phone ? `${d.name}  ·  ${d.phone}` : d.name} on={s.doctor && s.doctor.id === d.id} onPress={() => setS((o) => ({ ...o, doctor: d }))} />)}
               </View>
+              {can('doctors.quickCreate') && <Button style={{ marginTop: 8 }} kind="tonal" icon="person-add" title={t('doc.newNoLogin')} onPress={() => setNewDoctor(true)} />}
             </Card>
           )}
           <Card>
@@ -109,6 +132,20 @@ export default function NewRequestScreen({ navigation, route }) {
             {patients.length === 0 ? <P muted>{t('noResults')}</P> : patients.map((p) => (
               <Toggle key={p.id} label={p.name} on={s.patient && s.patient.id === p.id} onPress={() => setS((o) => ({ ...o, patient: p }))} />
             ))}
+          </Card>
+          {branches.active.length > 1 && (
+            <Card>
+              <H>{t('branch.scan')}</H>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 }}>
+                {branches.active.map((b) => <Chip key={b.id} label={(lang === 'ar' && b.name_ar) || b.name} active={Number(branchId) === Number(b.id)} onPress={() => setBranchId(b.id)} />)}
+              </View>
+            </Card>
+          )}
+          <Card>
+            <H>{t('req.paymentOptional')}</H>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 10 }}>
+              {PAYMENT_METHODS.map((m) => <Chip key={m.value} label={t('pay.' + m.value)} active={payment === m.value} onPress={() => setPayment(payment === m.value ? null : m.value)} />)}
+            </View>
           </Card>
         </>
       )}
@@ -168,6 +205,8 @@ export default function NewRequestScreen({ navigation, route }) {
             <H>{t('summary')}</H>
             <P style={{ marginTop: 6 }}>{t('patient')}: <Text style={{ fontWeight: '700' }}>{s.patient && s.patient.name}</Text></P>
             {isAdmin && <P>{t('doctor')}: <Text style={{ fontWeight: '700' }}>{s.doctor && s.doctor.name}</Text></P>}
+            {branches.active.length > 1 && branchId ? <P>{t('branch.scan')}: <Text style={{ fontWeight: '700' }}>{branches.nameOf(branchId, lang)}</Text></P> : null}
+            {payment ? <P>{t('req.payment')}: <Text style={{ fontWeight: '700' }}>{t('pay.' + payment)}</Text></P> : null}
             <P muted>{totalSelected(s)} ✓</P>
           </Card>
           <QuoteBox state={s} />
@@ -180,6 +219,9 @@ export default function NewRequestScreen({ navigation, route }) {
           ? <Button style={{ flex: 1 }} title={t('next')} onPress={() => go(step + 1)} />
           : <Button style={{ flex: 1 }} title={t('submit')} icon="send" loading={busy} onPress={submit} />}
       </Row>
+      <Sheet visible={newDoctor} onClose={() => setNewDoctor(false)} title={t('doc.new')}>
+        <DoctorForm source="request" onSaved={pickCreatedDoctor} onUseExisting={pickCreatedDoctor} />
+      </Sheet>
     </Screen>
   );
 }

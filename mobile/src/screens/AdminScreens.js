@@ -4,65 +4,7 @@ import { Ionicons } from '../ui/icons';
 import { Screen, Card, H, P, Row, Chip, SearchBox, Loading, ErrorState, Empty, Avatar, Stat, StatusChip, C } from '../ui';
 import { useI18n } from '../i18n';
 import { useLoad } from '../hooks';
-import { Doctors, Users, api } from '../api/client';
-
-export function DoctorListScreen({ navigation }) {
-  const { t } = useI18n();
-  const { data, error, loading, refreshing, refresh, reload } = useLoad(() => Doctors.list(), []);
-  const [q, setQ] = useState('');
-  const rows = useMemo(() => (data || []).filter((d) => !q.trim() || (d.name + ' ' + (d.name_ar || '')).toLowerCase().includes(q.trim().toLowerCase())), [data, q]);
-  if (loading && !data) return <Loading />;
-  if (error && !data) return <ErrorState message={error} onRetry={reload} />;
-  return (
-    <View style={{ flex: 1, backgroundColor: C.bg }}>
-      <View style={{ padding: 12 }}><SearchBox value={q} onChangeText={setQ} placeholder={t('search')} /></View>
-      <FlatList data={rows} keyExtractor={(d) => String(d.id)} contentContainerStyle={{ padding: 12, paddingTop: 0, gap: 10 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[C.primary]} />}
-        ListEmptyComponent={<Empty icon="medkit-outline" text={t('noResults')} />}
-        renderItem={({ item: d }) => (
-          <Card onPress={() => navigation.navigate('DoctorDetail', { id: d.id })}>
-            <Row>
-              <Avatar name={d.name} color="#00897b" />
-              <View style={{ marginStart: 12, flex: 1 }}>
-                <Text style={{ fontWeight: '800', color: C.text, fontSize: 16 }} numberOfLines={1}>{d.name}</Text>
-                {d.name_ar ? <P muted>{d.name_ar}</P> : null}
-              </View>
-              <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, backgroundColor: d.active ? C.soft : C.variant }}>
-                <Text style={{ color: d.active ? C.dark : C.muted, fontSize: 12, fontWeight: '700' }}>{d.active ? t('active') : t('inactive')}</Text>
-              </View>
-            </Row>
-          </Card>
-        )} />
-    </View>
-  );
-}
-
-export function DoctorDetailScreen({ route }) {
-  const { t } = useI18n();
-  const { data, error, loading, refreshing, refresh, reload } = useLoad(() => Doctors.profile(route.params.id), [route.params.id]);
-  if (loading && !data) return <Loading />;
-  if (error && !data) return <ErrorState message={error} onRetry={reload} />;
-  const d = data.doctor || data;
-  const u = data.user || {};
-  const stats = data.requests || data.stats || {};
-  return (
-    <Screen onRefresh={refresh} refreshing={refreshing}>
-      <Card>
-        <Row>
-          <Avatar name={d.name || u.name} size={64} color="#00897b" />
-          <View style={{ marginStart: 14, flex: 1 }}>
-            <Text style={{ fontSize: 20, fontWeight: '800', color: C.dark }}>{d.name || u.name}</Text>
-            {d.name_ar ? <P muted>{d.name_ar}</P> : null}
-          </View>
-        </Row>
-        {[['mail', u.email || d.email], ['call', u.phone || d.phone], ['logo-whatsapp', u.whatsapp]].map(([ic, v]) => v ? (
-          <Row key={ic} style={{ marginTop: 8 }}><Ionicons name={ic} size={18} color={C.muted} /><P style={{ marginStart: 10 }}>{v}</P></Row>
-        ) : null)}
-      </Card>
-      {stats.total != null && <View style={{ flexDirection: 'row', gap: 10 }}><Stat icon="document-text" label={t('totalRequests')} value={stats.total} color="#1e88e5" /></View>}
-    </Screen>
-  );
-}
+import { Users, api } from '../api/client';
 
 export function UserListScreen() {
   const { t } = useI18n();
@@ -79,7 +21,7 @@ export function UserListScreen() {
         <SearchBox value={q} onChangeText={setQ} placeholder={t('search')} />
         <Row style={{ flexWrap: 'wrap', gap: 6 }}>
           <Chip label={t('all')} active={!role} onPress={() => setRole('')} />
-          {['SUPER_ADMIN', 'DEVELOPER', 'ADMIN', 'DOCTOR', 'USER'].map((r) => <Chip key={r} label={t('role.' + r)} active={role === r} onPress={() => setRole(role === r ? '' : r)} />)}
+          {['SUPER_ADMIN', 'DEVELOPER', 'ADMIN', 'CASHIER', 'RADIOLOGIST', 'DOCTOR', 'USER'].map((r) => <Chip key={r} label={t('role.' + r)} active={role === r} onPress={() => setRole(role === r ? '' : r)} />)}
         </Row>
       </View>
       <FlatList data={rows} keyExtractor={(u) => String(u.id)} contentContainerStyle={{ padding: 12, paddingTop: 0, gap: 10 }}

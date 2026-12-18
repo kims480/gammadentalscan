@@ -7,9 +7,9 @@ import { Card, H, P, Row, Chip, Button, Field, C, confirm, notify } from '../ui'
 import { Ionicons } from '../ui/icons';
 import { useI18n } from '../i18n';
 import { useAuth } from '../auth/AuthContext';
-import { Pricing, Share, Dicom } from '../api/client';
+import { Pricing, Share, Dicom, RequestExtras } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
-import { buildPayload, totalSelected } from '../requestConfig';
+import { buildPayload, totalSelected, PAYMENT_METHODS } from '../requestConfig';
 
 const fill = (s, vars) => String(s).replace(/\{(\w+)\}/g, (_, k) => (vars && vars[k] != null ? vars[k] : ''));
 const money = (v, cur) => `${Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 3 })} ${cur || ''}`.trim();
@@ -270,6 +270,116 @@ export function DicomCard({ requestId }) {
           {data.viewer_installed !== false && <Button style={{ marginTop: 8 }} kind="tonal" icon="open-in-new" title={t('dicom.open')} loading={opening === s.study_uid} onPress={() => open(s.study_uid)} />}
         </View>
       ))}
+    </Card>
+  );
+}
+
+const when = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
+
+/**
+ * Payment method, patient age and the notes tied to the request process (GET /scanrequest/{id}/extras).
+ * The server only returns internal notes to staff, so a doctor never receives them.
+ * onData(extras) lets the request screen reuse the payload (e.g. for the share summary).
+ */
+export function CaseDetailsCard({ requestId, onData }) {
+  const { t } = useI18n();
+  const [d, setD] = useState(null);
+  const [error, setError] = useState('');
+  const [note, setNote] = useState('');
+  const [internal, setInternal] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const load = React.useCallback(() => RequestExtras.get(requestId).then((r) => { setD(r); setError(''); if (onData) onData(r); }).catch((e) => setError(friendlyError(e))), [requestId]); // eslint-disable-line
+  useEffect(() => { load(); }, [load]);
+  if (error && !d) return <Card><H>{t('req.caseDetails')}</H><P muted style={{ marginTop: 6 }}>{error}</P></Card>;
+  if (!d) return null;
+
+  const can = d.can || {};
+  const pay = async (value) => {
+    setBusy(true);
+    try { const r = await RequestExtras.setPayment(requestId, value); setD(r); if (onData) onData(r); } catch (e) { notify(friendlyError(e)); } finally { setBusy(false); }
+  };
+  const add = async () => {
+    if (!note.trim()) return;
+    setBusy(true);
+    try {
+      await RequestExtras.addNote(requestId, { body: note.trim(), is_internal: can.internal_note && internal ? 1 : 0 });
+      setNote(''); setInternal(false); await load();
+    } catch (e) { notify(friendlyError(e)); } finally { setBusy(false); }
+  };
+  const remove = (n) => confirm(t('req.deleteNote'), async () => {
+    try { await RequestExtras.deleteNote(requestId, n.id); await load(); } catch (e) { notify(friendlyError(e)); }
+  }, t);
+
+  return (
+    <Card>
+      <H>{t('req.caseDetails')}</H>
+      <Row style={{ marginTop: 10 }}>
+        <Ionicons name="account-clock" size={18} color={C.muted} />
+        <P muted style={{ marginStart: 8 }}>{t('req.age')}: </P>
+        <P style={{ fontWeight: '700' }}>{d.patient_age != null ? `${d.patient_age} ${t('req.years')}` : t('req.notRecorded')}</P>
+      </Row>
+      <Row style={{ marginTop: 8 }}>
+        <Ionicons name="cash-multiple" size={18} color={C.muted} />
+        <P muted style={{ marginStart: 8 }}>{t('req.payment')}: </P>
+        <P style={{ fontWeight: '700' }}>{d.payment_method ? t('pay.' + d.payment_method) : t('req.notSet')}</P>
+      </Row>
+      {can.edit_payment ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 }}>
+          {PAYMENT_METHODS.map((m) => <Chip key={m.value} label={t('pay.' + m.value)} active={d.payment_method === m.value} onPress={() => !busy && pay(d.payment_method === m.value ? null : m.value)} />)}
+        </View>
+      ) : null}
+
+      <Text style={{ color: C.muted, fontWeight: '700', marginTop: 14, marginBottom: 6 }}>{t('req.notes')}</Text>
+      {(d.notes || []).length === 0 ? <P muted>{t('req.noNotes')}</P> : d.notes.map((n) => (
+        <View key={n.id} style={{ marginBottom: 8, padding: 10, borderRadius: 12, backgroundColor: n.is_internal ? '#fff3e0' : C.soft }}>
+          <Row style={{ flexWrap: 'wrap', gap: 6 }}>
+            <Text style={{ fontWeight: '700', color: n.is_internal ? '#5d4037' : C.dark }}>{n.author ? n.author.name : '—'}</Text>
+            {n.status_text ? <Text style={{ fontSize: 11, fontWeight: '800', color: C.primary }}>{n.status_text}</Text> : null}
+            {n.is_internal ? <Text style={{ fontSize: 11, fontWeight: '800', color: '#e65100' }}>{t('req.internal')}</Text> : null}
+            <Text style={{ fontSize: 11, color: n.is_internal ? '#5d4037' : C.muted, flex: 1 }}>{when(n.created_at)}</Text>
+            {n.mine || can.edit_payment ? <TouchableRipple onPress={() => remove(n)} accessibilityLabel={t('delete')} style={{ padding: 4 }}><Ionicons name="trash" size={20} color={C.danger} /></TouchableRipple> : null}
+          </Row>
+          <Text style={{ color: n.is_internal ? '#3e2723' : C.text, marginTop: 4 }}>{n.body}</Text>
+        </View>
+      ))}
+      {can.note ? (
+        <View style={{ marginTop: 8 }}>
+          <Field label={t('req.addNote')} value={note} onChangeText={setNote} multiline autoCapitalize="sentences" />
+          {can.internal_note ? <Check label={t('req.internalHint')} on={internal} onPress={() => setInternal(!internal)} /> : null}
+          <Button style={{ marginTop: 6 }} icon="send" title={t('req.addNoteBtn')} disabled={!note.trim()} loading={busy} onPress={add} />
+        </View>
+      ) : null}
+    </Card>
+  );
+}
+
+/** The referring doctor rates a Done / Delivered request (loyalty rating, same endpoint as the web RateRequest). */
+export function RateCard({ requestId }) {
+  const { t } = useI18n();
+  const [st, setSt] = useState(null); // { can_rate, rating }
+  const [stars, setStars] = useState(0);
+  const [comment, setComment] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    RequestExtras.rating(requestId).then((r) => { setSt(r); if (r.rating) { setStars(r.rating.stars); setComment(r.rating.comment || ''); } }).catch(() => {});
+  }, [requestId]);
+  if (!st || !st.can_rate) return null;
+  const send = async () => {
+    setBusy(true);
+    try { const r = await RequestExtras.rate(requestId, { stars, comment: comment.trim() }); setSt({ ...st, rating: r.rating }); notify(r.message || t('saved')); } catch (e) { notify(friendlyError(e)); } finally { setBusy(false); }
+  };
+  return (
+    <Card>
+      <H>{st.rating ? t('req.yourRating') : t('req.rate')}</H>
+      <Row style={{ marginVertical: 10, justifyContent: 'center' }}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <TouchableRipple key={n} onPress={() => setStars(n)} borderless style={{ borderRadius: 24, padding: 4 }} accessibilityRole="button" accessibilityLabel={`${n} / 5`}>
+            <Ionicons name={n <= stars ? 'star' : 'star-outline'} size={36} color="#f9a825" />
+          </TouchableRipple>
+        ))}
+      </Row>
+      <Field label={t('req.ratingComment')} value={comment} onChangeText={setComment} multiline autoCapitalize="sentences" />
+      <Button icon="send" title={st.rating ? t('req.update') : t('share.send')} disabled={!stars} loading={busy} onPress={send} />
     </Card>
   );
 }

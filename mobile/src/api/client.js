@@ -5,6 +5,8 @@ import { getItem, setItem, removeItem } from '../storage';
 const TOKEN_KEY = 'gds_token';
 let token = null;
 let onUnauthorized = null;
+let branchId = null; // X-Branch header: the branch an owner / main-branch admin is looking at (the server ignores it for everybody else)
+export const setBranchHeader = (id) => { branchId = id ? String(id) : null; };
 
 export const api = axios.create({
   baseURL: API_URL,
@@ -14,6 +16,7 @@ export const api = axios.create({
 
 api.interceptors.request.use((config) => {
   if (token) config.headers.Authorization = 'Bearer ' + token;
+  if (branchId) config.headers['X-Branch'] = branchId;
   return config;
 });
 
@@ -74,9 +77,33 @@ export const Patients = {
   removeDocument: (docId) => api.delete('/patient-documents/' + docId).then((r) => r.data),
 };
 export const Doctors = {
-  list: () => api.get('/doctors').then((r) => r.data.doctors || []),
+  // q: free text, keywords separated by space/comma; the server ranks by relevance (name, phone, email, address, notes, keywords, clinics)
+  list: (q) => api.get('/doctors', { params: q && q.trim() ? { q: q.trim() } : {} }).then((r) => r.data.doctors || []),
+  show: (id) => api.get('/doctors/' + id).then((r) => r.data.doctor),
+  me: () => api.get('/doctors/me').then((r) => r.data.doctor),
   profile: (id) => api.get('/doctors/' + id + '/profile').then((r) => r.data),
   create: (d) => api.post('/doctors', d).then((r) => r.data),
+  update: (id, d) => api.put('/doctors/' + id, d).then((r) => r.data),
+};
+export const Branches = {
+  list: () => api.get('/branches').then((r) => r.data),
+  transfer: (body) => api.post('/branches/transfer', body).then((r) => r.data),
+};
+export const RequestExtras = {
+  get: (id) => api.get('/scanrequest/' + id + '/extras').then((r) => r.data),
+  addNote: (id, body) => api.post('/scanrequest/' + id + '/notes', body).then((r) => r.data),
+  deleteNote: (id, noteId) => api.delete('/scanrequest/' + id + '/notes/' + noteId).then((r) => r.data),
+  setPayment: (id, method) => api.put('/scanrequest/' + id + '/payment', { payment_method: method || null }).then((r) => r.data),
+  rating: (id) => api.get('/loyalty/requests/' + id + '/rating').then((r) => r.data),
+  rate: (id, body) => api.post('/loyalty/requests/' + id + '/rating', body).then((r) => r.data),
+};
+// Scan room (Radiologist screen). Never returns prices or payments.
+export const ScanRoom = {
+  rooms: () => api.get('/radiologist/rooms').then((r) => r.data),
+  board: (room) => api.get('/radiologist/board', { params: { room } }).then((r) => r.data),
+  next: (room) => api.post('/radiologist/next', { room }).then((r) => r.data),
+  call: (id, room, park) => api.post('/radiologist/tokens/' + id + '/call', { room, park: !!park }).then((r) => r.data),
+  act: (id, what, body) => api.post('/radiologist/tokens/' + id + '/' + what, body || {}).then((r) => r.data), // start | skip | release | complete
 };
 export const Users = {
   list: () => api.get('/get-users').then((r) => r.data.users || []),

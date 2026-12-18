@@ -4,7 +4,8 @@ import insurance from './insurance';
 import queue from './queue';
 import loyalty from './loyalty';
 import content from './content';
+import v13 from './v13';
 
-const parts = [common, billing, insurance, queue, loyalty, content];
+const parts = [common, billing, insurance, queue, loyalty, content, v13];
 export const EXTRA_EN = Object.assign({}, ...parts.map((p) => p.en));
 export const EXTRA_AR = Object.assign({}, ...parts.map((p) => p.ar));

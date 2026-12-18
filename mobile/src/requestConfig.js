@@ -54,3 +54,10 @@ export const buildPayload = (s, doctorOverride) => ({
   ThreeDPrinting: { ...s.printing }, Photography: { ...s.photography }, purposesFinal: { ...s.purposes },
   getOtherPurpose: s.otherEnabled ? (s.otherPurpose || '').trim() : '',
 });
+
+// Keep in step with ScanRequests::PAYMENT_METHODS (server) and resources/js/utils/paymentMethods.js (web).
+export const PAYMENT_METHODS = [
+  { value: 'cash', label: 'Cash' }, { value: 'card', label: 'Card' }, { value: 'bank_transfer', label: 'Bank transfer' },
+  { value: 'mobile_wallet', label: 'Mobile wallet' }, { value: 'insurance', label: 'Insurance' },
+  { value: 'credit', label: 'On account (credit)' }, { value: 'other', label: 'Other' },
+];

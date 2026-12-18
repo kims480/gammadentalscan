@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { View, Text, FlatList, ScrollView, RefreshControl } from 'react-native';
+import { View, Text, FlatList, ScrollView, RefreshControl, Share as NativeShare, Platform } from 'react-native';
 import { Ionicons } from '../ui/icons';
 import { Fab, Screen, Card, H, P, Row, StatusChip, Chip, SearchBox, Loading, ErrorState, Empty, Button, C, confirm, notify } from '../ui';
 import { useI18n } from '../i18n';
@@ -9,7 +9,10 @@ import { Requests } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
 import { STATUS, FLOW, allowedStatusChanges } from '../permissions';
 import { PURPOSES, TWO_D, PHOTOGRAPHY, PRINTING, DELIVERY } from '../requestConfig';
-import { PriceCard, ShareCard, DicomCard } from './RequestExtras';
+import { PriceCard, ShareCard, DicomCard, CaseDetailsCard, RateCard } from './RequestExtras';
+import TransferSheet from './TransferSheet';
+import { useBranches } from '../branch';
+import { buildSummary } from '../requestSummary';
 
 const fmt = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
 const trueKeys = (o) => Object.keys(o || {}).filter((k) => o[k] === true || o[k] === 'true' || o[k] === 1 || o[k] === '1');
@@ -82,9 +85,13 @@ function Group({ title, items }) {
 export function RequestDetailScreen({ route, navigation }) {
   const { t } = useI18n();
   const { roles, can } = useAuth();
+  const branches = useBranches();
+  const [extras, setExtras] = useState(null);
+  const [transferOpen, setTransferOpen] = useState(false);
   const id = route.params.id;
   const { data, error, loading, refreshing, refresh, reload } = useLoad(() => Requests.get(id), [id]);
   const [busy, setBusy] = useState(false);
+  const { lang } = useI18n();
 
   if (loading && !data) return <Loading />;
   if (error && !data) return <ErrorState message={error} onRetry={reload} />;
@@ -103,6 +110,17 @@ export function RequestDetailScreen({ route, navigation }) {
     target === 9 || target === 10 ? confirm(t('confirm'), run, t) : run();
   };
 
+  const branchName = r.branch_id ? branches.nameOf(r.branch_id, lang) : '';
+  const shareDetails = async () => {
+    const text = buildSummary(r, { t, statusText: t('status.' + (STATUS[current] || STATUS[1]).key), branch: branches.active.length > 1 ? branchName : '',
+      payment: extras && extras.payment_method ? t('pay.' + extras.payment_method) : '', age: extras ? extras.patient_age : null, notes: extras ? extras.notes : [] });
+    try {
+      if (Platform.OS === 'web' && !(typeof navigator !== 'undefined' && navigator.share)) { window.alert(text); return; }
+      await NativeShare.share({ message: text, title: r.rqNum });
+    } catch (e) { /* the user closed the share sheet */ }
+  };
+  const canTransfer = can('requests.transfer') && branches.active.length > 1 && !!r.branch_id;
+
   const tmj = trueKeys(r.twoDImaging).filter((k) => k.startsWith('TMJ'));
   const teeth = trueKeys(r.threeDImaging).map((k) => k.replace('GammaTeeth', ''));
   const delivery = typeof r.requiredPhoto === 'string' ? r.requiredPhoto : trueKeys(r.requiredPhoto).map((k) => label(DELIVERY, k)).join(', ');
@@ -115,6 +133,11 @@ export function RequestDetailScreen({ route, navigation }) {
           <StatusChip id={current} />
         </Row>
         <P muted style={{ marginTop: 4 }}>{t('created')}: {fmt(r.created_at)}</P>
+        {branches.active.length > 1 && branchName ? <Row style={{ marginTop: 4 }}><Ionicons name="source-branch" size={16} color={C.muted} /><P muted style={{ marginStart: 6 }}>{t('branch.scan')}: {branchName}</P></Row> : null}
+        <Row style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
+          <Button kind="tonal" icon="share-variant" title={t('req.shareDetails')} onPress={shareDetails} />
+          {canTransfer ? <Button kind="outline" icon="swap-horizontal" title={t('transfer.title')} onPress={() => setTransferOpen(true)} /> : null}
+        </Row>
         {/* progress along the normal flow */}
         <Row style={{ marginTop: 12 }}>
           {FLOW.map((sid, i) => {
@@ -158,6 +181,9 @@ export function RequestDetailScreen({ route, navigation }) {
         </Card>
       )}
 
+      <CaseDetailsCard requestId={r.id || id} onData={setExtras} />
+      {can('requests.rate') && (current === 4 || current === 5) ? <RateCard requestId={r.id || id} /> : null}
+
       <Group title={t('purposes')} items={[...trueKeys(r.purposesFinal).map((k) => label(PURPOSES, k)), ...(r.getOtherPurpose ? [r.getOtherPurpose] : [])]} />
       <Group title={t('imaging2d')} items={[...trueKeys(r.twoDImaging).filter((k) => !k.startsWith('TMJ')).map((k) => label(TWO_D, k)), ...(tmj.length ? ['TMJ'] : [])]} />
       <Group title={t('imaging3d')} items={teeth} />
@@ -184,6 +210,8 @@ export function RequestDetailScreen({ route, navigation }) {
       <DicomCard requestId={r.id || id} />
       {(can('results.share') || roles.includes('DOCTOR')) && <ShareCard requestId={r.id || id} results={r.results} />}
       <PriceCard requestId={r.id || id} navigation={navigation} />
+      <TransferSheet visible={transferOpen} onClose={() => setTransferOpen(false)} requestId={Number(r.id)} fromBranch={r.branch_id} label={r.rqNum}
+        onDone={(res) => { notify(res.message || t('transfer.done')); if (branches.restricted) navigation.goBack(); else reload(); }} />
     </Screen>
   );
 }
