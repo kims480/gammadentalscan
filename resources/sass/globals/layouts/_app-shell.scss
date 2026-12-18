@@ -709,6 +709,26 @@ body.gds-sb-lock {
 .gds-nav__li--l1 > .gds-nav__collapse > .gds-nav__sub {
     margin-top: 2px;
 }
+// Vuetify gives every list `.v-application ul { padding-left: 24px }`, which out-ranks the rules above: it pushed every
+// row 24px to the right (icons off-centre in the rail, uneven margins when expanded). Win it back with the same prefix.
+.v-application {
+    .gds-nav,
+    .gds-nav__sub {
+        padding: 0;
+        margin: 0;
+    }
+    .gds-nav__sub {
+        margin-inline-start: 22px;
+        padding-inline-start: 8px;
+    }
+    .gds-nav__li--l2 > .gds-nav__collapse > .gds-nav__sub {
+        margin-inline-start: 18px;
+        padding-inline-start: 6px;
+    }
+    .gds-nav__li--l1 > .gds-nav__collapse > .gds-nav__sub {
+        margin-top: 2px;
+    }
+}
 
 // ---------------------------------------------------------- rail (collapsed)
 .gds-sb.is-rail {

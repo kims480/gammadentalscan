@@ -98,7 +98,7 @@ export const MENU = [
     },
     {
         id: "radiologist",
-        icon: "mdi-radioactive-circle-outline",
+        icon: "mdi-radiology-box-outline",
         label: "nav.item.radiologist",
         roles: RADIOLOGIST_ROLES,
         to: { name: "radiologist" }

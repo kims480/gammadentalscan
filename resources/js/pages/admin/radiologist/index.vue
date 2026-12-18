@@ -1,6 +1,6 @@
 <template>
   <div class="gds-page rad">
-    <gds-page-header title="Scan room" subtitle="Call patients, see what to scan, and finish the case" icon="mdi-radioactive-circle-outline"
+    <gds-page-header title="Scan room" subtitle="Call patients, see what to scan, and finish the case" icon="mdi-radiology-box-outline"
       :breadcrumbs="[{ text: 'Home', to: '/' }, { text: 'Scan room' }]">
       <template #actions>
         <v-select v-model="room" :items="rooms" label="My room" dense outlined hide-details style="max-width: 190px" @change="pickRoom"></v-select>
