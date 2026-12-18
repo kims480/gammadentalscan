@@ -108,6 +108,9 @@ class ChangeApplier
                     throw new \RuntimeException('This clinic serves another branch and cannot change this record.');
                 }
             }
+            if ($tbl === 'queue_tokens') {
+                $data = $this->freeTokenNumber($data, $c['uuid']);
+            }
             if ($q->exists()) {
                 if ($this->direction === 'push') {
                     // the online server owns where a pushed file lives
@@ -120,7 +123,52 @@ class ChangeApplier
             if ($roles !== null) {
                 $this->syncRoles($c['uuid'], $roles);
             }
+            if (isset($this->renumbered[$c['uuid']])) {
+                $this->logged(function () use ($c) {
+                    $this->db->table('queue_tokens')->where('uuid', $c['uuid'])->update(['number' => $this->renumbered[$c['uuid']]]);
+                });
+                unset($this->renumbered[$c['uuid']]);
+            }
         });
+    }
+
+    /**
+     * Two sides can hand out the same queue number for one branch and day while they are apart.
+     * The number only calls the patient. The clinic wins, so when the clinic pushes, the token already
+     * online moves to the next free number; when the clinic pulls, the incoming token does. Either way
+     * the change is logged (triggers on) so the other side converges instead of keeping its own numbering.
+     */
+    private function freeTokenNumber(array $data, string $uuid): array
+    {
+        if (!isset($data['number'], $data['day'])) return $data;
+        $branch = $data['branch_id'] ?? null;
+        $clash = $this->db->table('queue_tokens')
+            ->where('day', $data['day'])->where('number', $data['number'])
+            ->where('branch_id', $branch)->where('uuid', '!=', $uuid)->first();
+        if (!$clash) return $data;
+        $next = 1 + (int) $this->db->table('queue_tokens')->where('day', $data['day'])->where('branch_id', $branch)->max('number');
+        if ($this->direction === 'push') {
+            $this->logged(function () use ($clash, $next) {
+                $this->db->table('queue_tokens')->where('id', $clash->id)->update(['number' => $next]);
+            });
+        } else {
+            $data['number'] = $next;
+            $this->renumbered[$uuid] = $next;
+        }
+        return $data;
+    }
+
+    private $renumbered = [];
+
+    /** Run a write with the change-log triggers switched back on. */
+    private function logged(callable $fn): void
+    {
+        $this->db->statement('SET @sync_apply = NULL');
+        try {
+            $fn();
+        } finally {
+            $this->db->statement('SET @sync_apply = 1');
+        }
     }
 
     private function syncRoles(string $userUuid, array $names): void

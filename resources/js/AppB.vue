@@ -138,8 +138,10 @@ export default {
       ],
       base: {
         href:
-          process.env.MIX_APP_DASHBOARD_URL ??
-          "https://gamma-dental-scan.com/dashboard", //
+          window.GDS && window.GDS.clinic
+            ? window.location.origin + "/dashboard"
+            : process.env.MIX_APP_DASHBOARD_URL ??
+              "https://gamma-dental-scan.com/dashboard", //
         target: "_Self",
       },
       bodyAttrs: {

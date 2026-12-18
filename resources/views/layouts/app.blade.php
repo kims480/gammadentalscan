@@ -43,7 +43,7 @@
     </div>
 
 
-    <script>window.GDS = @json(['driveClientId' => config('services.google_drive.client_id'), 'driveFolderId' => config('services.google_drive.folder_id')]);</script>
+    <script>window.GDS = @json(['driveClientId' => config('services.google_drive.client_id'), 'driveFolderId' => config('services.google_drive.folder_id'), 'clinic' => (bool) (config('sync.enabled') && config('sync.role') === 'clinic')]);</script>
     <script>
         // Ph3: installable app + offline reading. Writes are never queued by the browser (see resources/pwa/sw.js).
         if ('serviceWorker' in navigator && location.pathname.indexOf('/dashboard') === 0) {

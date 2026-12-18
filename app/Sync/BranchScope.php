@@ -34,7 +34,7 @@ class BranchScope
         return null;
     }
 
-    public static function inScope($db, string $tbl, array $row, int $scope): bool
+    public static function inScope($db, string $tbl, array $row, int $scope, bool $moved = false): bool
     {
         $rule = config("sync.branch_scope.$tbl");
         if ($rule === 'transfer') {
@@ -42,7 +42,8 @@ class BranchScope
         }
         $b = self::rowBranch($db, $tbl, $row);
         if ($b === null || $b === $scope) return true;
-        // it moved to another branch: the branch it came from still has to hear about it
+        // it moved to another branch: the branch it came from hears about the move itself, not what happens next
+        if (!$moved) return false;
         if ($tbl === 'scan_requests' && !empty($row['id'])) {
             return $db->table('branch_transfers')->where('from_branch_id', $scope)->where('scan_request_id', $row['id'])->exists();
         }
@@ -63,5 +64,8 @@ class BranchScope
             if (!is_array($rule) || $rule[1] !== 'scan_requests') continue;
             DB::statement("INSERT INTO sync_changes (tbl, uuid, op) SELECT ?, uuid, 'upsert' FROM `$tbl` WHERE `{$rule[0]}` = ? AND uuid IS NOT NULL", [$tbl, $requestId]);
         }
+        // the request and its tokens: also tell the branch they left
+        DB::statement("INSERT INTO sync_changes (tbl, uuid, op) SELECT 'scan_requests', uuid, 'moved' FROM scan_requests WHERE id = ? AND uuid IS NOT NULL", [$requestId]);
+        DB::statement("INSERT INTO sync_changes (tbl, uuid, op) SELECT 'queue_tokens', uuid, 'moved' FROM queue_tokens WHERE request_id = ? AND uuid IS NOT NULL", [$requestId]);
     }
 }

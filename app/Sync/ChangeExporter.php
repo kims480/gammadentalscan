@@ -30,15 +30,18 @@ class ChangeExporter
 
         // only the latest entry per row matters; the payload always reflects the row as it is now
         $last = [];
+        $moved = [];
         foreach ($rows as $r) {
-            $last[$r->tbl . '|' . $r->uuid] = $r;
+            $k = $r->tbl . '|' . $r->uuid;
+            $last[$k] = $r;
+            if ($r->op === 'moved') $moved[$k] = true; // a branch transfer: the branch it left must hear of it once
         }
         $changes = [];
         foreach ($last as $r) {
             if (!isset($this->tables[$r->tbl])) {
                 continue;
             }
-            $c = $this->describe($r->tbl, $r->uuid, $r->op, $branch);
+            $c = $this->describe($r->tbl, $r->uuid, $r->op, $branch, !empty($moved[$r->tbl . '|' . $r->uuid]));
             if ($c) $changes[] = $c;
         }
         $order = array_flip(array_keys($this->tables));
@@ -53,13 +56,13 @@ class ChangeExporter
         return ['changes' => $changes, 'cursor' => $newCursor, 'more' => $more];
     }
 
-    private function describe(string $tbl, string $uuid, string $op, ?int $branch = null): ?array
+    private function describe(string $tbl, string $uuid, string $op, ?int $branch = null, bool $moved = false): ?array
     {
         if ($op !== 'delete') {
             $row = $this->db->table($tbl)->where('uuid', $uuid)->first();
             if ($row) {
                 // a clinic serving one branch only receives that branch's work (and what is shared)
-                if ($branch && !BranchScope::inScope($this->db, $tbl, (array) $row, $branch)) return null;
+                if ($branch && !BranchScope::inScope($this->db, $tbl, (array) $row, $branch, $moved)) return null;
                 return ['tbl' => $tbl, 'uuid' => $uuid, 'op' => 'upsert', 'data' => $this->payload($tbl, (array) $row)];
             }
         }

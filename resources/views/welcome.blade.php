@@ -40,7 +40,7 @@
         <gamma-dental></gamma-dental>
 
     </div>
-    <script>window.GDS = @json(['driveClientId' => config('services.google_drive.client_id'), 'driveFolderId' => config('services.google_drive.folder_id')]);</script>
+    <script>window.GDS = @json(['driveClientId' => config('services.google_drive.client_id'), 'driveFolderId' => config('services.google_drive.folder_id'), 'clinic' => (bool) (config('sync.enabled') && config('sync.role') === 'clinic')]);</script>
     <script src="{{ asset('js/app.js') }}?v={{ @filemtime(public_path('js/app.js')) }}"></script>
 </body>
 
