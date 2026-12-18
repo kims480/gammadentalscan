@@ -134,6 +134,7 @@ class BranchController extends Controller
                 'from_branch_id' => $from, 'to_branch_id' => $to->id, 'note' => $data['note'] ?? null,
                 'created_by' => $request->user()->id, 'created_at' => now(), 'updated_at' => now(),
             ]);
+            if ($scan) \App\Sync\BranchScope::relogRequest((int) $scan->id); // its notes, files and bills must reach the new branch's clinic
             return $moved;
         });
 

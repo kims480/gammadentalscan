@@ -24,6 +24,12 @@ Route::post('/login',   ['App\\Http\\Controllers\\Api\\Auth\\LoginController', '
 Route::post('/forgot',   ['App\\Http\\Controllers\\Api\\PasswordController', 'forgot'])->middleware('throttle:password-reset');
 Route::post('/reset',   ['App\\Http\\Controllers\\Api\\PasswordController', 'reset'])->middleware('throttle:password-reset');
 // Route::post('/user',   ['App\\Http\\Controllers\\Api\\Auth\\LoginController','user']); // this not work without middleware
+// Offline sync (cloud side): signed machine-to-machine calls from the clinic PC
+Route::post('/sync/push', ['App\\Http\\Controllers\\Api\\SyncController', 'push']);
+Route::get('/sync/pull', ['App\\Http\\Controllers\\Api\\SyncController', 'pull']);
+Route::get('/sync/ping', ['App\\Http\\Controllers\\Api\\SyncController', 'ping']);
+Route::post('/sync/files/presign', ['App\\Http\\Controllers\\Api\\SyncController', 'filePresign']);
+Route::post('/sync/files/complete', ['App\\Http\\Controllers\\Api\\SyncController', 'fileComplete']);
 Route::middleware('auth:sanctum')->group(function () {
     // ---- Dashboard (begin) ----
     Route::get('/dashboard', ['App\\Http\\Controllers\\Api\\DashboardController', 'index']);
@@ -82,6 +88,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/storage-settings', 'Api\StorageSettingsController@show');
     Route::put('/storage-settings', 'Api\StorageSettingsController@update');
     Route::post('/storage-settings/test', 'Api\StorageSettingsController@test');
+    Route::get('/sync/status', 'Api\\SyncStatusController@status');
+    Route::post('/sync/run-now', 'Api\\SyncStatusController@run');
+    Route::get('/clinic-files/mode', 'Api\\ClinicFilesController@mode');
+    Route::put('/clinic-files/default', 'Api\\ClinicFilesController@setDefault');
+    Route::put('/clinic-files/{id}/push', 'Api\\ClinicFilesController@toggle')->whereNumber('id');
     Route::post('/results/upload/presign', 'Api\ScanResultsController@uploadPresign');
     Route::post('/results/upload/save', 'Api\ScanResultsController@uploadSave');
     // ---- Scan file storage (end) ----

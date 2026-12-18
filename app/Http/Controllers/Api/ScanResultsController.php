@@ -148,7 +148,7 @@ class ScanResultsController extends Controller
             if (strpos($f['key'], $prefix) !== 0 || strpos($f['key'], '..') !== false || !ScanFileStorage::exists($data['storage'], $f['key'])) {
                 return response()->json(['success' => false, 'message' => 'File "' . $f['name'] . '" was not found in storage. Upload it again.'], 422);
             }
-            $saved[] = ScanResults::firstOrCreate(['file_id' => 'f:' . substr(md5($f['key']), 0, 20)], [
+            $attrs = [
                 'storage' => $data['storage'],
                 's3_key' => $f['key'],
                 'size' => ScanFileStorage::size($data['storage'], $f['key']),
@@ -158,7 +158,12 @@ class ScanResultsController extends Controller
                 'file_ext' => substr(pathinfo($f['name'], PATHINFO_EXTENSION), 0, 10),
                 'uploaded_by' => Auth::user()->id,
                 'comment' => $data['comment'] ?? null,
-            ]);
+            ];
+            if ($data['storage'] === 'server' && \App\Sync\ClinicFiles::isClinic()) {
+                // Ph3: on the clinic PC the file stays on its own server; the toggle decides if it also goes online
+                $attrs = \App\Sync\ClinicFiles::mark($attrs, $f['key'], $request->has('push_to_cloud') ? $request->boolean('push_to_cloud') : null);
+            }
+            $saved[] = ScanResults::firstOrCreate(['file_id' => 'f:' . substr(md5($f['key']), 0, 20)], $attrs);
         }
         $this->markDone((int) $data['request_id']);
         return response()->json(['success' => true, 'message' => count($saved) . ' file(s) saved to this request.', 'data' => $saved], HttpFoundationResponse::HTTP_CREATED);

@@ -256,6 +256,10 @@ firebase
                     ServicesConst.apiClient
                         .post("/logout")
                         .then(res => {
+                            // Ph3: the offline copy of this user's data must not outlive the session
+                            if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+                                navigator.serviceWorker.controller.postMessage({ type: "CLEAR_USER_DATA" });
+                            }
                             // console.log(res);
                             delCookies();
                             // this.$cookie.delete('cookie-token');

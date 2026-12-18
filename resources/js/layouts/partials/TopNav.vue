@@ -28,6 +28,7 @@
 
       <div class="header-part-right gds-topbar__right">
         <template v-if="isAuth">
+          <SyncStatus />
           <BranchSwitcher />
           <NotificationMenu @unread="onUnread" />
 
@@ -157,6 +158,7 @@
 <script>
 import LogoMain from "@/components/LogoMainLoading"; // same animated logo as the loading veil
 import NotificationMenu from "@/components/NotificationMenu";
+import SyncStatus from "@/components/SyncStatus";
 import BranchSwitcher from "@/components/BranchSwitcher";
 import Util from "@/utils";
 import { mapGetters } from "vuex";
@@ -176,6 +178,7 @@ export default {
   name: "TopNav",
   components: {
     NotificationMenu,
+    SyncStatus,
     BranchSwitcher,
     TopTabs,
     QuickMenu,

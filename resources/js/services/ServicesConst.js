@@ -4,8 +4,12 @@ import axios from "axios";
 import nProgress from "nprogress";
 import store from "@/store/index";
 import { friendlyError } from "@/utils/friendlyError";
-const myBaseURL =
-    process.env.MIX_APP_API_BASEURL ?? "https://gamma-dental-scan.com"; //
+// On a clinic PC (offline mode) the page is served by the clinic server itself, so the app must talk to
+// its own origin, not to the online address that was baked in when the bundle was built.
+const onClinic = typeof window !== "undefined" && !!(window.GDS && window.GDS.clinic);
+const myBaseURL = onClinic
+    ? window.location.origin
+    : process.env.MIX_APP_API_BASEURL ?? "https://gamma-dental-scan.com"; //
 const myBaseURLPort = "/"; //process.env.MIX_APP_API_PORT ??
 const myFullBaseURL = myBaseURL + myBaseURLPort; //process.env.MIX_APP_API_MYFULLBASEURL ??
 const myApiBaseURL = myFullBaseURL + "api"; //process.env.MIX_APP_API_MYAPIBASEURL ??

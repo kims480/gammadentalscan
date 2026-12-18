@@ -7,7 +7,10 @@
 import axios from "axios";
 import nProgress from "nprogress";
 const apiClient = axios.create({
-    baseURL: process.env.MIX_APP_API_MYAPIBASEURL,
+    baseURL:
+        typeof window !== "undefined" && window.GDS && window.GDS.clinic
+            ? window.location.origin + "/api"
+            : process.env.MIX_APP_API_MYAPIBASEURL,
     withCredentials: true,
     headers: {
         Accept: ["application/json", "Access-Control-Allow-Origin"],
