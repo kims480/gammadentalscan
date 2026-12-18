@@ -58,6 +58,7 @@ export default {
         insurance: "شركات التأمين",
         roles: "الأدوار",
         queue: "طابور المرضى",
+        radiologist: "غرفة الأشعة",
         myRewards: "مكافآتي",
         storageSettings: "إعدادات التخزين",
         communication: "التواصل",

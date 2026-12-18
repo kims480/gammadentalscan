@@ -11,7 +11,8 @@ class QueueToken extends Model
     protected $guarded = ['id'];
     protected $casts = [
         'day' => 'date:Y-m-d', 'scheduled_at' => 'datetime:Y-m-d H:i', 'priority' => 'boolean', 'number' => 'integer',
-        'called_at' => 'datetime', 'finished_at' => 'datetime', 'notified_at' => 'datetime',
+        'called_at' => 'datetime', 'finished_at' => 'datetime', 'notified_at' => 'datetime', 'serving_at' => 'datetime',
+        'attempts' => 'integer',
     ];
     protected $appends = ['code'];
 

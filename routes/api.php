@@ -141,6 +141,17 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/loyalty/ratings/{id}', 'Api\LoyaltyController@publishRating');
     Route::match(['get', 'post'], '/loyalty/requests/{requestId}/rating', 'Api\LoyaltyController@rateRequest');
 
+    // ---- Radiologist screen (room queue) ----
+    Route::get('/radiologist/rooms', 'Api\\RadiologistController@rooms');
+    Route::put('/radiologist/rooms', 'Api\\RadiologistController@setRooms');
+    Route::get('/radiologist/board', 'Api\\RadiologistController@board');
+    Route::get('/radiologist/tokens/{id}', 'Api\\RadiologistController@show')->whereNumber('id');
+    Route::post('/radiologist/next', 'Api\\RadiologistController@next');
+    Route::post('/radiologist/tokens/{id}/call', 'Api\\RadiologistController@callToken')->whereNumber('id');
+    Route::post('/radiologist/tokens/{id}/start', 'Api\\RadiologistController@start')->whereNumber('id');
+    Route::post('/radiologist/tokens/{id}/complete', 'Api\\RadiologistController@complete')->whereNumber('id');
+    Route::post('/radiologist/tokens/{id}/skip', 'Api\\RadiologistController@skip')->whereNumber('id');
+    Route::post('/radiologist/tokens/{id}/release', 'Api\\RadiologistController@release')->whereNumber('id');
     // ---- Reception queue (tokens) ----
     Route::get('/queue', 'Api\QueueController@index');
     Route::post('/queue', 'Api\QueueController@store');
