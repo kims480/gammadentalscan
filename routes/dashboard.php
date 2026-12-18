@@ -16,6 +16,10 @@ use Illuminate\Validation\ValidationException;
 |
 */
 
+// PWA (Ph3): the service worker and manifest live under /dashboard so their scope covers the whole app
+Route::get('/sw.js', 'PwaController@worker');
+Route::get('/manifest.webmanifest', 'PwaController@manifest');
+
 Route::get('/', 'AppController@index')->name('App_Home');
 // Route::get('/app', 'AppController@index')->name('App_Main'); //middleware('auth')->
 // Route::get('/signin', 'AppController@index')->name('App_Login');

@@ -88,6 +88,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/storage-settings', 'Api\StorageSettingsController@show');
     Route::put('/storage-settings', 'Api\StorageSettingsController@update');
     Route::post('/storage-settings/test', 'Api\StorageSettingsController@test');
+    Route::get('/sync/status', 'Api\\SyncStatusController@status');
+    Route::post('/sync/run-now', 'Api\\SyncStatusController@run');
     Route::get('/clinic-files/mode', 'Api\\ClinicFilesController@mode');
     Route::put('/clinic-files/default', 'Api\\ClinicFilesController@setDefault');
     Route::put('/clinic-files/{id}/push', 'Api\\ClinicFilesController@toggle')->whereNumber('id');

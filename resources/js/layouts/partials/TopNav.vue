@@ -28,6 +28,7 @@
 
       <div class="header-part-right gds-topbar__right">
         <template v-if="isAuth">
+          <SyncStatus />
           <NotificationMenu @unread="onUnread" />
 
           <!-- primary action -->
@@ -156,6 +157,7 @@
 <script>
 import LogoMain from "@/components/LogoMain";
 import NotificationMenu from "@/components/NotificationMenu";
+import SyncStatus from "@/components/SyncStatus";
 import Util from "@/utils";
 import { mapGetters } from "vuex";
 import { hoverOpen, scheduleClose, pin } from "@/layouts/sidebarHover";
@@ -174,6 +176,7 @@ export default {
   name: "TopNav",
   components: {
     NotificationMenu,
+    SyncStatus,
     TopTabs,
     QuickMenu,
     "logo-main": LogoMain,

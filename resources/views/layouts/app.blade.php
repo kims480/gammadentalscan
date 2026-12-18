@@ -24,6 +24,8 @@
     <meta hid="keywords" name="keywords"
         content="Gamma, Dental, Radiology, Scan, New Request, Impaction, 3d printing, 3d imaging, 2d printing, 2d imaging">
     <meta hid="author" name="author" content="Gamma Dental Radiology Scan">
+    <link rel="manifest" href="{{ url('/dashboard/manifest.webmanifest') }}">
+    <meta name="theme-color" content="#1b5e20">
     <link rel="stylesheet" href="{{ asset('fonts/iconsmind.css') }}" />
     <link rel="stylesheet" href="{{ asset('css/lite-green.css') }}?v={{ @filemtime(public_path('css/lite-green.css')) }}" />
     <link rel="stylesheet" href="{{ asset('css/app.css') }}?v={{ @filemtime(public_path('css/app.css')) }}" />
@@ -42,6 +44,14 @@
 
 
     <script>window.GDS = @json(['driveClientId' => config('services.google_drive.client_id'), 'driveFolderId' => config('services.google_drive.folder_id')]);</script>
+    <script>
+        // Ph3: installable app + offline reading. Writes are never queued by the browser (see resources/pwa/sw.js).
+        if ('serviceWorker' in navigator && location.pathname.indexOf('/dashboard') === 0) {
+            window.addEventListener('load', function () {
+                navigator.serviceWorker.register('/dashboard/sw.js', { scope: '/dashboard/' }).catch(function () {});
+            });
+        }
+    </script>
     <script src="{{ asset('js/app.js') }}?v={{ @filemtime(public_path('js/app.js')) }}"></script>
     @yield('scripts')
 </body>
