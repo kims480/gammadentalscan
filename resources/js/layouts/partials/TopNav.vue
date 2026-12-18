@@ -155,7 +155,7 @@
 </template>
 
 <script>
-import LogoMain from "@/components/LogoMain";
+import LogoMain from "@/components/LogoMainLoading"; // same animated logo as the loading veil
 import NotificationMenu from "@/components/NotificationMenu";
 import BranchSwitcher from "@/components/BranchSwitcher";
 import Util from "@/utils";
