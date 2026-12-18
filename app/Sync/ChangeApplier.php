@@ -1,0 +1,128 @@
+<?php
+
+namespace App\Sync;
+
+use Illuminate\Support\Facades\DB;
+
+/** Applies exported changes to a database. While it writes, @sync_apply silences the triggers (no echo back). */
+class ChangeApplier
+{
+    private $db;
+    private $tables;
+    private $direction;
+
+    public function __construct($connection = null, string $direction = 'push')
+    {
+        $this->db = DB::connection($connection);
+        $this->tables = config('sync.tables');
+        $this->direction = $direction;
+    }
+
+    /**
+     * @param array $changes   from ChangeExporter
+     * @param array $skip      "tbl|uuid" keys that must not be touched (local edits waiting to go up win)
+     * @return array{applied:int, skipped:int, conflicts:int}
+     */
+    public function apply(array $changes, array $skip = []): array
+    {
+        $report = ['applied' => 0, 'skipped' => 0, 'conflicts' => 0];
+        $this->db->statement('SET @sync_apply = 1');
+        try {
+            $pending = $changes;
+            for ($pass = 0; $pass < 4 && $pending; $pass++) {
+                $retry = [];
+                foreach ($pending as $c) {
+                    if (isset($skip[$c['tbl'] . '|' . $c['uuid']])) {
+                        $report['skipped']++;
+                        continue;
+                    }
+                    try {
+                        $this->applyOne($c);
+                        $report['applied']++;
+                    } catch (MissingParent $e) {
+                        $retry[] = [$c, $e->getMessage()];
+                    } catch (\Throwable $e) {
+                        $this->conflict($c, $e->getMessage());
+                        $report['conflicts']++;
+                    }
+                }
+                $before = count($pending);
+                $pending = array_map(function ($x) { return $x[0]; }, $retry);
+                if (count($pending) === $before) {
+                    foreach ($retry as [$c, $msg]) {
+                        $this->conflict($c, $msg);
+                        $report['conflicts']++;
+                    }
+                    break;
+                }
+            }
+        } finally {
+            $this->db->statement('SET @sync_apply = NULL');
+        }
+        return $report;
+    }
+
+    private function applyOne(array $c): void
+    {
+        $tbl = $c['tbl'];
+        if (!isset($this->tables[$tbl])) {
+            throw new \RuntimeException("Unknown table $tbl");
+        }
+        if ($c['op'] === 'delete') {
+            $this->db->table($tbl)->where('uuid', $c['uuid'])->delete();
+            return;
+        }
+        $data = $c['data'];
+        $roles = null;
+        if ($tbl === 'users') {
+            $roles = $data['_roles'] ?? [];
+            unset($data['_roles']);
+        }
+        foreach ($this->tables[$tbl]['fks'] as $col => $parent) {
+            if (($data[$col] ?? null) === null) {
+                continue;
+            }
+            $id = $this->db->table($parent)->where('uuid', $data[$col])->value('id');
+            if (!$id) {
+                throw new MissingParent("$tbl {$c['uuid']}: $parent {$data[$col]} not found");
+            }
+            $data[$col] = $id;
+        }
+        // only columns this database knows (the two sides may be a deploy apart)
+        $known = array_flip(\Illuminate\Support\Facades\Schema::connection($this->db->getName())->getColumnListing($tbl));
+        $data = array_intersect_key($data, $known);
+
+        $this->db->transaction(function () use ($tbl, $c, $data, $roles) {
+            $q = $this->db->table($tbl)->where('uuid', $c['uuid']);
+            if ($q->exists()) {
+                $q->update($data);
+            } else {
+                $this->db->table($tbl)->insert($data + ['uuid' => $c['uuid']]);
+            }
+            if ($roles !== null) {
+                $this->syncRoles($c['uuid'], $roles);
+            }
+        });
+    }
+
+    private function syncRoles(string $userUuid, array $names): void
+    {
+        $uid = $this->db->table('users')->where('uuid', $userUuid)->value('id');
+        $this->db->table('model_has_roles')->where('model_type', 'App\\Models\\User')->where('model_id', $uid)->delete();
+        $roleIds = $this->db->table('roles')->where('guard_name', 'web')->whereIn('name', $names)->pluck('id');
+        foreach ($roleIds as $rid) {
+            $this->db->table('model_has_roles')->insert(['role_id' => $rid, 'model_type' => 'App\\Models\\User', 'model_id' => $uid]);
+        }
+    }
+
+    private function conflict(array $c, string $error): void
+    {
+        $this->db->table('sync_conflicts')->insert([
+            'tbl' => $c['tbl'],
+            'uuid' => $c['uuid'],
+            'direction' => $this->direction,
+            'error' => mb_substr($error, 0, 2000),
+            'payload' => json_encode($c),
+        ]);
+    }
+}

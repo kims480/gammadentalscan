@@ -24,6 +24,10 @@ Route::post('/login',   ['App\\Http\\Controllers\\Api\\Auth\\LoginController', '
 Route::post('/forgot',   ['App\\Http\\Controllers\\Api\\PasswordController', 'forgot'])->middleware('throttle:password-reset');
 Route::post('/reset',   ['App\\Http\\Controllers\\Api\\PasswordController', 'reset'])->middleware('throttle:password-reset');
 // Route::post('/user',   ['App\\Http\\Controllers\\Api\\Auth\\LoginController','user']); // this not work without middleware
+// Offline sync (cloud side): signed machine-to-machine calls from the clinic PC
+Route::post('/sync/push', ['App\\Http\\Controllers\\Api\\SyncController', 'push']);
+Route::get('/sync/pull', ['App\\Http\\Controllers\\Api\\SyncController', 'pull']);
+Route::get('/sync/ping', ['App\\Http\\Controllers\\Api\\SyncController', 'ping']);
 Route::middleware('auth:sanctum')->group(function () {
     // ---- Dashboard (begin) ----
     Route::get('/dashboard', ['App\\Http\\Controllers\\Api\\DashboardController', 'index']);

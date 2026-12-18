@@ -25,6 +25,9 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule)
     {
         // $schedule->command('inspire')->hourly();
+        if (config('sync.enabled') && config('sync.role') === 'clinic') {
+            $schedule->command('sync:run')->everyMinute()->withoutOverlapping(10);
+        }
     }
 
     /**
