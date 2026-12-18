@@ -906,6 +906,17 @@ body.gds-sb-lock {
     margin: 0 auto;
     padding: 16px clamp(16px, 2vw, 40px) 8px;
 }
+// the loading veil covers the page area only; give a short page some height so the veil and logo are visible
+.gds-page #page-content.gds-content {
+    position: relative;
+    &.is-loading {
+        min-height: 60vh;
+    }
+    > .gds-content__veil.v-overlay--absolute {
+        align-items: flex-start;
+        padding-top: 16vh;
+    }
+}
 .gds-page #page-content.gds-content {
     margin-bottom: 24px;
     min-width: 0;
