@@ -351,6 +351,12 @@ const routes = [
         name: "storage"
     },
     {
+        path: "/admin/branches",
+        component: () => import(/* webpackChunkName: 'admin-branches' */ "@/pages/admin/branches/index.vue"),
+        meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
+        name: "branches"
+    },
+    {
         path: "/radiologist",
         component: () => import(/* webpackChunkName: 'radiologist' */ "@/pages/admin/radiologist/index.vue"),
         meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN", "RADIOLOGIST"] },

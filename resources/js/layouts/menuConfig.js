@@ -90,6 +90,13 @@ export const MENU = [
         to: { name: "queue" }
     },
     {
+        id: "branches",
+        icon: "mdi-source-branch",
+        label: "nav.item.branches",
+        roles: OWNER_ROLES,
+        to: { name: "branches" }
+    },
+    {
         id: "radiologist",
         icon: "mdi-radioactive-circle-outline",
         label: "nav.item.radiologist",

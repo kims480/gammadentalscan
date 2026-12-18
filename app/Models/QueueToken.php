@@ -6,6 +6,8 @@ use Illuminate\Database\Eloquent\Model;
 
 class QueueToken extends Model
 {
+    use \App\Models\Concerns\BelongsToBranch;
+
     const STATUSES = ['waiting', 'called', 'serving', 'done', 'no_show', 'cancelled'];
 
     protected $guarded = ['id'];

@@ -42,6 +42,9 @@ const notifyError = error => {
 myApiClient.interceptors.request.use(
     config => {
         nProgress.start();
+        // A main-branch admin can look at one branch; the server ignores this for everybody else.
+        const branch = localStorage.getItem("gds.branch");
+        if (branch && /^\d+$/.test(branch)) config.headers["X-Branch"] = branch;
         config.__overlay = true;
         store.dispatch("setOverlay");
         return config;

@@ -107,6 +107,7 @@ export const defaultState = () => ({
   patient: null,
   doctor: null,
   paymentMethod: null,
+  branchId: null,
   purposes: flags(PURPOSES),
   otherEnabled: false,
   otherPurpose: "",
@@ -191,6 +192,7 @@ export const buildPayload = (s, doctorOverride) => ({
   purposesFinal: Object.assign({}, s.purposes),
   getOtherPurpose: s.otherEnabled ? (s.otherPurpose || "").trim() : "",
   paymentMethod: s.paymentMethod || null,
+  branch_id: s.branchId || null,
 });
 
 export const buildFormData = (formData, data, parentKey) => {

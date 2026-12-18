@@ -45,6 +45,7 @@
             </v-btn>
             <v-btn outlined :disabled="busy" @click="act('skip')"><v-icon left>mdi-account-off-outline</v-icon>No show</v-btn>
             <v-btn outlined :disabled="busy" @click="act('release')"><v-icon left>mdi-undo-variant</v-icon>Back to queue</v-btn>
+            <v-btn v-if="branchCount > 1" outlined :disabled="busy" @click="transferOpen = true"><v-icon left>mdi-swap-horizontal</v-icon>Transfer</v-btn>
           </div>
 
           <div v-if="cs.request" class="rad-req mt-4">
@@ -168,6 +169,16 @@
       </v-card>
     </v-dialog>
 
+    <transfer-branch-dialog
+      v-if="board.current"
+      v-model="transferOpen"
+      :request-id="cs.request ? Number(cs.request.id) : null"
+      :token-id="cs.request ? null : board.current.id"
+      :from-branch="board.current.branch_id"
+      :label="board.current.code + ' ' + patientName"
+      @done="onTransferred"
+    />
+
     <v-snackbar v-model="snack.open" :color="snack.error ? 'red darken-2' : 'green darken-2'" timeout="4000">{{ snack.text }}</v-snackbar>
   </div>
 </template>
@@ -175,6 +186,8 @@
 <script>
 import api from "@/services/ServicesConst";
 import TeethReadOnly from "@/components/requests/view/TeethReadOnly.vue";
+import TransferBranchDialog from "@/components/TransferBranchDialog.vue";
+import { branchState, loadBranches } from "@/utils/branches";
 import { PURPOSES, PHOTOGRAPHY, PRINTING, DELIVERY, buildState, buildSummary } from "@/components/requests/view/viewModel";
 
 const KEY = "gds.radiologist.room";
@@ -185,7 +198,7 @@ const EMPTY = () => ({
 
 export default {
   name: "RadiologistScreen",
-  components: { TeethReadOnly },
+  components: { TeethReadOnly, TransferBranchDialog },
   data() {
     return {
       room: localStorage.getItem(KEY) || "",
@@ -197,6 +210,7 @@ export default {
       completeDialog: false,
       completeNotes: "",
       roomsDialog: false,
+      transferOpen: false,
       roomsEdit: [],
       snack: { open: false, text: "", error: false },
     };
@@ -204,6 +218,9 @@ export default {
   computed: {
     canManage() {
       return ["SUPER_ADMIN", "DEVELOPER", "ADMIN"].some((r) => this.$store.getters.checkPermission(r));
+    },
+    branchCount() {
+      return branchState.branches.filter((b) => b.active).length;
     },
     cs() {
       return this.board.case || {};
@@ -248,6 +265,7 @@ export default {
     },
   },
   created() {
+    loadBranches();
     this.loadRooms().then(() => this.load());
     this.timer = setInterval(() => { if (!document.hidden && !this.busy) this.load(); }, 5000);
   },
@@ -304,6 +322,10 @@ export default {
       const park = !!this.board.current && this.board.current.id !== t.id;
       if (park && !window.confirm("Send " + this.board.current.code + " back to the queue and call " + t.code + "?")) return null;
       return this.run(api.myApiClient.post("radiologist/tokens/" + t.id + "/call", { room: this.room, park }), () => "Called " + t.code);
+    },
+    onTransferred(d) {
+      this.say(d.message);
+      this.load();
     },
     saveRooms() {
       const rooms = this.roomsEdit.map((r) => String(r).trim()).filter(Boolean);

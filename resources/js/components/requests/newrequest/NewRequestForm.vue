@@ -255,6 +255,19 @@
           </template>
 
           <v-select
+            v-if="branchItems.length > 1"
+            v-model="state.branchId"
+            :items="branchItems"
+            item-text="label"
+            item-value="id"
+            label="Scan branch"
+            prepend-inner-icon="mdi-source-branch"
+            outlined
+            color="green darken-2"
+            class="gds-field"
+          />
+
+          <v-select
             v-model="state.paymentMethod"
             :items="paymentItems"
             label="Payment method (optional)"
@@ -691,6 +704,7 @@ import TeethChart from "./TeethChart.vue";
 import RequestSummary from "./RequestSummary.vue";
 import DispatchButton from "./DispatchButton.vue";
 import { PAYMENT_METHODS } from "@/utils/paymentMethods";
+import { branchState, loadBranches, defaultBranchId } from "@/utils/branches";
 import {
   PURPOSES,
   PURPOSE_ICONS,
@@ -770,6 +784,9 @@ export default {
   },
   computed: {
     ...mapGetters({ user: ["User"] }),
+    branchItems() {
+      return branchState.branches.filter((b) => b.active).map((b) => ({ id: b.id, label: b.name + (b.name_ar ? " · " + b.name_ar : "") }));
+    },
     // an open tab asks before closing a request that was started but not dispatched
     dirty() {
       return this.autosaveEnabled && (!!this.state.patient || this.cnt.total > 0);
@@ -885,6 +902,7 @@ export default {
     document.body.classList.add('gds-nr-page'); // lets the floating action button clear the mobile bottom bar
     this.readDraft();
     this.fetchLists(false);
+    loadBranches().then(() => { if (!this.state.branchId) this.state.branchId = defaultBranchId(); });
   },
   beforeDestroy() {
     document.body.classList.remove('gds-nr-page');
@@ -1105,6 +1123,7 @@ export default {
     },
     resetState() {
       this.state = defaultState();
+      this.state.branchId = defaultBranchId();
       this.step = 1;
       this.showErrors = false;
       this.submitError = "";

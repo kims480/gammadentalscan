@@ -141,6 +141,15 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/loyalty/ratings/{id}', 'Api\LoyaltyController@publishRating');
     Route::match(['get', 'post'], '/loyalty/requests/{requestId}/rating', 'Api\LoyaltyController@rateRequest');
 
+    // ---- Branches ----
+    Route::get('/branches', 'Api\\BranchController@index');
+    Route::post('/branches', 'Api\\BranchController@store');
+    Route::get('/branches/staff', 'Api\\BranchController@staff');
+    Route::put('/branches/staff/{id}', 'Api\\BranchController@setStaffBranch');
+    Route::post('/branches/transfer', 'Api\\BranchController@transfer');
+    Route::get('/branches/transfers/{requestId}', 'Api\\BranchController@transfers');
+    Route::put('/branches/{id}', 'Api\\BranchController@update');
+
     // ---- Radiologist screen (room queue) ----
     Route::get('/radiologist/rooms', 'Api\\RadiologistController@rooms');
     Route::put('/radiologist/rooms', 'Api\\RadiologistController@setRooms');

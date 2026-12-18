@@ -25,7 +25,7 @@
     <header><img src="{{ asset('landing/logo-light.svg') }}" alt="Gamma Dental Scan"><b style="font-size:4vh">{{ now(config('app.clinic_timezone'))->format('H:i') }}</b></header>
     <main>
         <section>
-            <h2>Now serving &middot; الآن</h2>
+            <h2>@if(!empty($branch)){{ $branch->name }} &middot; {{ $branch->name_ar }} &mdash; @endif Now serving &middot; الآن</h2>
             <div class="now">
                 @forelse ($current as $t)
                     <div class="call"><b>{{ $t->code }}</b><span>{{ $t->room }}</span></div>

@@ -32,7 +32,7 @@ class RadiologistController extends Controller
 
     private function dayTokens()
     {
-        return QueueToken::whereDate('day', $this->today())->orderByDesc('priority')->orderBy('scheduled_at')->orderBy('number')->get();
+        return QueueToken::withoutGlobalScopes()->where('branch_id', \App\Branches\BranchContext::effective())->whereDate('day', $this->today())->orderByDesc('priority')->orderBy('scheduled_at')->orderBy('number')->get();
     }
 
     private function manager(Request $request): bool
@@ -42,13 +42,13 @@ class RadiologistController extends Controller
 
     private function roomsList(): array
     {
-        $list = json_decode((string) AppSetting::read('queue_rooms', '[]'), true);
-        return is_array($list) ? array_values(array_filter(array_map('strval', $list))) : [];
+        $branch = \App\Models\Branch::find(\App\Branches\BranchContext::effective());
+        return $branch ? $branch->room_list : [];
     }
 
     public function rooms()
     {
-        return response()->json(['success' => true, 'rooms' => $this->roomsList(), 'display_url' => \Illuminate\Support\Facades\URL::signedRoute('queue.display')]);
+        return response()->json(['success' => true, 'rooms' => $this->roomsList(), 'branch' => \App\Models\Branch::find(\App\Branches\BranchContext::effective()), 'display_url' => \Illuminate\Support\Facades\URL::signedRoute('queue.display', ['branch' => \App\Branches\BranchContext::effective()])]);
     }
 
     public function setRooms(Request $request)
@@ -56,7 +56,7 @@ class RadiologistController extends Controller
         abort_unless($this->manager($request), 403);
         $data = $request->validate(['rooms' => 'required|array|min:1|max:30', 'rooms.*' => 'required|string|max:40']);
         $rooms = array_values(array_unique(array_map('trim', $data['rooms'])));
-        AppSetting::write('queue_rooms', json_encode($rooms));
+        \App\Models\Branch::whereKey(\App\Branches\BranchContext::effective())->update(['rooms' => json_encode($rooms)]);
         return response()->json(['success' => true, 'rooms' => $rooms]);
     }
 
@@ -72,7 +72,7 @@ class RadiologistController extends Controller
 
     private function active(string $room)
     {
-        return QueueToken::whereDate('day', $this->today())->where('room', $room)->whereIn('status', self::ACTIVE)->orderByDesc('called_at')->first();
+        return QueueToken::withoutGlobalScopes()->where('branch_id', \App\Branches\BranchContext::effective())->whereDate('day', $this->today())->where('room', $room)->whereIn('status', self::ACTIVE)->orderByDesc('called_at')->first();
     }
 
     // ---- the board -------------------------------------------------------------------------------------
@@ -112,7 +112,7 @@ class RadiologistController extends Controller
     private function light(QueueToken $t): array
     {
         return [
-            'id' => $t->id, 'code' => $t->code, 'status' => $t->status, 'room' => $t->room, 'name' => $t->name, 'priority' => (bool) $t->priority,
+            'id' => $t->id, 'branch_id' => (int) $t->branch_id, 'code' => $t->code, 'status' => $t->status, 'room' => $t->room, 'name' => $t->name, 'priority' => (bool) $t->priority,
             'service' => $t->service, 'request_id' => $t->request_id, 'attempts' => (int) $t->attempts, 'notes' => $t->notes,
             'scheduled_at' => $t->scheduled_at ? $t->scheduled_at->format('H:i') : null,
             'called_at' => $t->called_at ? $t->called_at->toIso8601String() : null,

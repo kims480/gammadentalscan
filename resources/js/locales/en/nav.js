@@ -59,6 +59,7 @@ export default {
         roles: "Roles",
         queue: "Patient queue",
         radiologist: "Scan room",
+        branches: "Branches",
         myRewards: "My rewards",
         storageSettings: "Storage settings",
         communication: "Communication",
