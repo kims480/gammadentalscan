@@ -1,5 +1,7 @@
 <template>
   <section class="qp gds-card" :aria-busy="loading ? 'true' : 'false'">
+    <!-- loading veil for this panel only: the list above stays usable -->
+    <v-overlay absolute :value="loading" :z-index="3" class="qp__veil"><logo-main /></v-overlay>
     <div v-if="!id" class="qp__empty gds-caption">Select a row above to see the profile here.</div>
     <div v-else-if="error" class="qp__empty">
       <gds-error-state title="Could not load the profile" :message="error" retry-text="Retry" @retry="load" />
@@ -67,6 +69,7 @@
 
 <script>
 import api from "@/services/ServicesConst";
+import LogoMain from "@/components/LogoMainLoading";
 
 const slug = (t) => String(t || "profile").trim().replace(/\s+/g, "-");
 const initials = (t) => String(t || "?").trim().split(/\s+/).slice(0, 2).map((p) => p.charAt(0)).join("").toUpperCase();
@@ -201,6 +204,7 @@ export default {
     id: { type: [Number, String], default: null },
     portal: { type: String, default: "admin" },
   },
+  components: { LogoMain },
   data: () => ({ view: null, loading: false, error: "" }),
   watch: {
     id() {
@@ -218,7 +222,7 @@ export default {
       const asked = this.id;
       this.loading = true;
       api.myApiClient
-        .get(URLS[this.kind](asked), { silent: true })
+        .get(URLS[this.kind](asked), { silent: true, localLoading: true })
         .then((r) => {
           if (asked !== this.id) return; // another row was picked meanwhile
           const view = SHAPES[this.kind](r.data, this.portal);
@@ -236,6 +240,7 @@ export default {
 
 <style lang="scss" scoped>
 .qp {
+  position: relative;
   min-height: 100%;
   padding: 12px 16px;
 }
