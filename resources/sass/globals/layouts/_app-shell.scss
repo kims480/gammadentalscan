@@ -839,6 +839,41 @@ body.gds-sb-lock {
 .gds-fly .gds-nav--flyout > .gds-nav__li > .gds-nav__sub--flat {
     margin-inline-start: 18px;
 }
+// The flyout lives outside .gds-sb, so the sidebar's link colours did not reach it: its links fell back to the page's
+// dark link colour and nearly vanished on the dark panel. Same palette as the sidebar rows.
+.gds-fly a.gds-nav__row,
+.gds-fly a.gds-nav__row:visited {
+    color: #d3e2d8;
+    text-decoration: none;
+    font-size: 14px;
+    min-height: 40px;
+    padding: 0 10px;
+    gap: 10px;
+}
+.gds-fly a.gds-nav__row:hover,
+.gds-fly a.gds-nav__row:focus-visible,
+.gds-fly a.gds-nav__row.is-trail,
+.gds-fly a.gds-nav__row.is-active {
+    color: #fff;
+}
+.gds-fly a.gds-nav__row.is-active {
+    background: #26503a;
+}
+.gds-fly .gds-nav__sub--flat {
+    border-inline-start: 1px solid rgba(143, 211, 166, 0.28);
+}
+.gds-fly .gds-nav__dot {
+    opacity: 0.9;
+    background: #8fd3a6;
+}
+.gds-fly .gds-nav__heading {
+    color: #fff;
+}
+.gds-fly .gds-nav__label {
+    opacity: 1;
+    flex: 1 1 auto;
+    width: auto;
+}
 @keyframes gds-pop {
     from {
         opacity: 0;
