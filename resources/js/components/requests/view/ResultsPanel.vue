@@ -62,6 +62,23 @@
               </span>
             </div>
             <div v-if="f.comment" class="gdv-file__comment">{{ f.comment }}</div>
+            <div v-if="f.clinic_state" class="gdv-file__meta mt-1 no-print">
+              <v-chip x-small label :color="clinicChip(f).color" text-color="white" class="mr-2">
+                <v-icon left x-small>{{ clinicChip(f).icon }}</v-icon>{{ clinicChip(f).text }}
+              </v-chip>
+              <v-switch
+                v-if="f.clinic_state !== 'at_clinic' && f.clinic_state !== 'pushed' && canManage"
+                :input-value="f.push_to_cloud"
+                dense
+                inset
+                hide-details
+                color="green"
+                class="d-inline-block mt-0 pt-0"
+                label="Push to cloud"
+                @change="togglePush(f, $event)"
+              ></v-switch>
+            </div>
+            <div v-if="f.clinic_state === 'failed'" class="red--text caption no-print">{{ f.push_error }}</div>
           </div>
           <div class="gdv-file__actions no-print">
             <v-tooltip bottom>
@@ -242,6 +259,25 @@ export default {
     }
   },
   methods: {
+    clinicChip(f) {
+      const map = {
+        local_only: { color: "blue-grey", icon: "mdi-nas", text: "Clinic server only" },
+        waiting: { color: "orange darken-2", icon: "mdi-cloud-upload-outline", text: "Waiting to go online" },
+        failed: { color: "red darken-1", icon: "mdi-cloud-alert", text: "Push failed, retrying" },
+        pushed: { color: "green darken-1", icon: "mdi-cloud-check-outline", text: "Also online" },
+        at_clinic: { color: "blue-grey", icon: "mdi-home-map-marker", text: "At the clinic, not online yet" },
+      };
+      return map[f.clinic_state] || map.local_only;
+    },
+    togglePush(f, on) {
+      ServicesConst.myApiClient
+        .put("clinic-files/" + f.id + "/push", { push: !!on })
+        .then(() => {
+          this.$set(f, "push_to_cloud", !!on);
+          this.$set(f, "clinic_state", on ? "waiting" : "local_only");
+        })
+        .catch(() => this.$emit("refresh"));
+    },
     onDrive(f) {
       return !f.storage || f.storage === "gdrive";
     },

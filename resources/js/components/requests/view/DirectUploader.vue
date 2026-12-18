@@ -42,6 +42,16 @@
         color="green"
         class="mb-3"
       ></v-text-field>
+      <v-switch
+        v-if="clinicMode"
+        v-model="pushToCloud"
+        dense
+        inset
+        hide-details
+        color="green"
+        class="mt-0 mb-3"
+        :label="'Also push to the cloud' + (cloudTarget ? ' (' + cloudTarget + ')' : '') + ' when online'"
+      ></v-switch>
       <v-file-input
         v-model="files"
         color="light-green accent-4"
@@ -100,6 +110,9 @@ export default {
       comment: "",
       dicom: false,
       files: [],
+      clinicMode: false,
+      pushToCloud: false,
+      cloudTarget: "",
       busy: false,
       percent: 0,
       progressText: "",
@@ -107,6 +120,15 @@ export default {
     };
   },
   created() {
+    // Ph3: on the clinic PC the files stay on its own file server; this switch also sends them online later
+    ServicesConst.myApiClient
+      .get("clinic-files/mode")
+      .then((res) => {
+        this.clinicMode = !!res.data.clinic;
+        this.pushToCloud = !!res.data.push_default;
+        this.cloudTarget = res.data.target === "gdrive" ? "Google Drive" : "online storage";
+      })
+      .catch(() => {});
     this.$store
       .dispatch("scanResult/getScanCategs")
       .then((res) => {
@@ -240,6 +262,7 @@ export default {
           storage: data.storage,
           file_categ: this.categ,
           comment: this.comment || "",
+          push_to_cloud: this.clinicMode ? this.pushToCloud : undefined,
           files: saved,
         });
         this.percent = 100;

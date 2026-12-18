@@ -237,6 +237,21 @@ class ScanRequestsController extends Controller
     /**
      * Result files uploaded for a request (read only).
      */
+    /** local_only | waiting | failed | pushed (on the clinic PC), at_clinic (online, file not pushed yet), or null */
+    private function clinicState($r)
+    {
+        if (!config('sync.enabled')) {
+            return null;
+        }
+        if ($r->clinic_key && \App\Sync\ClinicFiles::isClinic()) {
+            if ($r->pushed_at) {
+                return 'pushed';
+            }
+            return !$r->push_to_cloud ? 'local_only' : ($r->push_error && strpos($r->push_error, 'Waiting') !== 0 ? 'failed' : 'waiting');
+        }
+        return $r->storage === 'clinic' ? 'at_clinic' : null;
+    }
+
     private function requestResults($requestId)
     {
         return ScanResults::where('request_id', $requestId)
@@ -262,6 +277,10 @@ class ScanRequestsController extends Controller
                     'drive_link' => $r->storage && $r->storage !== 'gdrive' ? $r->view_link : 'https://drive.google.com/file/d/' . $r->file_id . '/view',
                     'view_link' => $r->view_link,
                     'download_link' => $r->download_link,
+                    // Ph3: where the file is relative to the clinic (null when offline mode is not used)
+                    'clinic_state' => $this->clinicState($r),
+                    'push_to_cloud' => (bool) $r->push_to_cloud,
+                    'push_error' => $r->push_error,
                 ];
             })->values();
     }

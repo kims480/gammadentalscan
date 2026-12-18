@@ -24,6 +24,10 @@ class ScanFileStorage
 
     public static function driver(): string
     {
+        // Ph3: a clinic PC always keeps files on its own file server (works offline); the toggle sends them online later
+        if (\App\Sync\ClinicFiles::isClinic()) {
+            return 'server';
+        }
         try {
             $d = AppSetting::read(self::SETTING, 'gdrive');
         } catch (\Throwable $e) {
