@@ -288,6 +288,13 @@ export const MENU = [
                 to: { name: "integrations" }
             },
             {
+                id: "access-deployment",
+                icon: "mdi-rocket-launch-outline",
+                label: "nav.item.deployment",
+                roles: OWNER_ROLES,
+                to: { name: "deployment-guide" }
+            },
+            {
                 id: "content",
                 icon: "mdi-bullhorn-outline",
                 label: "nav.item.content",

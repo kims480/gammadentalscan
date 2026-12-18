@@ -52,6 +52,7 @@ export default {
         googleDrive: "Google Drive",
         administration: "Administration",
         integrations: "Integrations",
+        deployment: "Deployment guide",
         settings: "Settings",
         billing: "Billing",
         invoices: "Invoices & payments",
