@@ -159,10 +159,8 @@ export default function ScanRoomScreen() {
           <View style={{ gap: 8, marginTop: 14 }}>
             {cur.status === 'called' ? <Button icon="play" title={t('scan.start')} loading={busy} onPress={() => act('start')} /> : null}
             {cur.status === 'serving' ? <Button icon="check-bold" title={t('scan.complete')} loading={busy} onPress={() => setCompleteOpen(true)} /> : null}
-            <Row style={{ gap: 8 }}>
-              <Button style={{ flex: 1 }} kind="outline" icon="account-off-outline" title={t('scan.noShow')} disabled={busy} onPress={() => confirmAct('skip', 'scan.noShowConfirm')} />
-              <Button style={{ flex: 1 }} kind="outline" icon="undo-variant" title={t('scan.back')} disabled={busy} onPress={() => act('release')} />
-            </Row>
+            <Button kind="outline" icon="account-off-outline" title={t('scan.noShow')} disabled={busy} onPress={() => confirmAct('skip', 'scan.noShowConfirm')} />
+            <Button kind="outline" icon="undo-variant" title={t('scan.back')} disabled={busy} onPress={() => act('release')} />
             {can('scanroom.transfer') && branches.active.length > 1 ? <Button kind="tonal" icon="swap-horizontal" title={t('transfer.title')} disabled={busy} onPress={() => setTransferOpen(true)} /> : null}
           </View>
 

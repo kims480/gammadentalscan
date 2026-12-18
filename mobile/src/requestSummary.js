@@ -29,7 +29,7 @@ export function buildSummary(r, opts) {
   const line = (k, v) => (v ? `${t(k)}: ${v}` : null);
   const patient = (r.patient_details && (r.patient_details.name_en || r.patient_details.name_ar)) || r.patient || '';
   const out = [
-    `${t('appName')} - ${t('requests.title')} ${r.rqNum}`,
+    `${t('appName')} - ${r.rqNum}`,
     line('status', opts.statusText),
     line('created', String(r.created_at || '').replace('T', ' ').slice(0, 16)),
     line('branch.scan', opts.branch),

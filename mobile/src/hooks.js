@@ -37,7 +37,7 @@ export function NotificationsProvider({ children }) {
   const reload = useCallback(async () => {
     try {
       const r = await Notifications.list();
-      setUnread((r.meta && r.meta.unread_count) != null ? r.meta.unread_count : (r.data || []).filter((n) => !n.read).length);
+      setUnread(r.unread_count != null ? r.unread_count : (r.meta && r.meta.unread_count) != null ? r.meta.unread_count : (r.data || []).filter((n) => !n.read).length);
     } catch (e) { /* silent: the badge just keeps its last value */ }
   }, []);
   useEffect(() => {

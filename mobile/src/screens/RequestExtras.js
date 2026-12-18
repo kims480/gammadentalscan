@@ -379,7 +379,7 @@ export function RateCard({ requestId }) {
         ))}
       </Row>
       <Field label={t('req.ratingComment')} value={comment} onChangeText={setComment} multiline autoCapitalize="sentences" />
-      <Button icon="send" title={st.rating ? t('req.update') : t('share.send')} disabled={!stars} loading={busy} onPress={send} />
+      <Button icon="send" title={st.rating ? t('req.update') : t('req.sendRating')} disabled={!stars} loading={busy} onPress={send} />
     </Card>
   );
 }

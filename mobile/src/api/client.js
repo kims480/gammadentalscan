@@ -109,7 +109,8 @@ export const Users = {
   list: () => api.get('/get-users').then((r) => r.data.users || []),
 };
 export const Notifications = {
-  list: () => api.get('/notifications/all').then((r) => r.data),
+  // the signed-in user's own notifications (/notifications/all is the admin-only "everyone's" list and answers 403 to doctors, cashiers and radiologists)
+  list: () => api.get('/notifications', { params: { per_page: 50 } }).then((r) => r.data),
   bulk: (action, ids) => api.post('/notifications/bulk', { action, ids }).then((r) => r.data),
   markAllRead: () => api.post('/notifications/mark-all-read').then((r) => r.data),
   deleteRead: () => api.post('/notifications/delete-read').then((r) => r.data),

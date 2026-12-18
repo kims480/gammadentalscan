@@ -177,7 +177,7 @@ export function RequestDetailScreen({ route, navigation }) {
           <H>{t('doctor')}</H>
           <P style={{ marginTop: 6, fontWeight: '700' }}>{r.doctor_details.name}</P>
           {r.doctor_details.phone ? <P muted>{r.doctor_details.phone}</P> : null}
-          {r.doctor_details.email ? <P muted>{r.doctor_details.email}</P> : null}
+          {r.doctor_details.email && !/@no-login\.invalid$/i.test(r.doctor_details.email) ? <P muted>{r.doctor_details.email}</P> : null}
         </Card>
       )}
 
