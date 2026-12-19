@@ -184,8 +184,14 @@ class StorageFilesController extends Controller
             }
             $skipped = max(0, $rows->where('deleted_at', null)->count() - 300);
         }
-        $pick = function ($r) {
-            return ['id' => $r->id, 'request_id' => $r->request_id, 'file_name' => $r->file_name, 'key' => $r->s3_key, 'expected' => $r->size];
+        $shown = array_merge(array_slice($missing, 0, self::CAP), array_map(function ($p) {
+            return $p[0];
+        }, array_slice($mismatch, 0, self::CAP)));
+        $rqNums = ScanRequests::withoutGlobalScopes()->whereIn('id', array_unique(array_map(function ($r) {
+            return $r->request_id;
+        }, $shown)))->pluck('rq_num', 'id');
+        $pick = function ($r) use ($rqNums) {
+            return ['id' => $r->id, 'request_id' => $r->request_id, 'rq_num' => $rqNums[$r->request_id] ?? null, 'file_name' => $r->file_name, 'key' => $r->s3_key, 'expected' => $r->size];
         };
         $missingOut = array_map($pick, array_slice($missing, 0, self::CAP));
         $mismatchOut = array_map(function ($p) use ($pick) {

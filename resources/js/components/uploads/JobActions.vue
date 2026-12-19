@@ -19,6 +19,9 @@
       </template>
       <span>This copy runs on the branch PC. Open the monitor from the branch PC address to retry, cancel or push it.</span>
     </v-tooltip>
+    <v-btn v-if="canOpen" x-small text :to="{ name: 'storage-files', query: { job: job.id } }" data-test="act-history" title="Everything that happened to this upload">
+      <v-icon left x-small>mdi-history</v-icon> History
+    </v-btn>
     <v-btn v-if="canOpen && job.scan_request_id" x-small text :to="{ name: 'request-view', params: { id: job.scan_request_id } }" data-test="act-open">
       <v-icon left x-small>mdi-open-in-new</v-icon> {{ can.driveAgain ? "Upload again" : "Open request" }}
     </v-btn>

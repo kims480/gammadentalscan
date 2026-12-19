@@ -124,6 +124,8 @@ export default {
       return this.dicom ? this.storage : apiStorage(dest.saveTo) || this.storage;
     },
     target() {
+      const many = dest.clinic || this.dicom ? [] : dest.saveMany.filter((v) => v !== "gdrive");
+      if (many.length > 1) return { name: many.map((v) => (DESTINATIONS[v] || { label: v }).label).join(" + "), icon: "mdi-cloud-upload", color: "green darken-2" };
       const d = DESTINATIONS[this.dicom ? (dest.clinic ? "clinic" : this.storage) : dest.saveTo || (this.storage === "server" && dest.clinic ? "clinic" : this.storage)] || DESTINATIONS.s3;
       return { name: d.label, icon: d.icon, color: d.color };
     },
@@ -239,36 +241,52 @@ export default {
       }
       this.busy = true;
       const destination = dest.saveTo || (dest.clinic ? "clinic" : this.storage);
-      let jobs = [];
-      try {
-        jobs = await Uploads.create(this.id, destination, list);
-      } catch (e) {
+      // every ticked place except Google Drive (that has its own box); a branch PC saves on itself and copies later
+      const ticked = dest.clinic ? [] : dest.saveMany.filter((v) => v !== "gdrive");
+      const places = ticked.length ? ticked : [destination];
+      const copy = dest.clinic ? dest.copyTo : undefined;
+      const tasks = [];
+      const problems = [];
+      for (const place of places) {
+        let jobs = [];
+        try {
+          jobs = await Uploads.create(this.id, place, list);
+        } catch (e) {
+          problems.push((DESTINATIONS[place] || { label: place }).label + ": " + (isNetworkError(e) ? "cannot reach the server" : this.message(e, "could not start the upload")));
+          continue;
+        }
+        const label = (DESTINATIONS[place] || DESTINATIONS.s3).label;
+        const after = dest.clinic
+          ? "saved on the clinic file server" + (copy && copy !== "none" ? "; copy to " + DESTINATIONS[copy].label + " queued" : "")
+          : "saved to " + label;
+        // The files are handed to the upload engine. It keeps sending (and can pause, resume and reconnect by itself) even if
+        // this page is closed or left; the Upload monitor and the request page show the same transfers.
+        list.forEach((f, i) =>
+          tasks.push(
+            createTask({
+              job: jobs[i] || null,
+              requestId: this.id,
+              storage: apiStorage(place),
+              file: f,
+              categ: this.categ,
+              comment: this.comment,
+              pushTarget: copy,
+              label,
+              after,
+              onDone: () => {
+                if (!this.items.some((t) => ["queued", "uploading", "waiting", "saving"].includes(t.state))) this.$emit("saved");
+              },
+            })
+          )
+        );
+      }
+      if (!tasks.length) {
         this.busy = false;
-        this.error = isNetworkError(e) ? "Cannot reach the server. Check the connection and try again." : this.message(e, "Could not start the upload.");
+        this.error = problems.join("  |  ") || "Could not start the upload.";
         return;
       }
-      const copy = dest.clinic ? dest.copyTo : undefined;
-      const after = dest.clinic
-        ? "saved on the clinic file server" + (copy && copy !== "none" ? "; copy to " + DESTINATIONS[copy].label + " queued" : "")
-        : "saved to " + this.target.name;
-      // The files are handed to the upload engine. It keeps sending (and can pause, resume and reconnect by itself) even if
-      // this page is closed or left; the Upload monitor and the request page show the same transfers.
-      this.items = list.map((f, i) =>
-        createTask({
-          job: jobs[i] || null,
-          requestId: this.id,
-          storage: this.apiStore,
-          file: f,
-          categ: this.categ,
-          comment: this.comment,
-          pushTarget: copy,
-          label: this.target.name,
-          after,
-          onDone: () => {
-            if (!this.items.some((t) => ["queued", "uploading", "waiting", "saving"].includes(t.state))) this.$emit("saved");
-          },
-        })
-      );
+      if (problems.length) this.error = "Not started: " + problems.join("  |  ");
+      this.items = tasks;
       this.files = [];
       this.comment = "";
       this.items.forEach(enqueue);

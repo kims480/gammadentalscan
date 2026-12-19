@@ -426,6 +426,35 @@ class UploadMonitorTest extends TestCase
         $this->assertContains('server', array_column($r->json('copy_to'), 'value'));
     }
 
+    public function test_the_on_prem_option_says_whether_the_file_server_can_be_reached()
+    {
+        config(['services.scan_files.onprem_url' => 'https://files.test', 'services.scan_files.onprem_secret' => str_repeat('k', 40), 'services.google_drive.client_id' => null]);
+        Sanctum::actingAs($this->user('ADMIN'));
+        $reach = function () {
+            Cache::forget('onprem_reachable');
+            $opt = collect($this->getJson('/api/uploads/destinations')->assertOk()->json('save_to'))->firstWhere('value', 'onprem');
+            return $opt['reachable'];
+        };
+        Http::fake(['files.test*' => Http::response('nothing here', 404)]); // any answer means the server is there
+        $this->assertTrue($reach());
+        Http::fake(['files.test*' => function () { throw new ConnectionException('down'); }]);
+        $this->assertFalse($reach());
+    }
+
+    public function test_a_clinic_with_a_google_account_starts_with_drive_as_the_cloud_copy_until_someone_chooses()
+    {
+        $this->asClinic();
+        $cred = tempnam(sys_get_temp_dir(), 'gd');
+        file_put_contents($cred, '{}');
+        config(['sync.files.gdrive_credentials' => $cred, 'sync.files.gdrive_folder' => 'folder123']);
+        Http::fake(['cloud.test/*' => Http::response(['success' => true, 's3' => false, 'server' => true, 'driver' => 'server'])]);
+        Sanctum::actingAs($this->user('ADMIN'));
+        $this->assertSame('gdrive', $this->getJson('/api/uploads/destinations')->assertOk()->json('default_copy_to'));
+        $this->putJson('/api/clinic-files/default', ['target' => 'none'])->assertOk();
+        $this->assertSame('none', $this->getJson('/api/uploads/destinations')->json('default_copy_to')); // a choice is never overridden
+        @unlink($cred);
+    }
+
     /* ------------------------------------------------------------ per-upload storage (presign/save) */
 
     public function test_presign_accepts_a_storage_that_differs_from_the_global_driver()

@@ -297,13 +297,16 @@ export default {
   computed: {
     // the box follows the "Save to" choice; before it is known, the server's default storage
     chosen() {
-      return dest.loaded && dest.saveTo ? dest.saveTo : this.storageDriver;
+      if (!dest.loaded || !dest.saveMany.length) return this.storageDriver;
+      // Google Drive has its own box (it also sends to the other ticked places); without it, the first of the others
+      if (dest.saveMany.includes("gdrive") && dest.driveOk !== false) return "gdrive";
+      return dest.saveMany.find((v) => v !== "gdrive") || "gdrive";
     },
     useDirect() {
       return this.chosen !== "gdrive" && !this.driveTools;
     },
     uploadStorage() {
-      return dest.loaded && dest.saveTo ? apiStorage(dest.saveTo) : this.storageDriver;
+      return dest.loaded && dest.saveMany.length ? apiStorage(this.chosen) : this.storageDriver;
     },
     storageName() {
       const names = { gdrive: "to Google Drive", s3: "to Amazon S3", server: "to the hosting server", onprem: "to the on-premises file server", clinic: "to the clinic file server" };

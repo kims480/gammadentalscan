@@ -17,12 +17,30 @@ import { Uploads, putFile, apiMessage, isNetworkError, bytes } from "@/services/
  */
 
 const STEP = 2 * 1024 * 1024; // small pieces: little is lost when an upload is paused or the connection drops
-const MAX_QUIET_TRIES = 30; // lost-connection tries in a row without any progress before it stops and waits for a person
+const MAX_QUIET_TRIES = 120; // about two hours of waiting for a destination to come back // lost-connection tries in a row without any progress before it stops and waits for a person
 const MAX_PARALLEL = 2;
 const quiet = { localLoading: true, silent: true };
 const RUNNING = ["uploading", "waiting", "saving"];
 
 export const manager = Vue.observable({ tasks: [] });
+
+// "back online" messages: a transfer that had to wait tells the person when it starts again and when it is finished
+const listeners = [];
+export const onNotice = (fn) => {
+  listeners.push(fn);
+  return () => {
+    const i = listeners.indexOf(fn);
+    if (i >= 0) listeners.splice(i, 1);
+  };
+};
+const notice = (task, kind) =>
+  listeners.slice().forEach((fn) => {
+    try {
+      fn(task, kind);
+    } catch (e) {
+      /* a broken listener must not stop an upload */
+    }
+  });
 
 // everything that must not be reactive (XHR, timers, flags) stays out of the shared state
 const runtime = new WeakMap();
@@ -219,6 +237,7 @@ async function loop(task) {
         task.note = "";
         task.error = "";
         task.after = r.afterText || "saved";
+        if (r.waited) notice(task, "done");
         if (r.onDone) r.onDone(task);
         drop(task);
         return;
@@ -240,6 +259,8 @@ async function loop(task) {
           task.tries++;
           task.state = "waiting";
           task.error = "";
+          r.waited = true;
+          r.backNoticed = false;
           if (task.job) Uploads.report(task.job.id, { status: "waiting_network", error: "Connection lost. Trying again automatically." }).catch(() => {});
           await sleep(task, Math.min(60, 3 * 2 ** Math.min(r.quiet - 1, 5)));
           continue;
@@ -266,6 +287,10 @@ async function attempt(task) {
   task.note = "";
   if (task.job) await announce(task, r);
   check(r);
+  if (r.waited && !r.backNoticed) {
+    r.backNoticed = true;
+    notice(task, "resumed");
+  }
   if (r.uncertainLast) {
     // the last piece may have arrived although the answer was lost: if the file is complete, only the saving is left
     try {

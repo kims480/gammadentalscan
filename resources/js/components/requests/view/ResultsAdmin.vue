@@ -151,7 +151,7 @@
               </v-col>
             </v-row>
             <div v-else class="caption grey--text mb-2">
-              No folder named "{{ newFolderName }}" was found yet. Create it first, then upload the result files.
+              There is no folder for this request in Google Drive yet. It is created automatically with your first upload (see the Upload tab).
             </div>
 
             <div class="d-flex flex-wrap mt-2" style="gap: 8px">
@@ -168,6 +168,12 @@
           </v-tab-item>
 
           <v-tab-item>
+            <v-alert dense text border="left" :type="folderState === 'error' ? 'warning' : 'info'" class="mb-3 caption" data-test="drive-folder-note">
+              <template v-if="folderState === 'looking'">Looking for this request's folder in Google Drive...</template>
+              <template v-else-if="folderState === 'error'">Could not check Drive for this request's folder ({{ folderError }}). The upload will try again.</template>
+              <template v-else-if="reqFolder">Files go to <b>My Drive &rsaquo; {{ reqFolder.base }} &rsaquo; {{ reqFolder.name }}</b><span v-if="reqFolder.created"> (just created)</span>.</template>
+              <template v-else>Files go to <b>My Drive &rsaquo; Gamma-Dental &rsaquo; {{ rqNum || "this request" }}</b>. The folder is created automatically if it does not exist yet.</template>
+            </v-alert>
             <v-select
               v-model="fileCateg"
               :items="fileCategItems"
@@ -179,6 +185,7 @@
               hide-details
               class="mb-3"
             ></v-select>
+            <v-text-field v-model="saveComment" label="Comment (optional)" maxlength="100" dense outlined hide-details color="green" class="mb-3"></v-text-field>
             <v-file-input
               v-if="addFiles"
               v-model="files"
@@ -201,6 +208,7 @@
               </template>
             </v-file-input>
             <upload-items v-if="items.length" :items="items" :busy="driveBusy" @retry="retryDrive" @cancel="cancelDrive" />
+            <upload-items v-if="extra.length" :items="extra" :busy="false" />
             <v-alert v-if="driveError" type="error" text dense class="mb-3">{{ driveError }}</v-alert>
             <div class="d-flex justify-end">
               <v-btn depressed dark color="blue-grey" :loading="driveBusy" :disabled="!files || files.length == 0 || !dest.online" data-test="drive-upload-btn" @click="driveUpload">
@@ -245,7 +253,8 @@ import gapiMixins from "@/mixins/gapiMixins.js";
 import ServicesConst from "@/services/ServicesConst";
 import UploadDestinations from "@/components/uploads/UploadDestinations.vue";
 import UploadItems from "@/components/uploads/UploadItems.vue";
-import { dest, Uploads, isNetworkError, reportLater } from "@/services/uploads";
+import { dest, Uploads, isNetworkError, reportLater, apiStorage, DESTINATIONS, applyDefaults, syncPrimary } from "@/services/uploads";
+import { createTask, enqueue } from "@/services/uploadManager";
 import { fileIcon } from "./viewModel";
 
 export default {
@@ -260,17 +269,22 @@ export default {
     return {
       dest,
       items: [],
+      extra: [], // transfers to the other ticked places (they run at the same time as the Drive upload)
       driveBusy: false,
       driveError: "",
       driveSeq: 0,
       driveState: "idle", // idle | connecting | signin | ready | unavailable
-      tab: 0,
+      tab: 1, // opens on "Upload": the request folder is found or created for you
+      reqFolder: null, // { id, name, base, created } once the request's Drive folder is known
+      folderState: "idle", // idle | looking | found | missing | error
+      folderError: "",
       fileCateg: { categ_name: "General", id: 1 },
       fileCategItems: [],
       selectedRequestFiles: [],
       dicomBusy: false,
       saveComment: "",
       FOLDER_ID: (window.GDS && window.GDS.driveFolderId) || (process.env.MIX_GDRIVE_FOLDER_ID ?? "root"),
+      baseFolderCache: null,
       pollTimer: null,
     };
   },
@@ -289,10 +303,18 @@ export default {
   watch: {
     driveState(v) {
       this.$emit("state", v);
+      // tell the selector whether Google can be reached from this browser (it then picks the next best place by itself)
+      if (v === "unavailable") {
+        dest.driveOk = false;
+        applyDefaults();
+        syncPrimary();
+      } else if (v === "ready" || v === "signin") dest.driveOk = true;
+      if (v === "ready") this.autoFolder();
     },
   },
   created() {
     this.newFolderName = this.rqNum || null;
+    this.addFiles = true;
     this.getScanCateg();
   },
   mounted() {
@@ -363,7 +385,17 @@ export default {
       if (!list.length || this.driveBusy) return;
       this.driveError = "";
       this.driveBusy = true;
+      await this.sendToOthers(list); // the other ticked places start right away (or wait by themselves if they are offline)
       let jobs = [];
+      try {
+        // the request's own folder inside Gamma-Dental: used if it exists, created if not. Nothing is sent to the wrong place.
+        const folder = await this.resolveRequestFolder(true);
+        if (folder.created) this.folderState = "found";
+      } catch (e) {
+        this.driveBusy = false;
+        this.driveError = "Could not prepare the Drive folder for this request: " + ((e && e.message) || "unknown problem") + " Nothing was uploaded.";
+        return;
+      }
       try {
         jobs = await Uploads.create(this.id, "gdrive", list);
       } catch (e) {
@@ -377,6 +409,34 @@ export default {
         if (!it.canceled) await this.driveRun(it);
       }
       this.driveBusy = false;
+    },
+    // every ticked place except Drive: one transfer per file and place, run by the upload engine
+    async sendToOthers(list) {
+      const places = dest.saveMany.filter((v) => v !== "gdrive");
+      this.extra = [];
+      for (const place of places) {
+        try {
+          const jobs = await Uploads.create(this.id, place, list);
+          const label = (DESTINATIONS[place] || { label: place }).label;
+          list.forEach((f, i) => {
+            const t = createTask({
+              job: jobs[i] || null,
+              requestId: this.id,
+              storage: apiStorage(place),
+              file: f,
+              categ: this.fileCateg,
+              comment: this.saveComment,
+              label,
+              after: "saved to " + label,
+              onDone: () => this.$emit("saved"),
+            });
+            this.extra.push(t);
+            enqueue(t);
+          });
+        } catch (e) {
+          this.driveError = ((DESTINATIONS[place] || { label: place }).label + ": " + ((e.response && e.response.data && e.response.data.message) || "could not start the upload.") + " ") + this.driveError;
+        }
+      }
     },
     driveToken() {
       return gapi.auth2.getAuthInstance().currentUser.get().getAuthResponse().access_token;
@@ -395,10 +455,11 @@ export default {
           /* keep the token we have */
         }
         const response = await this.driveSend(it);
-        it.state = "done";
+        it.state = "saving";
         it.percent = 100;
-        it.after = "uploaded to Google Drive. Use Check files to attach it to this request.";
-        if (it.job) Uploads.report(it.job.id, { status: "completed", remote_ref: response && response.id }).catch(() => {});
+        if (it.job) await Uploads.report(it.job.id, { status: "completed", remote_ref: response && response.id }).catch(() => {});
+        await this.attachUploaded(it, response);
+        it.state = "done";
       } catch (e) {
         if (it.canceled) {
           it.state = "canceled";
@@ -407,6 +468,23 @@ export default {
         it.state = "failed";
         it.error = (e && e.message) || "The upload to Google Drive failed.";
         if (it.job) reportLater(it.job.id, { status: "failed", error: it.error });
+      }
+    },
+    // link the new Drive file to this request right away (the server ignores a file that is already linked)
+    async attachUploaded(it, r) {
+      const where = this.reqFolder ? this.reqFolder.base + " > " + this.reqFolder.name : "Google Drive";
+      try {
+        await this.$store.dispatch("scanResult/saveRequestFile", {
+          requestFiles: [{ id: r.id, name: it.name }],
+          request_id: this.id,
+          file_categ: this.fileCateg,
+          folder_id: this.FOLDER_ID,
+          comment: this.saveComment || "",
+        });
+        it.after = "uploaded to " + where + " and saved to this request.";
+        this.$emit("saved");
+      } catch (e) {
+        it.after = "uploaded to " + where + ", but it is not linked to this request yet. Open Folder and files, press Check files, then Save selected.";
       }
     },
     // one worker per file: resolves with Drive's answer, rejects with a readable message
@@ -501,59 +579,107 @@ export default {
         console.log(err);
       }
     },
-    async searchItem() {
-      var pageToken = null;
-
-      if (!this.access_token) return;
-      var query = {
-        q:
-          this.newFolderName == null
-            ? this.rqNum
-            : this.newFolderName +
-              "' and mimeType='application/vnd.google-apps.folder'",
-        fields: "nextPageToken, files(id, name)",
-        spaces: "drive",
-        pageToken: pageToken,
-      };
-      var _this = this;
-      var request = gapi.client
-        ? gapi.client.request({
-            path:
-              "/drive/v2/files?q=" +
-              "trashed=false and title contains '" +
-              query.q,
-
-            method: "GET",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: "Bearer " + _this.access_token,
-            },
-            body: {
-              query,
-            },
-          })
-        : null;
-      return new Promise((resolve, reject) => {
-        request
-          ? request.execute((resp) => {
-              if (!resp.error) {
-                _this.FOLDER_ARRAY.length = 0;
-                (resp.items || []).forEach(function (file) {
-                  _this.FOLDER_ARRAY.push(file);
-                  if (file.title == _this.newFolderName) {
-                    _this.FOLDER_ID = file.id;
-                  }
-                });
-                pageToken = resp.nextPageToken;
-                resolve(resp);
-              } else {
-                console.error(resp.error.message);
-                _this.showErrorMessage("Google Drive: " + resp.error.message, 6000);
-                resolve(resp);
-              }
-            })
-          : resolve(null);
+    /* ---- the request's Drive folder: My Drive > Gamma-Dental > <request number>, found or created automatically ---- */
+    async driveApi(method, path, { params, body } = {}) {
+      const url = "https://www.googleapis.com/drive/v3/" + path + (params ? "?" + new URLSearchParams(params).toString() : "");
+      let res;
+      try {
+        res = await fetch(url, {
+          method,
+          headers: Object.assign({ Authorization: "Bearer " + this.driveToken() }, body ? { "Content-Type": "application/json" } : {}),
+          body: body ? JSON.stringify(body) : undefined,
+        });
+      } catch (e) {
+        throw new Error("Cannot reach Google Drive. Check the internet connection.");
+      }
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error((data.error && data.error.message) || "Google Drive answered with an error (" + res.status + ").");
+        err.status = res.status;
+        throw err;
+      }
+      return data;
+    },
+    driveQ(text) {
+      return String(text).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+    },
+    async findFolder(name, parentId) {
+      const q = "name = '" + this.driveQ(name) + "' and mimeType = 'application/vnd.google-apps.folder' and '" + parentId + "' in parents and trashed = false";
+      const r = await this.driveApi("GET", "files", {
+        params: { q, fields: "files(id,name,createdTime)", orderBy: "createdTime", pageSize: "10", supportsAllDrives: "true", includeItemsFromAllDrives: "true" },
       });
+      return (r.files || [])[0] || null; // if there are copies, the oldest one is the original
+    },
+    makeFolder(name, parentId) {
+      return this.driveApi("POST", "files", {
+        params: { fields: "id,name", supportsAllDrives: "true" },
+        body: { name, mimeType: "application/vnd.google-apps.folder", parents: [parentId] },
+      });
+    },
+    // the folder all request folders live in: the one set under Integrations, else "Gamma-Dental" in My Drive (made if missing)
+    async baseFolder() {
+      if (this.baseFolderCache) return this.baseFolderCache;
+      const set = (window.GDS && window.GDS.driveFolderId) || process.env.MIX_GDRIVE_FOLDER_ID;
+      let base = null;
+      if (set && set !== "root") {
+        try {
+          const r = await this.driveApi("GET", "files/" + encodeURIComponent(set), { params: { fields: "id,name,trashed,mimeType", supportsAllDrives: "true" } });
+          if (!r.trashed && r.mimeType === "application/vnd.google-apps.folder") base = { id: r.id, name: r.name };
+        } catch (e) {
+          if (e.status !== 404 && e.status !== 403) throw e; // not reachable with this sign-in: fall back to the named folder
+        }
+      }
+      if (!base) base = (await this.findFolder("Gamma-Dental", "root")) || (await this.makeFolder("Gamma-Dental", "root"));
+      this.baseFolderCache = { id: base.id, name: base.name };
+      return this.baseFolderCache;
+    },
+    // find (and, when asked, create) the folder named after this request. Concurrent callers share one run, so a folder is never made twice.
+    resolveRequestFolder(create) {
+      if (this.reqFolder) return Promise.resolve(this.reqFolder);
+      if (!this.rqNum) return Promise.reject(new Error("This request has no number yet, so its Drive folder cannot be named."));
+      if (this._folderRun && (this._folderRun.create || !create)) return this._folderRun.promise;
+      const run = { create };
+      run.promise = (async () => {
+        const base = await this.baseFolder();
+        let f = await this.findFolder(this.rqNum, base.id);
+        let created = false;
+        if (!f && create) {
+          f = await this.makeFolder(this.rqNum, base.id);
+          created = true;
+        }
+        if (!f) return null;
+        this.reqFolder = { id: f.id, name: f.name || this.rqNum, base: base.name, created };
+        this.FOLDER_ID = f.id;
+        this.FOLDER_ARRAY.splice(0, this.FOLDER_ARRAY.length, { id: f.id, title: this.reqFolder.name });
+        return this.reqFolder;
+      })();
+      this._folderRun = run;
+      const clear = () => {
+        if (this._folderRun === run) this._folderRun = null;
+      };
+      run.promise.then(clear, clear);
+      return run.promise;
+    },
+    // as soon as Drive is connected: look for the request's folder (never creates one) and list what is in it
+    async autoFolder() {
+      this.folderState = "looking";
+      this.folderError = "";
+      try {
+        const f = await this.resolveRequestFolder(false);
+        this.folderState = f ? "found" : "missing";
+        if (f) this.getFiles(f.id);
+      } catch (e) {
+        this.folderState = "error";
+        this.folderError = e.message;
+      }
+    },
+    async searchItem() {
+      if (!this.rqNum) return;
+      this.reqFolder = null;
+      await this.autoFolder();
+    },
+    handleSearchItem() {
+      return this.autoFolder();
     },
     handleGetFiles(FOLDER_ID) {
       this.RequestFiles = [];

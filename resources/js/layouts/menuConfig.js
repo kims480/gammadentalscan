@@ -126,6 +126,13 @@ export const MENU = [
                 to: { name: "uploads" }
             },
             {
+                id: "storage-file-check",
+                icon: "mdi-database-search-outline",
+                label: "nav.item.fileStorage",
+                roles: ADMIN_ROLES,
+                to: { name: "storage-files" }
+            },
+            {
                 id: "storage-files",
                 icon: "mdi-folder-multiple-outline",
                 label: "nav.item.storage",

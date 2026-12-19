@@ -6,11 +6,15 @@
 
     <template v-if="dest.loaded">
       <v-select
-        v-model="dest.saveTo"
+        v-model="dest.saveMany"
         :items="saveItems"
         item-text="label"
         item-value="value"
-        label="Save to"
+        :label="dest.clinic ? 'Save to' : 'Send to (tick one or more)'"
+        multiple
+        chips
+        small-chips
+        deletable-chips
         dense
         outlined
         hide-details="auto"
@@ -20,16 +24,26 @@
         class="mb-3"
         prepend-inner-icon="mdi-folder-upload-outline"
         data-test="save-to"
+        @change="picked"
       >
         <template v-slot:selection="{ item }">
-          <v-icon small left :color="icon(item.value).color">{{ icon(item.value).icon }}</v-icon>{{ item.label }}
+          <v-chip small label class="ma-1" :color="avail(item.value).ok ? 'green lighten-5' : 'orange lighten-5'">
+            <v-icon small left :color="icon(item.value).color">{{ icon(item.value).icon }}</v-icon>{{ item.label }}
+            <span v-if="!avail(item.value).ok" class="ml-1 caption orange--text text--darken-3">({{ avail(item.value).text }})</span>
+          </v-chip>
         </template>
-        <template v-slot:item="{ item }">
-          <v-list-item-icon class="mr-3 my-2"><v-icon :color="icon(item.value).color">{{ icon(item.value).icon }}</v-icon></v-list-item-icon>
-          <v-list-item-content>
-            <v-list-item-title>{{ item.label }}</v-list-item-title>
-            <v-list-item-subtitle class="text-wrap">{{ item.disabled ? "Needs the internet" : item.hint }}</v-list-item-subtitle>
-          </v-list-item-content>
+        <template v-slot:item="{ item, attrs, on }">
+          <v-list-item v-bind="attrs" v-on="on">
+            <v-list-item-action class="mr-2"><v-checkbox :input-value="attrs['aria-selected'] === 'true'" dense hide-details readonly></v-checkbox></v-list-item-action>
+            <v-list-item-icon class="mr-3 my-2"><v-icon :color="icon(item.value).color">{{ icon(item.value).icon }}</v-icon></v-list-item-icon>
+            <v-list-item-content>
+              <v-list-item-title>{{ item.label }}</v-list-item-title>
+              <v-list-item-subtitle class="text-wrap">{{ item.hint }}</v-list-item-subtitle>
+            </v-list-item-content>
+            <v-list-item-action>
+              <v-chip x-small label :color="avail(item.value).ok ? 'green' : 'orange'" text-color="white">{{ avail(item.value).text }}</v-chip>
+            </v-list-item-action>
+          </v-list-item>
         </template>
       </v-select>
 
@@ -73,7 +87,7 @@
 </template>
 
 <script>
-import { dest, DESTINATIONS, loadDestinations } from "@/services/uploads";
+import { dest, DESTINATIONS, loadDestinations, availability, syncPrimary } from "@/services/uploads";
 import ServicesConst from "@/services/ServicesConst";
 
 // "Save to" (where the browser sends the file) and, on a branch PC, "Then copy to the cloud" (where the clinic server
@@ -86,15 +100,28 @@ export default {
   },
   computed: {
     saveItems() {
-      // from the online address, every destination needs the internet; at the clinic the file server is local
-      return this.dest.saveOptions.map((o) => ({ ...o, disabled: !this.dest.clinic && !this.dest.online }));
+      // an offline destination can still be ticked: its upload waits and starts by itself when it can be reached
+      return this.dest.saveOptions;
     },
     copyItems() {
       return this.dest.copyOptions.map((o) => ({ ...o, hint: o.hint && o.verified === false ? o.hint + " (not confirmed: the online server could not be asked)" : o.hint }));
     },
+    // what will happen to the files, in plain words
     saveHint() {
-      const o = this.dest.saveOptions.find((x) => x.value === this.dest.saveTo);
-      return o ? o.hint : "";
+      const many = this.dest.saveMany;
+      if (!many.length) return "Tick at least one place to send the files to.";
+      const label = (v) => (this.dest.saveOptions.find((o) => o.value === v) || {}).label || v;
+      const now = many.filter((v) => this.avail(v).ok).map(label);
+      const later = many.filter((v) => !this.avail(v).ok).map(label);
+      if (!this.dest.clinic && many.length === 1 && !later.length) {
+        const o = this.dest.saveOptions.find((x) => x.value === many[0]);
+        return o ? o.hint : "";
+      }
+      const parts = [];
+      if (now.length) parts.push("Sent now to: " + now.join(", ") + ".");
+      if (later.length) parts.push("Waiting for: " + later.join(", ") + ". Each starts by itself, and you get a message, when it can be reached (keep this page open).");
+      if (!now.length) parts.push("Nothing can be reached right now.");
+      return parts.join(" ");
     },
     copyHint() {
       if (this.dest.copyTo === "none") return "The file stays on this clinic PC only. You can still send it later from the Upload monitor.";
@@ -122,8 +149,17 @@ export default {
     reload() {
       loadDestinations(true);
     },
+    avail(v) {
+      return availability(v);
+    },
+    // the person chose by hand: keep that choice from now on, whatever the connection does
+    picked() {
+      this.dest.manual = true;
+      syncPrimary();
+    },
     // remember the choice as the default for next time (managers only; the box is a manager tool anyway)
     remember(v) {
+      this.dest.copyTouched = true;
       ServicesConst.myApiClient.put("clinic-files/default", { target: v }, { localLoading: true, silent: true }).catch(() => {});
     },
   },

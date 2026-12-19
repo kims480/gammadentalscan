@@ -110,6 +110,7 @@ import LogoMain from "@/components/LogoMainLoading";
 import { hoverState } from "@/layouts/sidebarHover";
 import { navState, watchViewport } from "@/layouts/nav/navState";
 import { toggleLocale } from "@/layouts/nav/lang";
+import { onNotice } from "@/services/uploadManager";
 import { quickActions } from "@/layouts/menuConfig";
 import TabPane from "@/layouts/nav/TabPane";
 import { applyTheme } from "@/layouts/theme";
@@ -164,8 +165,16 @@ export default {
     applyTheme(this);
     this.stopViewport = watchViewport();
     startTabs(this.$router, this.$store.state.loggedInUserID);
+    // an upload that had to wait for its destination says so when it starts again and when it is finished
+    this.stopNotices = onNotice((task, kind) => {
+      const t = this.$toasted;
+      if (!t) return;
+      const msg = kind === "resumed" ? task.label + " is reachable again. Uploading " + task.name + "..." : task.name + " reached " + task.label + ".";
+      t[kind === "resumed" ? "info" : "success"](msg, { position: "bottom-right", duration: 6000 });
+    });
   },
   beforeDestroy() {
+    if (this.stopNotices) this.stopNotices();
     applyTheme(this, false);
     if (this.stopViewport) this.stopViewport();
     if (!this.$store.getters.isAuth) clearTabs(); // signed out

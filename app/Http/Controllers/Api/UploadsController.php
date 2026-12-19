@@ -47,6 +47,13 @@ class UploadsController extends Controller
             if ($caps === null || !empty($caps['s3'])) $out['copy_to'][] = $this->opt('s3', 'Copied through the online server.') + ['verified' => $caps !== null];
             $out['copy_to'][] = $this->opt('server', 'Copied to the online hosting server.');
             $default = ClinicFiles::defaultTarget();
+            // never chosen by anyone: Google Drive is the first choice when this PC has its own Drive account
+            try {
+                $never = \App\Models\AppSetting::read('sync_push_target', null) === null;
+            } catch (\Throwable $e) {
+                $never = false;
+            }
+            if ($never && $this->gdriveServiceAccount()) $default = 'gdrive';
             if ($default === 'cloud') $default = $caps && in_array($caps['driver'] ?? '', ['s3', 'server'], true) ? $caps['driver'] : 'none';
             $values = array_column($out['copy_to'], 'value');
             $out['default_copy_to'] = $default && in_array($default, $values, true) ? $default : 'none';
@@ -56,10 +63,23 @@ class UploadsController extends Controller
         if (config('services.google_drive.client_id') || $driver === 'gdrive') $out['save_to'][] = $this->opt('gdrive', 'Uploaded from this browser with your Google sign-in.');
         if (ScanFileStorage::s3Configured()) $out['save_to'][] = $this->opt('s3', 'Uploaded from this browser to the S3 bucket.');
         $out['save_to'][] = $this->opt('server', 'Uploaded to the hosting server folder.');
-        if (ScanFileStorage::configured('onprem')) $out['save_to'][] = $this->opt('onprem', 'Uploaded to the on-premises file server.');
+        if (ScanFileStorage::configured('onprem')) $out['save_to'][] = $this->opt('onprem', 'Uploaded to the on-premises file server.') + ['reachable' => $this->onpremReachable()];
         $values = array_column($out['save_to'], 'value');
         $out['default_save_to'] = in_array($driver, $values, true) ? $driver : $values[0];
         return response()->json($out);
+    }
+
+    /** Can this server reach the on-premises file server right now? Any answer from it counts; remembered for 30 seconds. */
+    private function onpremReachable(): bool
+    {
+        return Cache::remember('onprem_reachable', 30, function () {
+            try {
+                Http::timeout(3)->connectTimeout(2)->get((string) config('services.scan_files.onprem_url'));
+                return true;
+            } catch (\Throwable $e) {
+                return false;
+            }
+        });
     }
 
     private function opt(string $v, string $hint): array

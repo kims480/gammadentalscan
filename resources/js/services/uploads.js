@@ -85,8 +85,12 @@ export const dest = Vue.observable({
   loading: false,
   error: "",
   clinic: false,
-  saveTo: null,
+  saveTo: null, // the destination used first: the first chosen one that can be reached now
+  saveMany: [], // everything the person ticked (a file goes to each; one that is offline waits and goes by itself later)
+  manual: false, // true once the person changed the ticks: the automatic choice then stays out of the way
+  driveOk: null, // set by the Google Drive box: false when Google cannot be reached from this browser
   copyTo: "none",
+  copyTouched: false, // true once the person picked the cloud copy by hand
   saveOptions: [],
   copyOptions: [],
   cloudChecked: true,
@@ -94,12 +98,48 @@ export const dest = Vue.observable({
   online: typeof navigator === "undefined" ? true : navigator.onLine,
 });
 
-let listening = false;
-const setOnline = () => {
-  dest.online = navigator.onLine;
+/** Can a file be sent to this destination right now? (what the person sees next to each choice, and what the automatic choice uses) */
+export const availability = (v) => {
+  const o = dest.saveOptions.find((x) => x.value === v);
+  if (!o) return { ok: false, text: "Not set up" };
+  if (v === "clinic") return { ok: true, text: "On this PC" };
+  if (!dest.online) return { ok: false, text: "Offline" };
+  if (v === "gdrive" && dest.driveOk === false) return { ok: false, text: "Google Drive not reachable" };
+  if (o.reachable === false) return { ok: false, text: "Not reachable" };
+  return { ok: true, text: "Connected" };
 };
 
-export const loadDestinations = (force = false) => {
+/** Used first: the first ticked destination that can be reached now (so something is always sent straight away). */
+export const syncPrimary = () => {
+  const ok = dest.saveMany.find((v) => availability(v).ok);
+  dest.saveTo = ok || dest.saveMany[0] || null;
+};
+
+/**
+ * The automatic choice: Google Drive; if that cannot be reached, the on-premises file server when it is configured and
+ * connected; if not, the hosting server (on a branch PC this is the clinic file server, which is always there).
+ */
+export const applyDefaults = () => {
+  if (dest.manual || !dest.loaded) return;
+  const order = ["gdrive", "onprem", dest.clinic ? "clinic" : "server"];
+  const pick = order.find((v) => availability(v).ok) || order[order.length - 1];
+  dest.saveMany = dest.saveOptions.some((o) => o.value === pick) ? [pick] : dest.saveOptions.slice(0, 1).map((o) => o.value);
+  syncPrimary();
+};
+
+let listening = false;
+const setOnline = () => {
+  const was = dest.online;
+  dest.online = navigator.onLine;
+  if (dest.online && !was) dest.driveOk = null; // the connection is back: give Google another chance
+  if (dest.loaded) {
+    applyDefaults();
+    syncPrimary();
+    if (dest.online && !was) loadDestinations(true); // the file server may be reachable again too
+  }
+};
+
+export function loadDestinations(force = false) {
   if (!listening) {
     listening = true;
     window.addEventListener("online", setOnline);
@@ -113,10 +153,16 @@ export const loadDestinations = (force = false) => {
       dest.saveOptions = d.save_to || [];
       dest.copyOptions = d.copy_to || [];
       dest.cloudChecked = d.cloud_checked !== false;
-      const keep = dest.saveOptions.find((o) => o.value === dest.saveTo);
-      dest.saveTo = keep ? keep.value : d.default_save_to || (dest.saveOptions[0] && dest.saveOptions[0].value) || null;
-      dest.copyTo = d.default_copy_to || "none";
+      const have = (v) => dest.saveOptions.some((o) => o.value === v);
+      dest.saveMany = dest.saveMany.filter(have);
       dest.loaded = true;
+      if (!dest.saveMany.length) {
+        dest.manual = false;
+        applyDefaults();
+        if (!dest.saveMany.length && d.default_save_to) dest.saveMany = [d.default_save_to];
+      }
+      syncPrimary();
+      if (!dest.copyTouched) dest.copyTo = d.default_copy_to || "none";
       dest.error = "";
     })
     .catch((e) => {
@@ -134,7 +180,7 @@ export const loadDestinations = (force = false) => {
     .then(() => {
       dest.loading = false;
     });
-};
+}
 
 /** The storage name the upload API wants for the chosen "Save to" value (the clinic file server is the clinic's 'server' folder). */
 export const apiStorage = (saveTo) => (saveTo === "clinic" ? "server" : saveTo);
