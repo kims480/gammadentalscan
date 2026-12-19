@@ -67,3 +67,31 @@ English and Arabic. Arabic switches the layout to RTL; on a device the app asks 
   Today the alerts tab and badge refresh every 60 seconds while the app is open.
 - Creating users and editing roles, doctors Excel import / export, the waiting-room display, rooms setup (done on the web dashboard).
 - Google Drive results storage (opens the web dashboard).
+
+## CI/CD (GitHub Actions)
+
+Workflow: `.github/workflows/mobile.yml` (repository root). The website deploys separately and is **not**
+redeployed by a change that only touches `mobile/`.
+
+| Trigger | What runs |
+|---|---|
+| push or pull request that changes `mobile/` | `test` job: `npm ci`, `npm test` (roles, languages, share summary), and an Android bundle check |
+| tag `mobile-vX.Y.Z`, or **Run workflow** with "Also build the signed APK" ticked | the same tests, then `android` job: builds the signed release APK, checks versionName / versionCode / package with `aapt`, uploads it as an artifact (30 days) and, for a tag, attaches it to a **draft** GitHub Release |
+
+### Releasing a new version
+1. In `mobile/app.json` raise `expo.version` and `expo.android.versionCode` (always higher than the APK people have installed; never reuse a code) and `expo.ios.buildNumber`. Merge to `upgrade/laravel-12`.
+2. `git tag mobile-vX.Y.Z && git push origin mobile-vX.Y.Z` (the tag must equal `expo.version`, otherwise the build stops with a clear message).
+3. When the run is green, open the draft release under **Releases**, check the APK, press **Publish release**.
+
+### One-time setup: signing secrets
+Repository **Settings → Secrets and variables → Actions → New repository secret**:
+
+| Secret | Value |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | the release keystore, base64 encoded (`base64 -w0 gds-release.keystore`, or in PowerShell `[Convert]::ToBase64String([IO.File]::ReadAllBytes("gds-release.keystore"))`) |
+| `ANDROID_KEYSTORE_PASSWORD` | keystore password |
+| `ANDROID_KEY_ALIAS` | key alias (`gammadental`) |
+| `ANDROID_KEY_PASSWORD` | key password |
+
+Use the **same keystore** as the APKs already installed on phones, or Android refuses the update. Keep a copy of the
+keystore outside GitHub; the keystore itself is never committed (`*.keystore` is ignored).
