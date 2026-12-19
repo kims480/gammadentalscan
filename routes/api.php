@@ -94,6 +94,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/clinic-files/mode', 'Api\\ClinicFilesController@mode');
     Route::put('/clinic-files/default', 'Api\\ClinicFilesController@setDefault');
     Route::put('/clinic-files/{id}/push', 'Api\\ClinicFilesController@toggle')->whereNumber('id');
+    Route::post('/results/{id}/delete', 'Api\ScanResultsController@deleteFile')->where('id', '[0-9]+');
     Route::post('/results/upload/presign', 'Api\ScanResultsController@uploadPresign');
     Route::post('/results/upload/save', 'Api\ScanResultsController@uploadSave');
     // ---- Upload destinations + monitor ----

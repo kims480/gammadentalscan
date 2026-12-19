@@ -165,6 +165,7 @@
                     <v-btn v-if="f.view_link" icon x-small :href="f.view_link" target="_blank" rel="noopener" title="Open"><v-icon small>mdi-eye</v-icon></v-btn>
                     <v-btn v-if="f.download_link" icon x-small :href="f.download_link" target="_blank" rel="noopener" title="Download"><v-icon small>mdi-download</v-icon></v-btn>
                     <v-btn icon x-small title="History of this file" @click="history(f)"><v-icon small>mdi-history</v-icon></v-btn>
+                    <v-btn v-if="storage !== 'gdrive'" icon x-small title="Delete for good from this storage" data-test="delete-file" @click="eraseFile(f)"><v-icon small color="red darken-1">mdi-delete-forever-outline</v-icon></v-btn>
                   </td>
                 </tr>
               </tbody>
@@ -412,6 +413,28 @@ export default {
         .then(() => {
           this.cleaning = false;
         });
+    },
+    // erase the stored file and its record for good (Google Drive files are deleted from the request page, with the Drive sign-in)
+    async eraseFile(f) {
+      const label = this.current ? this.current.label : "storage";
+      const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      const r = await this.$swal.fire({
+        title: "Delete for good?",
+        html: "<b>" + esc(f.file_name) + "</b> (" + esc(f.rq_num || "") + ") will be erased from <b>" + esc(label) + "</b> and removed from the system." + (f.deleted ? "" : " It also leaves its request.") + '<div style="margin-top:8px;color:#c62828">This cannot be undone. The file cannot be recovered.</div>',
+        icon: "error",
+        showCancelButton: true,
+        focusCancel: true,
+        confirmButtonText: "Delete for good",
+        confirmButtonColor: "#c62828",
+      });
+      if (!r.isConfirmed) return;
+      api()
+        .post("results/" + f.id + "/delete", { permanent: true }, quiet)
+        .then((res) => {
+          this.$toasted.success(res.data.message || "File deleted for good", { position: "top-center" }).goAway(4000);
+          return this.refresh();
+        })
+        .catch((e) => this.$toasted.error(apiMessage(e, "The file could not be deleted."), { position: "top-center" }).goAway(6000));
     },
     history(f) {
       this.lf = { q: "", group: "", storage: "", from: "", to: "", request: String(f.rq_num || f.request_id || ""), job: "" };

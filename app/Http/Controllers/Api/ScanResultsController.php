@@ -310,17 +310,55 @@ class ScanResultsController extends Controller
         //     $flight->history()->forceDelete();
     }
     /**
-     * permanently Remove the specified resource from storage.
-     *
-     * @param  int  $id
-     * @return \Illuminate\Http\Response
+     * Delete a result file. Without "permanent" it only leaves the request (the stored file is kept, like the Remove button).
+     * With "permanent" the file is erased from the storage device it lives on and the record is deleted for good.
+     * Google Drive files are erased by the browser (Drive needs the person's own sign-in); then the record goes.
      */
+    public function deleteFile(Request $request, $id)
+    {
+        $this->authorizeStaff();
+        $data = $request->validate(['permanent' => 'nullable|boolean', 'drive_deleted' => 'nullable|boolean']);
+        $row = ScanResults::withTrashed()->findOrFail($id);
+        // only results of requests this person may see (the request model carries the branch scope)
+        abort_unless(ScanRequests::whereKey($row->request_id)->exists(), 404, 'File not found.');
+
+        if (empty($data['permanent'])) {
+            if (!$row->trashed()) {
+                $row->delete();
+                \App\Services\FileLog::result('file_deleted', $row, 'Removed from the request (the stored file is kept)');
+            }
+            return response()->json(['success' => true, 'message' => 'File removed from the request. The stored file is kept.', 'storage_deleted' => false, 'purged' => false]);
+        }
+
+        $driver = $row->storage ?: 'gdrive';
+        $label = \App\Services\ScanFileStorage::LABELS[$driver] ?? $driver;
+        $storageDeleted = false;
+        if (in_array($driver, \App\Services\ScanFileStorage::OBJECT_DRIVERS, true)) {
+            if ($row->s3_key) {
+                $r = \App\Services\ScanFileStorage::delete($driver, $row->s3_key);
+                if (!$r['ok']) {
+                    \App\Services\FileLog::result('file_delete_failed', $row, 'Not deleted from ' . $label . ': ' . $r['message']);
+                    return response()->json(['success' => false, 'message' => $r['message'] . ' Nothing was deleted from the system; try again.'], 502);
+                }
+                $storageDeleted = true;
+            }
+        } elseif (empty($data['drive_deleted'])) {
+            // Google Drive: the browser has to erase the file first (the server has no Drive access of its own)
+            return response()->json(['success' => false, 'message' => 'A Google Drive file is deleted from the browser, signed in to Google Drive.'], 409);
+        } else {
+            $storageDeleted = true;
+        }
+        $row->forceDelete();
+        \App\Services\FileLog::result('file_purged', $row, $storageDeleted ? 'Deleted for good from ' . $label . ' and from the system' : 'Record deleted for good (no stored file was recorded)');
+        return response()->json(['success' => true, 'message' => $storageDeleted ? 'File deleted from ' . $label . ' for good.' : 'File record deleted.', 'storage_deleted' => $storageDeleted, 'purged' => true]);
+    }
+
     public function restore($id)
     {
         $this->authorizeStaff();
-        //
-        $result = ScanResults::find($id);
-
-        $result->resote();
+        $result = ScanResults::onlyTrashed()->findOrFail($id);
+        abort_unless(ScanRequests::whereKey($result->request_id)->exists(), 404, 'File not found.');
+        $result->restore();
+        \App\Services\FileLog::result('file_restored', $result, 'Put back on the request');
     }
 }

@@ -660,6 +660,15 @@ export default {
       run.promise.then(clear, clear);
       return run.promise;
     },
+    // erase a file from Google Drive for good (already gone counts as done)
+    async deleteDriveFile(fileId) {
+      try {
+        await this.driveApi("DELETE", "files/" + encodeURIComponent(fileId), { params: { supportsAllDrives: "true" } });
+      } catch (e) {
+        if (e.status !== 404) throw new Error(e.status === 403 ? "Google Drive says you may not delete this file: " + e.message : e.message);
+      }
+      return true;
+    },
     // as soon as Drive is connected: look for the request's folder (never creates one) and list what is in it
     async autoFolder() {
       this.folderState = "looking";

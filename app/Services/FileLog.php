@@ -36,6 +36,7 @@ class FileLog
         'file_deleted' => 'File removed from the request',
         'file_restored' => 'File restored',
         'file_purged' => 'File deleted for good',
+        'file_delete_failed' => 'File could not be deleted',
         'storage_checked' => 'Storage checked',
         'partials_removed' => 'Unfinished uploads cleaned up',
     ];

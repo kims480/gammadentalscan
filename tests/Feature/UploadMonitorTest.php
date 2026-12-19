@@ -455,6 +455,113 @@ class UploadMonitorTest extends TestCase
         @unlink($cred);
     }
 
+    /* ------------------------------------------------------------ delete: from the request, or for good from the storage */
+
+    private function lastEvent(string $event)
+    {
+        return \App\Models\FileEvent::withoutGlobalScopes()->where('event', $event)->orderByDesc('id')->first();
+    }
+
+    public function test_remove_from_the_request_keeps_the_stored_file()
+    {
+        $req = $this->request();
+        $row = $this->storedResult($req, 'keep.jpg', 'abc');
+        $path = \App\Services\ScanFileStorage::gateway()->path($row->s3_key);
+        Sanctum::actingAs($this->user('ADMIN'));
+        $this->postJson('/api/results/' . $row->id . '/delete', [])->assertOk()->assertJsonPath('purged', false)->assertJsonPath('storage_deleted', false);
+        $this->assertFileExists($path);
+        $this->assertNotNull(ScanResults::withTrashed()->find($row->id)->deleted_at);
+        $this->assertSame('file_deleted', $this->lastEvent('file_deleted')->event);
+    }
+
+    public function test_permanent_delete_erases_the_file_from_the_hosting_server_and_logs_it()
+    {
+        $req = $this->request();
+        $row = $this->storedResult($req, 'gone.jpg', 'abc');
+        $path = \App\Services\ScanFileStorage::gateway()->path($row->s3_key);
+        file_put_contents($path . '.part', 'half'); // an unfinished copy of the same upload goes too
+        $admin = $this->user('ADMIN');
+        Sanctum::actingAs($admin);
+        $this->postJson('/api/results/' . $row->id . '/delete', ['permanent' => true])->assertOk()->assertJsonPath('purged', true)->assertJsonPath('storage_deleted', true);
+        $this->assertFileDoesNotExist($path);
+        $this->assertFileDoesNotExist($path . '.part');
+        $this->assertNull(ScanResults::withTrashed()->find($row->id));
+        $e = $this->lastEvent('file_purged');
+        $this->assertSame([$admin->id, 'gone.jpg'], [(int) $e->user_id, $e->file_name]);
+        $this->assertStringContainsString('Deleted for good from', $e->detail);
+    }
+
+    public function test_a_file_that_was_removed_from_the_request_can_still_be_erased_for_good()
+    {
+        $req = $this->request();
+        $row = $this->storedResult($req, 'later.jpg', 'abc');
+        $path = \App\Services\ScanFileStorage::gateway()->path($row->s3_key);
+        Sanctum::actingAs($this->user('ADMIN'));
+        $this->postJson('/api/results/' . $row->id . '/delete', [])->assertOk();
+        $this->postJson('/api/results/' . $row->id . '/delete', ['permanent' => true])->assertOk()->assertJsonPath('storage_deleted', true);
+        $this->assertFileDoesNotExist($path);
+        $this->assertNull(ScanResults::withTrashed()->find($row->id));
+    }
+
+    public function test_permanent_delete_on_amazon_s3_and_the_file_server()
+    {
+        \Illuminate\Support\Facades\Storage::fake('s3');
+        $req = $this->request();
+        \Illuminate\Support\Facades\Storage::disk('s3')->put('scan-results/' . $req . '/cloud.jpg', 'abc');
+        $s3 = $this->storedResult($req, 'cloud.jpg', null, 3, 's3');
+        Sanctum::actingAs($this->user('ADMIN'));
+        $this->postJson('/api/results/' . $s3->id . '/delete', ['permanent' => true])->assertOk()->assertJsonPath('storage_deleted', true);
+        \Illuminate\Support\Facades\Storage::disk('s3')->assertMissing('scan-results/' . $req . '/cloud.jpg');
+
+        config(['services.scan_files.onprem_url' => 'https://files.test', 'services.scan_files.onprem_secret' => str_repeat('k', 40)]);
+        $op = $this->storedResult($req, 'lan.jpg', null, 3, 'onprem');
+        Http::fake(['files.test*' => Http::sequence()->push('', 204)->push('', 404)]); // the delete, then "is it still there?" -> no
+        $this->postJson('/api/results/' . $op->id . '/delete', ['permanent' => true])->assertOk()->assertJsonPath('purged', true);
+        $this->assertNull(ScanResults::withTrashed()->find($op->id));
+    }
+
+    public function test_a_failed_storage_delete_keeps_the_record_and_says_why()
+    {
+        config(['services.scan_files.onprem_url' => 'https://files.test', 'services.scan_files.onprem_secret' => str_repeat('k', 40)]);
+        $req = $this->request();
+        $op = $this->storedResult($req, 'stuck.jpg', null, 3, 'onprem');
+        Sanctum::actingAs($this->user('ADMIN'));
+        Http::fake(['files.test*' => Http::response('', 500)]);
+        $this->postJson('/api/results/' . $op->id . '/delete', ['permanent' => true])->assertStatus(502)->assertJsonPath('success', false);
+        $this->assertNotNull(ScanResults::withTrashed()->find($op->id)); // nothing is lost when the storage says no
+        $this->assertStringContainsString('500', $this->lastEvent('file_delete_failed')->detail);
+        Http::fake(['files.test*' => function () { throw new ConnectionException('down'); }]);
+        $this->postJson('/api/results/' . $op->id . '/delete', ['permanent' => true])->assertStatus(502);
+        $this->assertNotNull(ScanResults::withTrashed()->find($op->id));
+    }
+
+    public function test_a_google_drive_file_is_purged_only_after_the_browser_deleted_it()
+    {
+        $req = $this->request();
+        $row = ScanResults::create(['request_id' => $req, 'file_name' => 'drive.jpg', 'file_ext' => 'jpg', 'file_id' => 'drv123', 'folder_id' => 'f1']);
+        Sanctum::actingAs($this->user('ADMIN'));
+        $this->postJson('/api/results/' . $row->id . '/delete', ['permanent' => true])->assertStatus(409);
+        $this->assertNotNull(ScanResults::withTrashed()->find($row->id));
+        $this->postJson('/api/results/' . $row->id . '/delete', ['permanent' => true, 'drive_deleted' => true])->assertOk()->assertJsonPath('purged', true);
+        $this->assertNull(ScanResults::withTrashed()->find($row->id));
+        $this->assertStringContainsString('Google Drive', $this->lastEvent('file_purged')->detail);
+    }
+
+    public function test_only_staff_of_the_right_branch_can_delete_a_file()
+    {
+        $req = $this->request(1, 'RQ-DEL');
+        $row = $this->storedResult($req, 'safe.jpg', 'abc');
+        $path = \App\Services\ScanFileStorage::gateway()->path($row->s3_key);
+        Sanctum::actingAs($this->user('DOCTOR'));
+        $this->postJson('/api/results/' . $row->id . '/delete', ['permanent' => true])->assertStatus(403);
+        Sanctum::actingAs($this->user('RADIOLOGIST', 1));
+        $this->postJson('/api/results/' . $row->id . '/delete', ['permanent' => true])->assertStatus(403);
+        Sanctum::actingAs($this->user('ADMIN', 2)); // another branch cannot even see it
+        $this->postJson('/api/results/' . $row->id . '/delete', ['permanent' => true])->assertStatus(404);
+        $this->assertFileExists($path);
+        $this->assertNotNull(ScanResults::find($row->id));
+    }
+
     /* ------------------------------------------------------------ per-upload storage (presign/save) */
 
     public function test_presign_accepts_a_storage_that_differs_from_the_global_driver()

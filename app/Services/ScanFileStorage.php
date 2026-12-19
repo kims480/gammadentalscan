@@ -144,6 +144,32 @@ class ScanFileStorage
         return self::size($driver, $key) !== null;
     }
 
+    /**
+     * Erase a stored file from the storage device itself. Already gone counts as done.
+     * @return array ['ok' => bool, 'message' => string]  ok is true only when the file is really not there any more
+     */
+    public static function delete(string $driver, string $key): array
+    {
+        if (!in_array($driver, self::OBJECT_DRIVERS, true)) return ['ok' => false, 'message' => 'This storage cannot be deleted from here.'];
+        if (!FileGateway::validKey($key)) return ['ok' => false, 'message' => 'The stored file name is not valid.'];
+        try {
+            if ($driver === 's3') {
+                Storage::disk('s3')->delete($key);
+            } elseif ($driver === 'server') {
+                $path = self::gateway()->path($key);
+                if (is_file($path) && !@unlink($path)) return ['ok' => false, 'message' => 'The file could not be removed from the hosting server folder (permission problem?).'];
+                if (is_file($path . '.part')) @unlink($path . '.part'); // an unfinished copy of the same upload
+            } else {
+                $r = Http::timeout(30)->delete(self::gatewayUrl($driver, 'DELETE', $key, 5));
+                if (!$r->successful() && $r->status() !== 404) return ['ok' => false, 'message' => 'The file server answered ' . $r->status() . ' and did not delete the file.'];
+            }
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'message' => 'Could not reach the storage to delete the file: ' . mb_substr($e->getMessage(), 0, 160)];
+        }
+        if (self::exists($driver, $key)) return ['ok' => false, 'message' => 'The storage still has the file after the delete.'];
+        return ['ok' => true, 'message' => 'Deleted.'];
+    }
+
     /** The first $bytes of a stored file. */
     public static function readHead(string $driver, string $key, int $bytes): string
     {

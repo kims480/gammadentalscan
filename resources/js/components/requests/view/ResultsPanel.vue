@@ -192,11 +192,11 @@
               </v-tooltip>
               <v-tooltip bottom>
                 <template v-slot:activator="{ on, attrs }">
-                  <v-btn icon small aria-label="Remove from request" v-bind="attrs" v-on="on" @click="remove(f)">
+                  <v-btn icon small aria-label="Remove or delete this file" v-bind="attrs" v-on="on" @click="remove(f)">
                     <v-icon small color="red darken-1">mdi-delete-outline</v-icon>
                   </v-btn>
                 </template>
-                <span>Remove from this request (the stored file is kept)</span>
+                <span>Remove from this request, or delete the file for good</span>
               </v-tooltip>
             </template>
           </div>
@@ -517,30 +517,76 @@ export default {
       this.showAdmin = true;
       this.$toasted.show("Connect Google Drive below; the change is applied right after.", { position: "top-center" }).goAway(5000);
     },
-    remove(f) {
-      this.$swal
-        .fire({
-          title: "Remove this file from the request?",
-          text: f.file_name + " will no longer be listed here. The stored file is kept.",
-          icon: "warning",
+    // where the stored file lives, in words
+    whereIs(f) {
+      const names = { gdrive: "Google Drive", s3: "Amazon S3", server: dest.clinic ? "the clinic file server" : "the hosting server", onprem: "the on-premises file server" };
+      return names[f.storage || "gdrive"] || "its storage";
+    },
+    esc: (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])),
+    // Google Drive files are erased by this browser (the server has no Drive access): needs the Drive box connected
+    async eraseFromDrive(f) {
+      if (this.driveState === "ready" && this.$refs.admin) {
+        try {
+          await this.$refs.admin.deleteDriveFile(f.file_id);
+          return true;
+        } catch (e) {
+          this.$toasted.error((e && e.message) || "Google Drive did not delete the file.", { position: "top-center" }).goAway(5000);
+          return false;
+        }
+      }
+      this.driveTools = true;
+      this.showAdmin = true;
+      this.$toasted.show("Connect Google Drive below, then press the delete button again.", { position: "top-center" }).goAway(6000);
+      return false;
+    },
+    // First choice: take the file off the request (the stored file stays). Optionally also erase it for good from where it is stored.
+    async remove(f) {
+      const where = this.whereIs(f);
+      const online = f.pushed_at ? "<div style=\"margin-top:8px;font-size:13px;color:#b26a00\">A copy of this file was also sent online. That copy is not touched here; delete it from the online site.</div>" : "";
+      const r1 = await this.$swal.fire({
+        title: "Remove this file from the request?",
+        html: "<div>" + this.esc(f.file_name) + " will no longer be listed here. The stored file is kept.</div><div style=\"margin-top:8px;font-size:13px;color:#666\">Stored on <b>" + this.esc(where) + "</b>.</div>" + online,
+        icon: "warning",
+        input: "checkbox",
+        inputValue: 0,
+        inputPlaceholder: "Also delete the stored file from " + where + " permanently",
+        showCancelButton: true,
+        confirmButtonText: "Remove",
+        confirmButtonColor: "#d33",
+        onOpen: () => {
+          // ticking the box changes what the button does, so it says so
+          const box = this.$swal.getInput();
+          if (box) box.addEventListener("change", () => (this.$swal.getConfirmButton().textContent = box.checked ? "Next" : "Remove"));
+        },
+      });
+      if (!r1.isConfirmed) return;
+      const permanent = !!r1.value;
+      if (permanent) {
+        const r2 = await this.$swal.fire({
+          title: "Delete for good?",
+          html: "<b>" + this.esc(f.file_name) + "</b> will be erased from <b>" + this.esc(where) + "</b> and removed from the system.<div style=\"margin-top:8px;color:#c62828\">This cannot be undone. The file cannot be recovered.</div>",
+          icon: "error",
           showCancelButton: true,
-          confirmButtonText: "Remove",
-          confirmButtonColor: "#d33",
-        })
-        .then((r) => {
-          if (!r.isConfirmed) return null;
-          return this.$store
-            .dispatch("scanResult/delRequestFile", f.id)
-            .then((res) => {
-              this.$toasted
-                .success((res && res.message) || "File removed", { position: "top-center" })
-                .goAway(3000);
-              this.$emit("refresh");
-            })
-            .catch((err) => {
-              this.$toasted.error(apiError(err), { position: "top-center" }).goAway(4000);
-            });
+          focusCancel: true,
+          confirmButtonText: "Delete for good",
+          confirmButtonColor: "#c62828",
         });
+        if (!r2.isConfirmed) return;
+      }
+      try {
+        if (!permanent) {
+          const res = await this.$store.dispatch("scanResult/delRequestFile", f.id);
+          this.$toasted.success((res && res.message) || "File removed", { position: "top-center" }).goAway(3000);
+        } else {
+          const drive = !f.storage || f.storage === "gdrive";
+          if (drive && !(await this.eraseFromDrive(f))) return;
+          const res = await ServicesConst.myApiClient.post("results/" + f.id + "/delete", { permanent: true, drive_deleted: drive || undefined });
+          this.$toasted.success(res.data.message || "File deleted for good", { position: "top-center" }).goAway(4000);
+        }
+        this.$emit("refresh");
+      } catch (err) {
+        this.$toasted.error(apiError(err), { position: "top-center" }).goAway(5000);
+      }
     },
   },
 };
