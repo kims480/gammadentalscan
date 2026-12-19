@@ -55,12 +55,32 @@ class SyncController extends Controller
         if (!$row) {
             return response()->json(['success' => false, 'message' => 'The file record has not reached the online server yet.', 'retry' => true], 409);
         }
-        $driver = \App\Services\ScanFileStorage::driver();
+        // the clinic may ask for a specific online storage; without it the online server's own setting decides (old behaviour)
+        $want = (string) $request->input('storage');
+        if ($want !== '' && !in_array($want, ['s3', 'server'], true)) {
+            return response()->json(['success' => false, 'message' => 'Unknown online storage.'], 422);
+        }
+        if ($want !== '' && !\App\Services\ScanFileStorage::configured($want)) {
+            return response()->json(['success' => false, 'message' => 'The online server has no ' . \App\Services\ScanFileStorage::LABELS[$want] . ' set up (AWS keys and bucket in its .env).'], 409);
+        }
+        $driver = $want !== '' ? $want : \App\Services\ScanFileStorage::driver();
         if ($driver === 'gdrive' || !\App\Services\ScanFileStorage::configured($driver)) {
             return response()->json(['success' => false, 'message' => 'The online storage is Google Drive (or not configured): set SYNC_FILES_TARGET=gdrive on the clinic PC, or choose S3 / hosting server online.'], 409);
         }
         $key = \App\Services\ScanFileStorage::newKey((int) $row->request_id, (string) ($request->input('name') ?: $row->file_name));
         return response()->json(['success' => true, 'storage' => $driver, 'key' => $key] + \App\Services\ScanFileStorage::presignPut($driver, $key, $request->input('type')));
+    }
+
+    /** Which online storages a clinic may copy files to (the clinic screens only offer these). */
+    public function fileDestinations(Request $request)
+    {
+        $this->authorizeCall($request, $request->getContent());
+        return response()->json([
+            'success' => true,
+            's3' => \App\Services\ScanFileStorage::s3Configured(),
+            'server' => true,
+            'driver' => \App\Services\ScanFileStorage::driver(),
+        ]);
     }
 
     /** Clinic reports the upload finished: the online row now points at the online copy. */

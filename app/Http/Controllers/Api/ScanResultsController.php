@@ -75,6 +75,11 @@ class ScanResultsController extends Controller
                     'comment' => mb_substr((string) $request->comment, 0, 100),
                 ]
             );
+            // the upload monitor knows this Drive file: tie the job to the result row
+            \App\Models\UploadJob::where('scan_request_id', (int) $request->request_id)->where('remote_ref', $item['id'])->whereNull('scan_result_id')
+                ->get()->each(function ($j) use ($saved) {
+                    $j->forceFill(['scan_result_id' => $saved->id])->save();
+                });
         }
         $status = $this->markDone((int) $request->request_id);
         $message = count($files) === 1 ? 'File Saved successfully' : 'Files Saved successfully';
@@ -108,14 +113,14 @@ class ScanResultsController extends Controller
      */
     public function uploadPresign(Request $request)
     {
-        $this->authorizeUpload();
-        $driver = ScanFileStorage::driver();
         $data = $request->validate([
             'request_id' => 'required|integer|exists:scan_requests,id',
+            'storage' => 'nullable|in:s3,server,onprem',
             'files' => 'required|array|min:1|max:50',
             'files.*.name' => 'required|string|max:255',
             'files.*.type' => 'nullable|string|max:150',
         ]);
+        $driver = $this->authorizeUpload($data['storage'] ?? null);
         $out = [];
         foreach ($data['files'] as $f) {
             $key = ScanFileStorage::newKey((int) $data['request_id'], $f['name']);
@@ -130,7 +135,7 @@ class ScanResultsController extends Controller
      */
     public function uploadSave(Request $request)
     {
-        $this->authorizeUpload();
+        $this->authorizeUpload($request->input('storage'));
         $data = $request->validate([
             'request_id' => 'required|integer|exists:scan_requests,id',
             'file_categ' => 'nullable',
@@ -139,6 +144,8 @@ class ScanResultsController extends Controller
             'files' => 'required|array|min:1|max:50',
             'files.*.key' => 'required|string|max:500',
             'files.*.name' => 'required|string|max:255',
+            'files.*.job_id' => 'nullable|integer',
+            'push_target' => 'nullable|in:none,gdrive,s3,server',
         ]);
         $categ = $this->categoryId($data['file_categ'] ?? null);
         $prefix = 'scan-results/' . (int) $data['request_id'] . '/';
@@ -161,19 +168,51 @@ class ScanResultsController extends Controller
             ];
             if ($data['storage'] === 'server' && \App\Sync\ClinicFiles::isClinic()) {
                 // Ph3: on the clinic PC the file stays on its own server; the toggle decides if it also goes online
-                $attrs = \App\Sync\ClinicFiles::mark($attrs, $f['key'], $request->has('push_to_cloud') ? $request->boolean('push_to_cloud') : null);
+                $attrs = \App\Sync\ClinicFiles::mark($attrs, $f['key'], $request->has('push_to_cloud') ? $request->boolean('push_to_cloud') : null, $data['push_target'] ?? null);
             }
-            $saved[] = ScanResults::firstOrCreate(['file_id' => 'f:' . substr(md5($f['key']), 0, 20)], $attrs);
+            $row = ScanResults::firstOrCreate(['file_id' => 'f:' . substr(md5($f['key']), 0, 20)], $attrs);
+            $saved[] = $row;
+            $this->finishJob($row, $f['job_id'] ?? null, $data['storage'], $f['key']);
         }
         $this->markDone((int) $data['request_id']);
         return response()->json(['success' => true, 'message' => count($saved) . ' file(s) saved to this request.', 'data' => $saved], HttpFoundationResponse::HTTP_CREATED);
     }
 
-    private function authorizeUpload()
+    /**
+     * The browser reported this file as uploaded: finish its upload job and, on a clinic PC, queue the copy to the cloud.
+     */
+    private function finishJob(ScanResults $row, $jobId, string $storage, string $key): void
+    {
+        $job = $jobId ? \App\Models\UploadJob::where('kind', 'upload')->where('scan_request_id', $row->request_id)->find($jobId) : null;
+        if (!$job) {
+            // an older page without the monitor: still leave a record of the transfer
+            $job = \App\Services\UploadJobs::create([
+                'scan_request_id' => $row->request_id, 'branch_id' => \App\Models\ScanRequests::whereKey($row->request_id)->value('branch_id'),
+                'file_name' => $row->file_name, 'size' => $row->size, 'kind' => 'upload', 'status' => 'uploading',
+                'destination' => \App\Sync\ClinicFiles::isClinic() ? 'clinic' : $storage,
+            ]);
+        }
+        if ($job->isActive() || $job->status === 'failed') {
+            \App\Services\UploadJobs::complete($job, ['scan_result_id' => $row->id, 'remote_ref' => $key, 'size' => $row->size ?: $job->size]);
+        }
+        if (\App\Sync\ClinicFiles::isClinic() && $row->clinic_key && !$row->pushed_at) {
+            $target = \App\Sync\ClinicFiles::targetFor($row);
+            if ($target) {
+                $push = \App\Services\UploadJobs::pushJob($row, $target);
+                if (!\App\Sync\ClinicFiles::cloudReachable() && $push->status === 'queued') {
+                    \App\Services\UploadJobs::waitForNetwork($push, 'Waiting for the internet.');
+                }
+            }
+        }
+    }
+
+    /** The storage this upload goes to: the one the page asked for (when this server offers it), else the global setting. */
+    private function authorizeUpload(?string $storage = null): string
     {
         $this->authorizeStaff();
-        $driver = ScanFileStorage::driver();
-        abort_unless($driver !== 'gdrive' && ScanFileStorage::configured($driver), 409, 'Direct upload is not active: Google Drive is the selected storage.');
+        $driver = \App\Sync\ClinicFiles::isClinic() ? 'server' : ($storage ?: ScanFileStorage::driver());
+        abort_unless($driver !== 'gdrive' && ScanFileStorage::configured($driver), 409, $storage ? 'That storage is not set up on this server.' : 'Direct upload is not active: Google Drive is the selected storage.');
+        return $driver;
     }
 
     /**

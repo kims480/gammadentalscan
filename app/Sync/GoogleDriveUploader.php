@@ -60,7 +60,7 @@ class GoogleDriveUploader
     }
 
     /** @return string the Drive file id */
-    public function upload(string $path, string $name, string $folderId, ?string $mime = null): string
+    public function upload(string $path, string $name, string $folderId, ?string $mime = null, ?callable $onProgress = null): string
     {
         $mime = $mime ?: 'application/octet-stream';
         $size = filesize($path);
@@ -85,6 +85,7 @@ class GoogleDriveUploader
                 $range = $size === 0 ? 'bytes */0' : "bytes $offset-$end/$size";
                 $res = Http::timeout(300)->withHeaders(['Content-Range' => $range])->withBody($data, $mime)->put($session);
                 $offset += $len;
+                if ($onProgress) $onProgress($offset);
                 if ($res->status() === 200 || $res->status() === 201) {
                     return (string) $res->json('id');
                 }

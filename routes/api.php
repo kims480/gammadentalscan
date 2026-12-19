@@ -30,6 +30,7 @@ Route::get('/sync/pull', ['App\\Http\\Controllers\\Api\\SyncController', 'pull']
 Route::get('/sync/ping', ['App\\Http\\Controllers\\Api\\SyncController', 'ping']);
 Route::post('/sync/files/presign', ['App\\Http\\Controllers\\Api\\SyncController', 'filePresign']);
 Route::post('/sync/files/complete', ['App\\Http\\Controllers\\Api\\SyncController', 'fileComplete']);
+Route::post('/sync/files/destinations', ['App\\Http\\Controllers\\Api\\SyncController', 'fileDestinations']);
 Route::middleware('auth:sanctum')->group(function () {
     // ---- Dashboard (begin) ----
     Route::get('/dashboard', ['App\\Http\\Controllers\\Api\\DashboardController', 'index']);
@@ -95,6 +96,16 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::put('/clinic-files/{id}/push', 'Api\\ClinicFilesController@toggle')->whereNumber('id');
     Route::post('/results/upload/presign', 'Api\ScanResultsController@uploadPresign');
     Route::post('/results/upload/save', 'Api\ScanResultsController@uploadSave');
+    // ---- Upload destinations + monitor ----
+    Route::get('/uploads/destinations', 'Api\UploadsController@destinations');
+    Route::get('/uploads/summary', 'Api\UploadsController@summary');
+    Route::get('/uploads', 'Api\UploadsController@index');
+    Route::post('/uploads', 'Api\UploadsController@store');
+    Route::put('/uploads/{id}', 'Api\UploadsController@update')->whereNumber('id');
+    Route::put('/uploads/{id}/progress', 'Api\UploadsController@progress')->whereNumber('id');
+    Route::post('/uploads/{id}/retry', 'Api\UploadsController@retry')->whereNumber('id');
+    Route::post('/uploads/{id}/cancel', 'Api\UploadsController@cancel')->whereNumber('id');
+    Route::post('/uploads/{id}/push-now', 'Api\UploadsController@pushNow')->whereNumber('id');
     // ---- Scan file storage (end) ----
 
     Route::get('/admin/users/{id}/insights', 'Api\UserInsightsController@show')->whereNumber('id');

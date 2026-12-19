@@ -24,7 +24,7 @@ class ScanResults extends Model
 
         'request_id',  'file_categ', 'folder_id', 'file_id', 'storage', 's3_key', 'size', 'file_name',
         'file_downloadLink', 'file_ext', 'downloadtimes', 'delivered',    'uploaded_by', 'comment',
-        'clinic_key', 'push_to_cloud', 'pushed_at', 'push_error'
+        'clinic_key', 'push_to_cloud', 'pushed_at', 'push_error', 'push_target'
     ];
 
     /**

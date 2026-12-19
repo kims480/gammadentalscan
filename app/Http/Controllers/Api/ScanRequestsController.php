@@ -253,8 +253,28 @@ class ScanRequestsController extends Controller
         return $r->storage === 'clinic' ? 'at_clinic' : null;
     }
 
+    /** The newest copy-to-cloud job of each file (else its upload job), with live progress, for the file list chips. */
+    private function transfersOf($requestId): array
+    {
+        if (!\Illuminate\Support\Facades\Schema::hasTable('upload_jobs')) return [];
+        \App\Services\UploadJobs::reapStale();
+        $jobs = \App\Models\UploadJob::withoutGlobalScopes()->where('scan_request_id', $requestId)->whereNotNull('scan_result_id')->orderBy('id')->get();
+        $beats = \App\Services\UploadJobs::beats($jobs->pluck('id')->all());
+        $out = [];
+        foreach ($jobs as $j) {
+            $v = \App\Services\UploadJobs::view($j, $beats[$j->id] ?? null);
+            $cur = $out[$j->scan_result_id] ?? null;
+            // a push job outranks the browser upload that created the file
+            if (!$cur || $j->kind === 'push' || $cur['kind'] !== 'push') {
+                $out[$j->scan_result_id] = array_intersect_key($v, array_flip(['id', 'kind', 'destination', 'status', 'percent', 'last_error', 'attempts', 'origin', 'this_server']));
+            }
+        }
+        return $out;
+    }
+
     private function requestResults($requestId)
     {
+        $transfers = $this->transfersOf($requestId);
         return ScanResults::where('request_id', $requestId)
             ->with([
                 'scanCateg' => function ($q) {
@@ -263,7 +283,7 @@ class ScanRequestsController extends Controller
                 'users' => function ($q) {
                     $q->select('id', 'name');
                 },
-            ])->orderBy('id', 'desc')->get()->map(function ($r) {
+            ])->orderBy('id', 'desc')->get()->map(function ($r) use ($transfers) {
                 return [
                     'id' => $r->id,
                     'file_id' => $r->file_id,
@@ -282,6 +302,8 @@ class ScanRequestsController extends Controller
                     'clinic_state' => $this->clinicState($r),
                     'push_to_cloud' => (bool) $r->push_to_cloud,
                     'push_error' => $r->push_error,
+                    'push_target' => $r->push_target,
+                    'transfer' => $transfers[$r->id] ?? null,
                 ];
             })->values();
     }

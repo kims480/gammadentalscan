@@ -33,7 +33,7 @@ class SyncStatusController extends Controller
         }
         $out += [
             'pending' => (int) DB::table('sync_changes')->where('id', '>', $push)->selectRaw('COUNT(DISTINCT tbl, uuid) AS c')->value('c'),
-            'files_waiting' => ScanResults::where('push_to_cloud', 1)->whereNull('pushed_at')->whereNotNull('clinic_key')->count(),
+            'files_waiting' => (new \App\Sync\FilePusher())->pending()->count(),
             'cloud_reachable' => ($state['cloud_reachable'] ?? '1') === '1',
             'last_sync_at' => $state['last_sync_at'] ?? null,
             'last_attempt_at' => $state['last_attempt_at'] ?? null,

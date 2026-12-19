@@ -1,0 +1,666 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\ScanResults;
+use App\Models\UploadJob;
+use App\Models\User;
+use App\Services\UploadJobs;
+use App\Sync\FilePusher;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
+use Laravel\Sanctum\Sanctum;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
+use Tests\TestCase;
+
+/**
+ * Upload destinations + the Upload monitor, on an in-memory SQLite database with only the tables these paths use
+ * (the repo's MySQL migrations use triggers and cannot run on SQLite). The sync triggers themselves are covered by
+ * the two-database scripts, not here. Nothing talks to Google Drive or S3: HTTP is faked.
+ */
+class UploadMonitorTest extends TestCase
+{
+    private $root;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['permission.testing' => true, 'permission.column_names.team_foreign_key' => 'team_id']);
+        $this->schema();
+        app(PermissionRegistrar::class)->forgetCachedPermissions();
+        Cache::flush();
+        $this->root = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'gds_files_' . uniqid();
+        mkdir($this->root, 0777, true);
+        config(['services.scan_files.root' => $this->root, 'app.key' => 'base64:' . base64_encode(str_repeat('k', 32))]);
+        // main branch must be id 1 (BranchContext caches it for the process)
+        DB::table('branches')->insert([
+            ['id' => 1, 'name' => 'Main', 'code' => 'MAIN', 'is_main' => 1, 'active' => 1],
+            ['id' => 2, 'name' => 'Second', 'code' => 'SEC', 'is_main' => 0, 'active' => 1],
+        ]);
+        foreach (['SUPER_ADMIN', 'DEVELOPER', 'ADMIN', 'RADIOLOGIST', 'DOCTOR'] as $r) {
+            Role::create(['name' => $r, 'guard_name' => 'web']);
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        $this->rm($this->root);
+        parent::tearDown();
+    }
+
+    private function rm($dir)
+    {
+        if (!is_dir($dir)) return;
+        foreach (scandir($dir) as $f) {
+            if ($f === '.' || $f === '..') continue;
+            is_dir("$dir/$f") ? $this->rm("$dir/$f") : unlink("$dir/$f");
+        }
+        rmdir($dir);
+    }
+
+    private function schema(): void
+    {
+        $stub = base_path('vendor/spatie/laravel-permission/database/migrations/create_permission_tables.php.stub');
+        (include $stub)->up();
+        Schema::create('users', function ($t) {
+            $t->bigIncrements('id');
+            $t->string('name');
+            $t->string('email')->nullable();
+            $t->string('password')->nullable();
+            $t->string('phone')->nullable();
+            $t->boolean('active')->default(1);
+            $t->unsignedBigInteger('branch_id')->nullable();
+            $t->timestamps();
+            $t->softDeletes();
+        });
+        Schema::create('branches', function ($t) {
+            $t->bigIncrements('id');
+            $t->string('name');
+            $t->string('name_ar')->nullable();
+            $t->string('code');
+            $t->boolean('is_main')->default(0);
+            $t->boolean('active')->default(1);
+            $t->timestamps();
+        });
+        Schema::create('scan_requests', function ($t) {
+            $t->bigIncrements('id');
+            $t->unsignedBigInteger('refered_by')->nullable();
+            $t->unsignedBigInteger('branch_id')->nullable();
+            $t->string('rq_num')->default('RQ-0');
+            $t->integer('status')->default(0);
+            $t->timestamps();
+            $t->softDeletes();
+        });
+        Schema::create('scan_results', function ($t) {
+            $t->bigIncrements('id');
+            $t->unsignedBigInteger('request_id')->nullable();
+            $t->string('file_categ')->nullable();
+            $t->string('folder_id')->nullable();
+            $t->string('file_id')->nullable();
+            $t->string('storage')->default('gdrive');
+            $t->string('s3_key', 500)->nullable();
+            $t->unsignedBigInteger('size')->nullable();
+            $t->string('file_name')->nullable();
+            $t->string('file_downloadLink')->nullable();
+            $t->string('file_ext')->nullable();
+            $t->integer('downloadtimes')->default(0);
+            $t->boolean('delivered')->default(0);
+            $t->unsignedBigInteger('uploaded_by')->nullable();
+            $t->string('comment')->nullable();
+            $t->string('uuid', 36)->nullable();
+            $t->string('clinic_key', 500)->nullable();
+            $t->boolean('push_to_cloud')->default(0);
+            $t->timestamp('pushed_at')->nullable();
+            $t->string('push_error')->nullable();
+            $t->string('push_target', 10)->nullable();
+            $t->timestamps();
+            $t->softDeletes();
+        });
+        Schema::create('scan_status', function ($t) {
+            $t->bigIncrements('id');
+            $t->unsignedBigInteger('scan_request_id');
+            $t->integer('Action_id')->nullable();
+            $t->unsignedBigInteger('Action_by')->nullable();
+            $t->timestamps();
+            $t->softDeletes();
+        });
+        Schema::create('app_settings', function ($t) {
+            $t->string('key')->primary();
+            $t->text('value')->nullable();
+            $t->timestamps();
+        });
+        Schema::create('sync_state', function ($t) {
+            $t->string('k')->primary();
+            $t->text('v')->nullable();
+        });
+        // the migration under test, on SQLite (it skips the MySQL-only triggers)
+        (include database_path('migrations/2026_12_23_000001_create_upload_jobs.php'))->up();
+    }
+
+    /* ------------------------------------------------------------ helpers */
+
+    private function user(string $role, ?int $branch = null): User
+    {
+        $u = User::create(['name' => $role . uniqid(), 'email' => uniqid() . '@t.test', 'password' => 'x']);
+        DB::table('users')->where('id', $u->id)->update(['branch_id' => $branch]);
+        $u->assignRole($role);
+        return $u->refresh();
+    }
+
+    private function request(int $branch = 1, string $num = 'RQ-1'): int
+    {
+        return DB::table('scan_requests')->insertGetId(['branch_id' => $branch, 'rq_num' => $num, 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    private function job(array $a = []): UploadJob
+    {
+        return UploadJobs::create($a + ['file_name' => 'a.dcm', 'size' => 1000, 'kind' => 'upload', 'destination' => 'server', 'branch_id' => 1]);
+    }
+
+    private function asClinic(): void
+    {
+        config(['sync.enabled' => true, 'sync.role' => 'clinic', 'sync.branch' => 'MAIN', 'sync.secret' => str_repeat('s', 40), 'sync.remote_url' => 'http://cloud.test']);
+    }
+
+    /** A file saved on the clinic file server, wanting a copy online. */
+    private function clinicFile(array $attrs = []): ScanResults
+    {
+        $this->asClinic();
+        $req = $this->request();
+        $key = 'scan-results/' . $req . '/f-' . uniqid() . '.dcm';
+        $path = \App\Services\ScanFileStorage::gateway()->path($key);
+        @mkdir(dirname($path), 0777, true);
+        file_put_contents($path, str_repeat('x', 4096));
+        return ScanResults::create($attrs + [
+            'request_id' => $req, 'file_name' => 'f.dcm', 'file_ext' => 'dcm', 'size' => 4096, 'storage' => 'clinic',
+            'clinic_key' => $key, 'push_to_cloud' => 1, 'push_target' => 'server', 'file_id' => 'f:' . uniqid(),
+        ]);
+    }
+
+    /* ------------------------------------------------------------ roles */
+
+    public function test_role_matrix()
+    {
+        $job = $this->job();
+        $cases = [
+            // role => [read ok, manage ok]
+            'SUPER_ADMIN' => [true, true], 'DEVELOPER' => [true, true], 'ADMIN' => [true, true],
+            'RADIOLOGIST' => [true, false], 'DOCTOR' => [false, false],
+        ];
+        foreach ($cases as $role => [$read, $manage]) {
+            Sanctum::actingAs($this->user($role, $role === 'RADIOLOGIST' ? 1 : null));
+            $this->getJson('/api/uploads')->assertStatus($read ? 200 : 403);
+            $this->getJson('/api/uploads/summary')->assertStatus($read ? 200 : 403);
+            $this->getJson('/api/uploads/destinations')->assertStatus($manage ? 200 : 403);
+            $this->postJson('/api/uploads/' . $job->id . '/cancel')->assertStatus($manage ? 200 : 403);
+            $this->postJson('/api/uploads/' . $job->id . '/retry')->assertStatus($manage ? 200 : 403);
+            $this->postJson('/api/uploads/' . $job->id . '/push-now')->assertStatus($manage ? 422 : 403); // not a push job
+            $this->putJson('/api/uploads/' . $job->id . '/progress', ['bytes_done' => 1])->assertStatus($manage ? 200 : 403);
+        }
+    }
+
+    public function test_guests_are_rejected()
+    {
+        $this->getJson('/api/uploads')->assertStatus(401);
+        $this->getJson('/api/uploads/summary')->assertStatus(401);
+        $this->postJson('/api/uploads')->assertStatus(401);
+    }
+
+    /* ------------------------------------------------------------ branch scope */
+
+    public function test_branch_scoping_and_x_branch()
+    {
+        $this->job(['branch_id' => 1, 'file_name' => 'main.dcm']);
+        $this->job(['branch_id' => 2, 'file_name' => 'second.dcm']);
+
+        Sanctum::actingAs($this->user('SUPER_ADMIN'));
+        $this->getJson('/api/uploads')->assertJsonPath('meta.total', 2);
+        $this->getJson('/api/uploads', ['X-Branch' => '2'])->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.file_name', 'second.dcm');
+        $this->getJson('/api/uploads?branch=1')->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.file_name', 'main.dcm');
+
+        Sanctum::actingAs($this->user('ADMIN', 2)); // an admin of a non-main branch
+        $r = $this->getJson('/api/uploads?branch=1')->assertJsonPath('meta.total', 1); // the filter cannot widen the scope
+        $this->assertSame('second.dcm', $r->json('data.0.file_name'));
+        $this->getJson('/api/uploads/summary')->assertJsonPath('by_status.queued', 1);
+
+        Sanctum::actingAs($this->user('RADIOLOGIST', 1));
+        $this->getJson('/api/uploads')->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.file_name', 'main.dcm');
+
+        Sanctum::actingAs($this->user('ADMIN')); // admin without a branch = main branch admin = sees all
+        $this->getJson('/api/uploads')->assertJsonPath('meta.total', 2);
+    }
+
+    public function test_other_branch_job_cannot_be_touched()
+    {
+        $mainJob = $this->job(['branch_id' => 1]);
+        Sanctum::actingAs($this->user('ADMIN', 2)); // an admin of the second branch
+        $this->putJson('/api/uploads/' . $mainJob->id, ['status' => 'completed'])->assertStatus(404);
+        $this->postJson('/api/uploads/' . $mainJob->id . '/cancel')->assertStatus(404);
+        $this->postJson('/api/uploads/' . $mainJob->id . '/retry')->assertStatus(404);
+        $this->assertSame('queued', UploadJob::withoutGlobalScopes()->find($mainJob->id)->status);
+        // staff cannot start an upload for a request of another branch either
+        $req = $this->request(1);
+        $this->postJson('/api/uploads', ['request_id' => $req, 'destination' => 'server', 'files' => [['name' => 'a.dcm']]])->assertStatus(404);
+    }
+
+    /* ------------------------------------------------------------ list filters */
+
+    public function test_list_filters_and_search()
+    {
+        $r1 = $this->request(1, 'RQ-ALPHA');
+        $r2 = $this->request(1, 'RQ-BETA');
+        $a = $this->job(['file_name' => 'chest.dcm', 'scan_request_id' => $r1, 'destination' => 'gdrive']);
+        $b = $this->job(['file_name' => 'skull.jpg', 'scan_request_id' => $r2, 'destination' => 's3', 'kind' => 'push']);
+        UploadJobs::complete($b);
+        UploadJobs::fail($a, 'boom');
+        Sanctum::actingAs($this->user('ADMIN'));
+        $this->getJson('/api/uploads?status=failed')->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.file_name', 'chest.dcm');
+        $this->getJson('/api/uploads?status=completed')->assertJsonPath('meta.total', 1);
+        $this->getJson('/api/uploads?destination=s3')->assertJsonPath('data.0.file_name', 'skull.jpg');
+        $this->getJson('/api/uploads?kind=push')->assertJsonPath('meta.total', 1);
+        $this->getJson('/api/uploads?q=chest')->assertJsonPath('meta.total', 1);
+        $this->getJson('/api/uploads?q=BETA')->assertJsonPath('data.0.file_name', 'skull.jpg')->assertJsonPath('data.0.rq_num', 'RQ-BETA');
+        $this->getJson('/api/uploads?request=' . $r1)->assertJsonPath('meta.total', 1);
+        $this->getJson('/api/uploads?request=RQ-BETA')->assertJsonPath('meta.total', 1);
+        $this->getJson('/api/uploads?from=2999-01-01')->assertJsonPath('meta.total', 0);
+        $this->getJson('/api/uploads?from=2000-01-01&to=2999-01-01')->assertJsonPath('meta.total', 2);
+        $this->getJson('/api/uploads?per_page=5&page=1')->assertJsonPath('meta.per_page', 5);
+        $s = $this->getJson('/api/uploads/summary')->assertOk()->json();
+        $this->assertSame(1, $s['failed']);
+        $this->assertSame(1, $s['completed_today']);
+        $this->assertSame(1, $s['by_destination']['gdrive']['failed']);
+    }
+
+    /* ------------------------------------------------------------ state transitions */
+
+    public function test_browser_upload_lifecycle_and_progress_never_touches_the_synced_row()
+    {
+        Sanctum::actingAs($this->user('ADMIN'));
+        $req = $this->request();
+        $res = $this->postJson('/api/uploads', ['request_id' => $req, 'destination' => 'server', 'files' => [['name' => 'a.dcm', 'size' => 1000, 'type' => 'application/dicom']]])->assertStatus(201);
+        $id = $res->json('jobs.0.id');
+        $this->assertSame('queued', $res->json('jobs.0.status'));
+        $this->assertSame(1, $res->json('jobs.0.branch_id'));
+
+        $this->putJson("/api/uploads/$id", ['status' => 'uploading'])->assertOk()->assertJsonPath('job.status', 'uploading');
+        $updates = 0;
+        DB::listen(function ($q) use (&$updates) {
+            if (stripos($q->sql, 'update "upload_jobs"') === 0 || stripos($q->sql, 'update `upload_jobs`') === 0) $updates++;
+        });
+        for ($i = 1; $i <= 10; $i++) {
+            $this->putJson("/api/uploads/$id/progress", ['bytes_done' => $i * 50])->assertOk()->assertJsonPath('cancel', false);
+        }
+        $this->assertSame(0, $updates, 'progress must not write to the synced upload_jobs table');
+        $this->assertSame(50, (int) DB::table('upload_progress')->where('job_id', $id)->value('percent'));
+        $list = $this->getJson('/api/uploads')->json('data.0');
+        $this->assertSame(50, $list['percent']);
+        $this->assertTrue($list['live']);
+
+        $this->putJson("/api/uploads/$id", ['status' => 'completed', 'remote_ref' => 'abc'])->assertOk();
+        $j = UploadJob::find($id);
+        $this->assertSame('completed', $j->status);
+        $this->assertSame(100, $j->percent);
+        $this->assertNotNull($j->finished_at);
+        $this->assertSame(0, DB::table('upload_progress')->count(), 'progress row is dropped when the job ends');
+        // terminal stays terminal
+        $this->putJson("/api/uploads/$id", ['status' => 'failed', 'error' => 'late'])->assertOk();
+        $this->assertSame('completed', UploadJob::find($id)->status);
+    }
+
+    public function test_destination_must_be_offered_by_this_server()
+    {
+        Sanctum::actingAs($this->user('ADMIN'));
+        $req = $this->request();
+        $body = ['request_id' => $req, 'files' => [['name' => 'a.dcm', 'size' => 1]]];
+        $this->postJson('/api/uploads', $body + ['destination' => 'clinic'])->assertStatus(422); // cloud server has no clinic file server
+        $this->postJson('/api/uploads', $body + ['destination' => 's3'])->assertStatus(422);     // S3 not configured
+        $this->postJson('/api/uploads', $body + ['destination' => 'nonsense'])->assertStatus(422);
+        $this->postJson('/api/uploads', ['destination' => 'server'] + ['request_id' => 9999, 'files' => [['name' => 'a']]])->assertStatus(404);
+        $this->postJson('/api/uploads', $body + ['destination' => 'gdrive'])->assertStatus(201);
+    }
+
+    public function test_failed_job_retry_cancel_and_cancel_reaches_the_browser()
+    {
+        Sanctum::actingAs($this->user('ADMIN'));
+        $j = $this->job();
+        UploadJobs::start($j);
+        $this->putJson("/api/uploads/{$j->id}", ['status' => 'failed', 'error' => 'No connection.'])->assertOk();
+        $j->refresh();
+        $this->assertSame(['failed', 1, 'No connection.'], [$j->status, $j->attempts, $j->last_error]);
+
+        $this->postJson("/api/uploads/{$j->id}/retry")->assertOk()->assertJsonPath('job.status', 'queued')->assertJsonPath('job.attempts', 2);
+        $this->putJson("/api/uploads/{$j->id}", ['status' => 'uploading'])->assertOk();
+        $this->postJson("/api/uploads/{$j->id}/cancel")->assertOk()->assertJsonPath('job.status', 'canceled');
+        // the page still sending is told to stop and cannot bring the job back
+        $this->putJson("/api/uploads/{$j->id}/progress", ['bytes_done' => 10])->assertOk()->assertJsonPath('cancel', true);
+        $this->putJson("/api/uploads/{$j->id}", ['status' => 'uploading'])->assertOk()->assertJsonPath('canceled', true);
+        $this->assertSame('canceled', UploadJob::find($j->id)->status);
+        $this->postJson("/api/uploads/{$j->id}/cancel")->assertStatus(409); // already finished
+        $this->postJson("/api/uploads/{$j->id}/retry")->assertOk();           // a canceled one can be started again
+        $this->postJson("/api/uploads/{$j->id}/retry")->assertOk();           // queued: harmless
+        $this->putJson("/api/uploads/{$j->id}", ['status' => 'completed'])->assertOk();
+        $this->postJson("/api/uploads/{$j->id}/retry")->assertStatus(409);     // completed cannot be retried
+    }
+
+    public function test_stale_browser_upload_is_failed_not_left_running()
+    {
+        $j = $this->job();
+        UploadJobs::start($j);
+        DB::table('upload_jobs')->where('id', $j->id)->update(['updated_at' => now()->subMinutes(10)]);
+        DB::table('upload_progress')->where('job_id', $j->id)->update(['updated_at' => now()->subMinutes(10)]);
+        UploadJobs::reapStale(true);
+        $j->refresh();
+        $this->assertSame('failed', $j->status);
+        $this->assertStringContainsString('interrupted', $j->last_error);
+    }
+
+    /* ------------------------------------------------------------ destinations */
+
+    public function test_destinations_on_the_cloud_server()
+    {
+        Sanctum::actingAs($this->user('ADMIN'));
+        config(['filesystems.disks.s3.key' => null, 'services.google_drive.client_id' => null]);
+        $r = $this->getJson('/api/uploads/destinations')->assertOk();
+        $this->assertSame(['gdrive', 'server'], array_column($r->json('save_to'), 'value')); // default driver is Drive
+        $this->assertSame('gdrive', $r->json('default_save_to'));
+        $this->assertSame([], $r->json('copy_to'));
+        config(['filesystems.disks.s3' => ['key' => 'k', 'secret' => 's', 'region' => 'r', 'bucket' => 'b'] + config('filesystems.disks.s3', [])]);
+        \App\Services\ScanFileStorage::setDriver('s3');
+        $r = $this->getJson('/api/uploads/destinations')->assertOk();
+        $this->assertSame(['s3', 'server'], array_column($r->json('save_to'), 'value')); // Drive only when it is set up or in use
+        $this->assertSame('s3', $r->json('default_save_to'));
+        config(['services.google_drive.client_id' => 'abc.apps.googleusercontent.com']);
+        $this->assertSame(['gdrive', 's3', 'server'], array_column($this->getJson('/api/uploads/destinations')->json('save_to'), 'value'));
+    }
+
+    public function test_destinations_on_a_clinic_server()
+    {
+        $this->asClinic();
+        config(['sync.files.gdrive_credentials' => null]);
+        Http::fake(['cloud.test/*' => Http::response(['success' => true, 's3' => false, 'server' => true, 'driver' => 'server'])]);
+        Sanctum::actingAs($this->user('ADMIN'));
+        $r = $this->getJson('/api/uploads/destinations')->assertOk();
+        $this->assertSame(['clinic'], array_column($r->json('save_to'), 'value'));
+        $this->assertSame(['none', 'server'], array_column($r->json('copy_to'), 'value')); // no Drive account, cloud has no S3
+        $this->assertSame('none', $r->json('default_copy_to'));
+        // remembered default
+        $this->putJson('/api/clinic-files/default', ['target' => 'server'])->assertOk()->assertJsonPath('default_target', 'server');
+        $this->assertSame('server', $this->getJson('/api/uploads/destinations')->json('default_copy_to'));
+        $this->putJson('/api/clinic-files/default', ['target' => 'none'])->assertOk()->assertJsonPath('default_target', null);
+        // internet gone: the last answer is remembered, and the page still gets its choices
+        Cache::forget('sync_cloud_dests');
+        Http::fake(['cloud.test/*' => function () { throw new ConnectionException('offline'); }]);
+        $r = $this->getJson('/api/uploads/destinations')->assertOk();
+        $this->assertFalse($r->json('cloud_checked'));
+        $this->assertContains('server', array_column($r->json('copy_to'), 'value'));
+    }
+
+    /* ------------------------------------------------------------ per-upload storage (presign/save) */
+
+    public function test_presign_accepts_a_storage_that_differs_from_the_global_driver()
+    {
+        Sanctum::actingAs($this->user('ADMIN'));
+        $req = $this->request();
+        $files = [['name' => 'a.dcm', 'type' => 'application/dicom']];
+        // global driver is Google Drive: the old call still refuses, the explicit one works
+        $this->postJson('/api/results/upload/presign', ['request_id' => $req, 'files' => $files])->assertStatus(409);
+        $r = $this->postJson('/api/results/upload/presign', ['request_id' => $req, 'storage' => 'server', 'files' => $files])->assertOk();
+        $this->assertSame('server', $r->json('storage'));
+        $this->assertTrue($r->json('files.0.chunked'));
+        $this->postJson('/api/results/upload/presign', ['request_id' => $req, 'storage' => 's3', 'files' => $files])->assertStatus(409); // S3 not configured
+        $this->postJson('/api/results/upload/presign', ['request_id' => $req, 'storage' => 'gdrive', 'files' => $files])->assertStatus(422);
+    }
+
+    public function test_save_links_the_job_to_the_result_and_finishes_it()
+    {
+        Sanctum::actingAs($this->user('ADMIN'));
+        $req = $this->request();
+        $key = 'scan-results/' . $req . '/abc-a.dcm';
+        $path = \App\Services\ScanFileStorage::gateway()->path($key);
+        mkdir(dirname($path), 0777, true);
+        file_put_contents($path, 'DATA');
+        $job = $this->job(['scan_request_id' => $req, 'destination' => 'server', 'size' => 4]);
+        UploadJobs::start($job);
+        $this->postJson('/api/results/upload/save', ['request_id' => $req, 'storage' => 'server', 'files' => [['key' => $key, 'name' => 'a.dcm', 'job_id' => $job->id]]])->assertStatus(201);
+        $job->refresh();
+        $row = ScanResults::where('request_id', $req)->first();
+        $this->assertSame(['completed', 100, $row->id, $key], [$job->status, $job->percent, $job->scan_result_id, $job->remote_ref]);
+        $this->assertSame('server', $row->storage);
+    }
+
+    public function test_save_on_a_clinic_queues_the_cloud_copy_for_the_chosen_target()
+    {
+        $this->asClinic();
+        Sanctum::actingAs($this->user('ADMIN'));
+        $req = $this->request();
+        $key = 'scan-results/' . $req . '/abc-a.dcm';
+        $path = \App\Services\ScanFileStorage::gateway()->path($key);
+        mkdir(dirname($path), 0777, true);
+        file_put_contents($path, 'DATA');
+        $job = $this->job(['scan_request_id' => $req, 'destination' => 'clinic', 'size' => 4]);
+        $this->postJson('/api/results/upload/save', ['request_id' => $req, 'storage' => 'server', 'push_target' => 's3', 'files' => [['key' => $key, 'name' => 'a.dcm', 'job_id' => $job->id]]])->assertStatus(201);
+        $row = ScanResults::where('request_id', $req)->first();
+        $this->assertSame(['clinic', 's3', 1], [$row->storage, $row->push_target, (int) $row->push_to_cloud]);
+        $push = UploadJob::where('kind', 'push')->first();
+        $this->assertSame([$row->id, 's3', 'queued', 'clinic'], [$push->scan_result_id, $push->destination, $push->status, $push->origin]);
+        $this->assertSame('completed', $job->refresh()->status);
+
+        // "do not copy" leaves no push job
+        $key2 = 'scan-results/' . $req . '/def-b.dcm';
+        file_put_contents(\App\Services\ScanFileStorage::gateway()->path($key2), 'DATA');
+        $this->postJson('/api/results/upload/save', ['request_id' => $req, 'storage' => 'server', 'push_target' => 'none', 'files' => [['key' => $key2, 'name' => 'b.dcm']]])->assertStatus(201);
+        $row2 = ScanResults::where('request_id', $req)->where('file_name', 'b.dcm')->first();
+        $this->assertSame([null, 0], [$row2->push_target, (int) $row2->push_to_cloud]);
+        $this->assertSame(1, UploadJob::where('kind', 'push')->count());
+        // the old boolean still works
+        $key3 = 'scan-results/' . $req . '/ghi-c.dcm';
+        file_put_contents(\App\Services\ScanFileStorage::gateway()->path($key3), 'DATA');
+        $this->postJson('/api/results/upload/save', ['request_id' => $req, 'storage' => 'server', 'push_to_cloud' => true, 'files' => [['key' => $key3, 'name' => 'c.dcm']]])->assertStatus(201);
+        $row3 = ScanResults::where('request_id', $req)->where('file_name', 'c.dcm')->first();
+        $this->assertSame(1, (int) $row3->push_to_cloud);
+        $this->assertSame('cloud', $row3->push_target); // legacy: wherever the online server keeps files
+    }
+
+    /* ------------------------------------------------------------ FilePusher */
+
+    private function fakeCloud(string $storage = 'server', bool $chunked = true)
+    {
+        Http::swap(new \Illuminate\Http\Client\Factory()); // drop earlier fakes: the first matching one would win
+        Http::fake([
+            'cloud.test/api/sync/files/presign' => Http::response(['success' => true, 'storage' => $storage, 'key' => 'scan-results/1/k.dcm', 'url' => 'http://cloud.test/put', 'chunked' => $chunked]),
+            'cloud.test/put*' => Http::response('', 200),
+            'cloud.test/api/sync/files/complete' => Http::response(['success' => true]),
+        ]);
+    }
+
+    public function test_push_goes_to_the_files_own_target_and_completes_the_job()
+    {
+        $row = $this->clinicFile(['push_target' => 'server']);
+        $this->fakeCloud('server');
+        $r = (new FilePusher())->run();
+        $this->assertSame(1, $r['pushed']);
+        $row->refresh();
+        $this->assertNotNull($row->pushed_at);
+        $job = UploadJob::where('kind', 'push')->first();
+        $this->assertSame(['completed', 100, 'server', 4096], [$job->status, $job->percent, $job->destination, (int) $job->bytes_done]);
+        Http::assertSent(function ($req) {
+            return str_ends_with($req->url(), '/presign') && $req['storage'] === 'server';
+        });
+    }
+
+    public function test_push_to_s3_uses_a_single_signed_put()
+    {
+        $this->clinicFile(['push_target' => 's3']);
+        $this->fakeCloud('s3', false);
+        $this->assertSame(1, (new FilePusher())->run()['pushed']);
+        Http::assertSent(function ($req) {
+            return str_ends_with($req->url(), '/presign') && $req['storage'] === 's3';
+        });
+        $this->assertSame('s3', UploadJob::where('kind', 'push')->value('destination'));
+    }
+
+    public function test_legacy_boolean_without_a_target_still_pushes_the_old_way()
+    {
+        $this->clinicFile(['push_target' => null, 'push_to_cloud' => 1]);
+        $this->fakeCloud('s3', false); // the online server decides
+        $this->assertSame(1, (new FilePusher())->run()['pushed']);
+        Http::assertSent(function ($req) {
+            return str_ends_with($req->url(), '/presign') && !isset($req['storage']);
+        });
+        $this->assertSame('s3', UploadJob::where('kind', 'push')->value('destination')); // set to where it really went
+    }
+
+    public function test_offline_push_waits_with_backoff_then_succeeds_and_never_loses_the_file()
+    {
+        $row = $this->clinicFile();
+        $path = \App\Services\ScanFileStorage::gateway()->path($row->clinic_key);
+        Http::fake(['cloud.test/*' => function () { throw new ConnectionException('cURL error 6: could not resolve host'); }]);
+        $r = (new FilePusher())->run();
+        $this->assertSame(1, $r['waiting']);
+        $job = UploadJob::where('kind', 'push')->first();
+        $this->assertSame('waiting_network', $job->status);
+        $this->assertSame(1, $job->attempts);
+        $this->assertTrue($job->next_attempt_at->isFuture());
+        $this->assertNull($row->refresh()->pushed_at);
+        $this->assertFileExists($path);
+
+        // not due yet: nothing is tried
+        $this->assertSame(['pushed' => 0, 'failed' => 0, 'waiting' => 0, 'canceled' => 0], (new FilePusher())->run());
+        // later, the internet is back
+        $this->travel(5)->minutes();
+        $this->fakeCloud();
+        $this->assertSame(1, (new FilePusher())->run()['pushed']);
+        $this->assertSame('completed', $job->refresh()->status);
+        $this->assertSame(1, UploadJob::where('kind', 'push')->count(), 'one job, not one per attempt');
+        $this->assertNotNull($row->refresh()->pushed_at);
+    }
+
+    public function test_rejected_push_fails_with_retry_time_and_gives_up_after_max_attempts()
+    {
+        config(['sync.files.max_attempts' => 2]);
+        $row = $this->clinicFile();
+        Http::fake(['cloud.test/*' => Http::response(['message' => 'The online storage is not configured.'], 409)]);
+        $this->assertSame(1, (new FilePusher())->run()['failed']);
+        $job = UploadJob::where('kind', 'push')->first();
+        $this->assertSame('failed', $job->status);
+        $this->assertNotNull($job->next_attempt_at);
+        $this->assertStringContainsString('not configured', $job->last_error);
+        $this->travel(5)->minutes();
+        $this->assertSame(1, (new FilePusher())->run()['failed']);
+        $job->refresh();
+        $this->assertSame(2, $job->attempts);
+        $this->assertNull($job->next_attempt_at, 'after max attempts the file waits for a manual retry');
+        $this->travel(2)->days();
+        $this->assertSame(0, (new FilePusher())->run()['failed']);
+        $this->assertNotNull($row->refresh()->clinic_key); // the file is still safe at the clinic
+    }
+
+    public function test_manual_retry_and_push_now_on_the_clinic_and_cloud_refusal()
+    {
+        $row = $this->clinicFile();
+        Http::fake(['cloud.test/*' => Http::response(['message' => 'nope'], 500)]);
+        (new FilePusher())->run();
+        $job = UploadJob::where('kind', 'push')->first();
+        Sanctum::actingAs($this->user('ADMIN'));
+        $this->fakeCloud();
+        $this->postJson("/api/uploads/{$job->id}/push-now")->assertOk()->assertJsonPath('job.status', 'completed')->assertJsonPath('result.pushed', 1);
+        $this->postJson("/api/uploads/{$job->id}/push-now")->assertStatus(409); // already online
+        $this->assertNotNull($row->refresh()->pushed_at);
+
+        // a job that was created on the clinic is only steerable there: the cloud server refuses
+        $this->asCloud();
+        $remote = $this->job(['kind' => 'push', 'origin' => 'clinic', 'destination' => 'gdrive']);
+        $this->postJson("/api/uploads/{$remote->id}/retry")->assertStatus(409);
+        $this->postJson("/api/uploads/{$remote->id}/cancel")->assertStatus(409);
+        $this->postJson("/api/uploads/{$remote->id}/push-now")->assertStatus(409);
+    }
+
+    private function asCloud(): void
+    {
+        config(['sync.enabled' => true, 'sync.role' => 'cloud']);
+    }
+
+    public function test_cancel_stops_a_waiting_push_for_good_and_toggle_can_bring_it_back()
+    {
+        $row = $this->clinicFile();
+        (new FilePusher())->ensureJobs();
+        $job = UploadJob::where('kind', 'push')->first();
+        Sanctum::actingAs($this->user('ADMIN'));
+        $this->postJson("/api/uploads/{$job->id}/cancel")->assertOk()->assertJsonPath('job.status', 'canceled');
+        $row->refresh();
+        $this->assertSame([0, null], [(int) $row->push_to_cloud, $row->push_target]);
+        Http::fake();
+        $this->assertSame(0, (new FilePusher())->run()['pushed']);
+        Http::assertNothingSent();
+        // per-file switch with a target: a fresh job
+        $this->putJson("/api/clinic-files/{$row->id}/push", ['target' => 'gdrive'])->assertOk()->assertJsonPath('push_target', 'gdrive');
+        $this->assertSame(2, UploadJob::where('kind', 'push')->count());
+        $this->assertSame('queued', UploadJob::where('kind', 'push')->orderByDesc('id')->value('status'));
+        // old clients: push=false cancels again
+        $this->putJson("/api/clinic-files/{$row->id}/push", ['push' => false])->assertOk()->assertJsonPath('push_to_cloud', false);
+        $this->assertSame('canceled', UploadJob::where('kind', 'push')->orderByDesc('id')->value('status'));
+    }
+
+    public function test_offline_marks_waiting_jobs_waiting_for_internet_once()
+    {
+        $this->clinicFile();
+        $p = new FilePusher();
+        $p->ensureJobs();
+        $this->assertSame(1, $p->markWaitingForNetwork());
+        $this->assertSame(0, $p->markWaitingForNetwork(), 'no second write while it is already waiting');
+        $this->assertSame('waiting_network', UploadJob::where('kind', 'push')->value('status'));
+    }
+
+    public function test_google_drive_push_does_not_upload_twice_when_the_complete_step_fails()
+    {
+        $pem = file_get_contents(__DIR__ . '/fixtures/throwaway_test_rsa.pem'); // a key made only for this test, trusted by nothing
+        $creds = $this->root . '/sa.json';
+        file_put_contents($creds, json_encode(['client_email' => 'x@y.iam', 'private_key' => $pem]));
+        config(['sync.files.gdrive_credentials' => $creds, 'sync.files.gdrive_folder' => 'FOLDER']);
+        $this->clinicFile(['push_target' => 'gdrive']);
+        $uploads = 0;
+        $completeUp = false;
+        Http::fake([
+            'oauth2.googleapis.com/*' => Http::response(['access_token' => 't', 'expires_in' => 3600]),
+            'www.googleapis.com/upload/drive/v3/files*' => Http::response('', 200, ['Location' => 'https://upload.google.test/session']),
+            'upload.google.test/*' => function () use (&$uploads) { $uploads++; return Http::response(['id' => 'DRIVEID'], 200); },
+            'cloud.test/api/sync/files/complete' => function () use (&$completeUp) {
+                return $completeUp ? Http::response(['success' => true]) : throw new ConnectionException('offline');
+            },
+        ]);
+        $this->assertSame(1, (new FilePusher())->run()['waiting']);
+        $job = UploadJob::where('kind', 'push')->first();
+        $this->assertSame('DRIVEID', $job->remote_ref);
+        $this->travel(5)->minutes();
+        $completeUp = true;
+        $this->assertSame(1, (new FilePusher())->run()['pushed']);
+        $this->assertSame(1, $uploads, 'the Drive copy is made once');
+        $this->assertSame('gdrive', $job->refresh()->destination);
+    }
+
+    public function test_cloud_side_presign_honours_the_requested_storage()
+    {
+        $this->asCloud();
+        config(['sync.secret' => str_repeat('s', 40)]);
+        DB::table('scan_results')->insert(['request_id' => $this->request(), 'file_name' => 'a.dcm', 'uuid' => 'U-1', 'file_id' => 'x']);
+        $post = function (string $path, array $body) {
+            $json = json_encode($body);
+            $t = (string) time();
+            return $this->call('POST', '/api/sync/files/' . $path, [], [], [], [
+                'HTTP_X-Sync-Time' => $t, 'HTTP_X-Sync-Signature' => \App\Sync\Signature::make(str_repeat('s', 40), $t, $json),
+                'CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json',
+            ], $json);
+        };
+        $post('presign', ['uuid' => 'U-1', 'name' => 'a.dcm', 'storage' => 'server'])->assertOk()->assertJsonPath('storage', 'server');
+        $post('presign', ['uuid' => 'U-1', 'name' => 'a.dcm', 'storage' => 's3'])->assertStatus(409);       // not configured online
+        $post('presign', ['uuid' => 'U-1', 'name' => 'a.dcm'])->assertStatus(409);                          // old way: global driver is Drive
+        $post('presign', ['uuid' => 'U-1', 'name' => 'a.dcm', 'storage' => 'gdrive'])->assertStatus(422);
+        $d = $post('destinations', [])->assertOk();
+        $this->assertSame([false, true], [$d->json('s3'), $d->json('server')]);
+        $this->call('POST', '/api/sync/files/destinations')->assertStatus(401); // unsigned
+    }
+}

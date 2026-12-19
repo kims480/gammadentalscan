@@ -24,6 +24,7 @@ return [
         'gdrive_credentials' => env('SYNC_GDRIVE_CREDENTIALS'), // path to the service-account JSON
         'gdrive_folder' => env('SYNC_GDRIVE_FOLDER'),
         'chunk' => 5 * 1024 * 1024,
+        'max_attempts' => 10, // automatic push retries (back-off 1, 2, 4... up to 30 min) before the file waits for a manual retry
     ],
     // Which branch a row belongs to, for a clinic that serves one branch: 'self' = its own branch_id, [fk, parent table] =
     // follows its request, 'transfer' = branch_transfers. Tables not listed are shared by every branch.
@@ -38,6 +39,7 @@ return [
         'ratings' => ['request_id', 'scan_requests'],
         'points' => ['request_id', 'scan_requests'],
         'dicom_instances' => ['request_id', 'scan_requests'],
+        'upload_jobs' => 'self',
         'branch_transfers' => 'transfer',
     ],
     'tables' => [
@@ -55,9 +57,11 @@ return [
         // the online server decides these, so a later clinic edit of the same row cannot point it back at the clinic.
         'scan_results' => [
             'fks' => ['request_id' => 'scan_requests', 'uploaded_by' => 'users'],
-            'local' => ['clinic_key', 'push_to_cloud', 'pushed_at', 'push_error'],
+            'local' => ['clinic_key', 'push_to_cloud', 'pushed_at', 'push_error', 'push_target'],
             'cloud_owned' => ['storage', 's3_key', 'size', 'file_id', 'folder_id'],
         ],
+        // Upload monitor: one row per transfer, written on state changes only (live progress is in upload_progress, never synced)
+        'upload_jobs' => ['fks' => ['scan_request_id' => 'scan_requests', 'scan_result_id' => 'scan_results', 'created_by' => 'users', 'branch_id' => 'branches']],
         'scan_status' => ['fks' => ['scan_request_id' => 'scan_requests', 'Action_by' => 'users']],
         'patient_documents' => ['fks' => ['patient_id' => 'patients', 'uploaded_by' => 'users']],
         'insurers' => ['fks' => []],
