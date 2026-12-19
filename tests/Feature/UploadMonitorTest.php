@@ -139,6 +139,7 @@ class UploadMonitorTest extends TestCase
         });
         // the migration under test, on SQLite (it skips the MySQL-only triggers)
         (include database_path('migrations/2026_12_23_000001_create_upload_jobs.php'))->up();
+        (include database_path('migrations/2026_12_24_000001_create_file_events.php'))->up();
     }
 
     /* ------------------------------------------------------------ helpers */
@@ -688,5 +689,164 @@ class UploadMonitorTest extends TestCase
         $d = $post('destinations', [])->assertOk();
         $this->assertSame([false, true], [$d->json('s3'), $d->json('server')]);
         $this->call('POST', '/api/sync/files/destinations')->assertStatus(401); // unsigned
+    }
+
+    /* ------------------------------------------------------------ file activity log + storage files */
+
+    private function logEvents($jobId = null): array
+    {
+        $q = \App\Models\FileEvent::withoutGlobalScopes()->orderBy('id');
+        if ($jobId) $q->where('upload_job_id', $jobId);
+        return $q->pluck('event')->all();
+    }
+
+    public function test_every_state_change_of_a_transfer_is_logged_with_the_person()
+    {
+        $admin = $this->user('ADMIN');
+        Sanctum::actingAs($admin);
+        $req = $this->request();
+        $j = $this->job(['scan_request_id' => $req]);
+        UploadJobs::start($j);
+        UploadJobs::waitForNetwork($j, 'Paused on the computer that started it.');
+        UploadJobs::start($j);
+        UploadJobs::waitForNetwork($j, 'Connection lost. Trying again automatically.');
+        UploadJobs::start($j);
+        UploadJobs::fail($j, 'No connection.');
+        UploadJobs::requeue($j);
+        UploadJobs::start($j);
+        UploadJobs::complete($j);
+        $this->assertSame(
+            ['upload_created', 'upload_started', 'upload_paused', 'upload_resumed', 'upload_waiting', 'upload_resumed', 'upload_failed', 'upload_retried', 'upload_resumed', 'upload_completed'],
+            $this->logEvents($j->id)
+        );
+        $e = \App\Models\FileEvent::withoutGlobalScopes()->where('event', 'upload_failed')->first();
+        $this->assertSame([$admin->id, 'No connection.', 'a.dcm', 'server', $req], [(int) $e->user_id, $e->detail, $e->file_name, $e->storage, (int) $e->request_id]);
+        $n = count($this->logEvents());
+        UploadJobs::complete($j); // the same state again writes nothing
+        $this->assertCount($n, $this->logEvents());
+    }
+
+    public function test_file_log_endpoint_filters_roles_and_branches()
+    {
+        $r1 = $this->request(1, 'RQ-ONE');
+        $r2 = $this->request(2, 'RQ-TWO');
+        Sanctum::actingAs($this->user('SUPER_ADMIN'));
+        $a = $this->job(['scan_request_id' => $r1, 'file_name' => 'one.dcm']);
+        $this->job(['scan_request_id' => $r2, 'file_name' => 'two.dcm', 'branch_id' => 2]);
+        UploadJobs::start($a);
+        UploadJobs::fail($a, 'boom');
+        $this->getJson('/api/file-log?per_page=100')->assertOk()->assertJsonPath('meta.total', 4);
+        $this->getJson('/api/file-log?request=RQ-ONE')->assertOk()->assertJsonPath('meta.total', 3);
+        $this->getJson('/api/file-log?event=upload_failed')->assertOk()->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.detail', 'boom')->assertJsonPath('data.0.rq_num', 'RQ-ONE')->assertJsonPath('data.0.label', 'Upload failed');
+        $this->getJson('/api/file-log?q=two.dcm')->assertOk()->assertJsonPath('meta.total', 1);
+        $this->getJson('/api/file-log?group=uploads&job=' . $a->id)->assertOk()->assertJsonPath('meta.total', 3);
+        Sanctum::actingAs($this->user('ADMIN', 2)); // a branch admin sees only the branch
+        $rows = $this->getJson('/api/file-log?per_page=100')->assertOk()->json('data');
+        $this->assertNotEmpty($rows);
+        foreach ($rows as $row) $this->assertSame('RQ-TWO', $row['rq_num']);
+        Sanctum::actingAs($this->user('RADIOLOGIST', 1));
+        $this->getJson('/api/file-log')->assertStatus(403);
+        Sanctum::actingAs($this->user('DOCTOR'));
+        $this->getJson('/api/file-log')->assertStatus(403);
+    }
+
+    public function test_presign_remembers_the_key_on_the_job_and_reuses_it_to_resume()
+    {
+        Sanctum::actingAs($this->user('ADMIN'));
+        $req = $this->request();
+        $j = $this->job(['scan_request_id' => $req, 'file_name' => 'big.dcm']);
+        $body = ['request_id' => $req, 'storage' => 'server', 'job_id' => $j->id, 'files' => [['name' => 'big.dcm']]];
+        $first = $this->postJson('/api/results/upload/presign', $body)->assertOk()->json('files.0');
+        $this->assertFalse($first['resumed']);
+        $this->assertSame($first['key'], $j->refresh()->remote_ref);
+        $again = $this->postJson('/api/results/upload/presign', $body + ['resume' => true])->assertOk()->json('files.0');
+        $this->assertTrue($again['resumed']);
+        $this->assertSame($first['key'], $again['key']);
+        // without resume it is a new file; a job of another request is never used
+        $fresh = $this->postJson('/api/results/upload/presign', $body)->assertOk()->json('files.0');
+        $this->assertNotSame($first['key'], $fresh['key']);
+        $other = $this->job(['scan_request_id' => $this->request(1, 'RQ-X')]);
+        $this->postJson('/api/results/upload/presign', ['job_id' => $other->id, 'resume' => true] + $body)->assertOk();
+        $this->assertNull($other->refresh()->remote_ref);
+    }
+
+    private function storedResult(int $req, string $name, ?string $content, ?int $dbSize = null, string $storage = 'server'): ScanResults
+    {
+        $key = 'scan-results/' . $req . '/' . $name;
+        if ($content !== null) {
+            $path = \App\Services\ScanFileStorage::gateway()->path($key);
+            @mkdir(dirname($path), 0777, true);
+            file_put_contents($path, $content);
+        }
+        return ScanResults::create([
+            'request_id' => $req, 'file_name' => $name, 'file_ext' => pathinfo($name, PATHINFO_EXTENSION), 'storage' => $storage,
+            's3_key' => $key, 'size' => $dbSize ?? strlen((string) $content), 'file_id' => 'f:' . uniqid(),
+        ]);
+    }
+
+    public function test_storage_check_finds_missing_wrong_size_unknown_and_unfinished_files()
+    {
+        $req = $this->request();
+        $this->storedResult($req, 'ok.jpg', str_repeat('a', 100));
+        $bad = $this->storedResult($req, 'bad.jpg', str_repeat('b', 50), 999);
+        $gone = $this->storedResult($req, 'gone.jpg', null, 3);
+        $dir = dirname(\App\Services\ScanFileStorage::gateway()->path('scan-results/' . $req . '/x'));
+        file_put_contents($dir . '/stranger.bin', 'nobody');
+        foreach (['old.dcm.part' => 10 * 86400, 'live.dcm.part' => 10 * 86400, 'fresh.dcm.part' => 0] as $name => $age) {
+            file_put_contents($dir . '/' . $name, str_repeat('p', 10));
+            touch($dir . '/' . $name, time() - $age);
+        }
+        $this->job(['scan_request_id' => $req, 'remote_ref' => 'scan-results/' . $req . '/live.dcm']); // a running upload owns live.dcm.part
+
+        Sanctum::actingAs($this->user('ADMIN', 2)); // only the main branch / owners may check the whole storage
+        $this->postJson('/api/storage-files/check', ['storage' => 'server'])->assertStatus(403);
+
+        Sanctum::actingAs($this->user('SUPER_ADMIN'));
+        $r = $this->postJson('/api/storage-files/check', ['storage' => 'server'])->assertOk();
+        $r->assertJsonPath('summary.ok', 1)->assertJsonPath('summary.missing', 1)->assertJsonPath('summary.mismatch', 1)
+            ->assertJsonPath('summary.orphans', 1)->assertJsonPath('summary.partials', 3)->assertJsonPath('summary.listed', true);
+        $this->assertSame($gone->id, $r->json('missing.0.id'));
+        $this->assertSame([$bad->id, 999, 50], [$r->json('mismatch.0.id'), $r->json('mismatch.0.expected'), $r->json('mismatch.0.found')]);
+        $this->assertStringEndsWith('stranger.bin', $r->json('orphans.0.key'));
+        $live = collect($r->json('partials'))->firstWhere('key', 'scan-results/' . $req . '/live.dcm.part');
+        $this->assertTrue($live['active']);
+
+        // the page lists files with what the check found
+        $list = $this->getJson('/api/storage-files?storage=server&per_page=10')->assertOk()->assertJsonPath('meta.total', 3)->json('data');
+        $states = collect($list)->pluck('state', 'file_name')->all();
+        ksort($states);
+        $this->assertSame(['bad.jpg' => 'size', 'gone.jpg' => 'missing', 'ok.jpg' => 'ok'], $states);
+        $this->getJson('/api/storage-files?storage=server&state=missing')->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.file_name', 'gone.jpg');
+        $sum = collect($this->getJson('/api/storage-files/summary')->assertOk()->json('storages'))->keyBy('storage');
+        $this->assertSame(3, $sum['server']['files']);
+        $this->assertSame(1, $sum['server']['check']['missing']);
+
+        // clean up: only owners; an old unfinished upload goes, the running one and the fresh one stay
+        Sanctum::actingAs($this->user('ADMIN'));
+        $this->postJson('/api/storage-files/clean-partials', ['days' => 7])->assertStatus(403);
+        Sanctum::actingAs($this->user('DEVELOPER'));
+        $this->postJson('/api/storage-files/clean-partials', ['days' => 7])->assertOk()->assertJsonPath('removed', 1);
+        $this->assertFileDoesNotExist($dir . '/old.dcm.part');
+        $this->assertFileExists($dir . '/live.dcm.part');
+        $this->assertFileExists($dir . '/fresh.dcm.part');
+        $this->assertSame(['storage_checked', 'partials_removed'], \App\Models\FileEvent::withoutGlobalScopes()->whereIn('event', ['storage_checked', 'partials_removed'])->orderBy('id')->pluck('event')->all());
+    }
+
+    public function test_storage_files_list_is_limited_to_the_branch_and_to_the_chosen_storage()
+    {
+        $r1 = $this->request(1, 'RQ-A');
+        $r2 = $this->request(2, 'RQ-B');
+        $this->storedResult($r1, 'main.jpg', 'm');
+        $this->storedResult($r2, 'second.jpg', 's');
+        $this->storedResult($r2, 'cloud.jpg', null, 5, 's3');
+        Sanctum::actingAs($this->user('ADMIN', 2));
+        $this->getJson('/api/storage-files?storage=server')->assertOk()->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.file_name', 'second.jpg')->assertJsonPath('data.0.rq_num', 'RQ-B');
+        $this->getJson('/api/storage-files?storage=s3')->assertOk()->assertJsonPath('meta.total', 1);
+        $this->getJson('/api/storage-files?storage=nope')->assertStatus(422);
+        Sanctum::actingAs($this->user('SUPER_ADMIN'));
+        $this->getJson('/api/storage-files?storage=server')->assertOk()->assertJsonPath('meta.total', 2);
+        Sanctum::actingAs($this->user('DOCTOR'));
+        $this->getJson('/api/storage-files?storage=server')->assertStatus(403);
     }
 }

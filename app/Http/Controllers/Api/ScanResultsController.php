@@ -75,6 +75,7 @@ class ScanResultsController extends Controller
                     'comment' => mb_substr((string) $request->comment, 0, 100),
                 ]
             );
+            if ($saved->wasRecentlyCreated) \App\Services\FileLog::result('file_saved', $saved, 'Linked from Google Drive');
             // the upload monitor knows this Drive file: tie the job to the result row
             \App\Models\UploadJob::where('scan_request_id', (int) $request->request_id)->where('remote_ref', $item['id'])->whereNull('scan_result_id')
                 ->get()->each(function ($j) use ($saved) {
@@ -285,6 +286,7 @@ class ScanResultsController extends Controller
         $result = ScanResults::find($id);
 
         $result->delete();
+        \App\Services\FileLog::result('file_deleted', $result, 'Removed from the request (the stored file is kept)');
 
         //ScanResults::destroy(1); //it can delete the record directly instead of calling then delete
     }
@@ -301,6 +303,7 @@ class ScanResultsController extends Controller
         $result = ScanResults::find($id);
 
         $result->forceDelete();
+        \App\Services\FileLog::result('file_purged', $result, 'Record deleted for good');
 
         // You may also use the forceDelete method when building Eloquent relationship queries:
 

@@ -28,7 +28,7 @@ class UploadJobs
     public static function create(array $a): UploadJob
     {
         $user = \App\Branches\BranchContext::user();
-        return UploadJob::create($a + [
+        $job = UploadJob::create($a + [
             'kind' => 'upload',
             'status' => 'queued',
             'origin' => self::origin(),
@@ -37,6 +37,8 @@ class UploadJobs
             'bytes_done' => 0,
             'percent' => 0,
         ]);
+        \App\Services\FileLog::job($job, null, 'queued');
+        return $job;
     }
 
     /**
@@ -46,6 +48,7 @@ class UploadJobs
     public static function transition(UploadJob $j, string $status, array $extra = []): UploadJob
     {
         $now = now();
+        $from = $j->status;
         $set = ['status' => $status] + $extra;
         if ($status === 'uploading') {
             if (!$j->started_at || in_array($j->status, ['failed', 'canceled', 'completed'], true)) $set['started_at'] = $now;
@@ -62,6 +65,7 @@ class UploadJobs
         }
         $j->fill($set);
         if ($j->isDirty()) $j->save();
+        if ($from !== $status) FileLog::job($j, $from, $status); // every state change is on the record, whoever caused it
         if (!$j->isActive()) {
             DB::table('upload_progress')->where('job_id', $j->id)->delete();
         } elseif ($status === 'uploading') {

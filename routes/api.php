@@ -106,6 +106,13 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/uploads/{id}/retry', 'Api\UploadsController@retry')->whereNumber('id');
     Route::post('/uploads/{id}/cancel', 'Api\UploadsController@cancel')->whereNumber('id');
     Route::post('/uploads/{id}/push-now', 'Api\UploadsController@pushNow')->whereNumber('id');
+    // file activity log and the Storage files page (what is kept where, and a check of the real storage)
+    Route::get('/file-log', 'Api\FileLogController@index');
+    Route::get('/file-log/events', 'Api\FileLogController@events');
+    Route::get('/storage-files/summary', 'Api\StorageFilesController@summary');
+    Route::get('/storage-files', 'Api\StorageFilesController@files');
+    Route::post('/storage-files/check', 'Api\StorageFilesController@check');
+    Route::post('/storage-files/clean-partials', 'Api\StorageFilesController@cleanPartials');
     // ---- Scan file storage (end) ----
 
     Route::get('/admin/users/{id}/insights', 'Api\UserInsightsController@show')->whereNumber('id');

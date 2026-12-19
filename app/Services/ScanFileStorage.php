@@ -160,6 +160,47 @@ class ScanFileStorage
         return $r->body();
     }
 
+    /**
+     * Every stored result file: [['key', 'size', 'mtime'], ...]. Unfinished uploads show as keys ending in ".part".
+     * Null when this storage cannot be listed (the remote clinic file server only answers for a key it is given).
+     */
+    public static function listObjects(string $driver, int $max = 200000): ?array
+    {
+        $out = [];
+        if ($driver === 'server') {
+            $root = rtrim(str_replace('\\', '/', (string) config('services.scan_files.root')), '/');
+            $base = $root . '/scan-results';
+            if (!is_dir($base)) return [];
+            $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS));
+            foreach ($it as $f) {
+                if (!$f->isFile()) continue;
+                $out[] = ['key' => ltrim(substr(str_replace('\\', '/', $f->getPathname()), strlen($root)), '/'), 'size' => $f->getSize(), 'mtime' => $f->getMTime()];
+                if (count($out) >= $max) break;
+            }
+            return $out;
+        }
+        if ($driver === 's3') {
+            foreach (self::client()->getPaginator('ListObjectsV2', ['Bucket' => self::bucket(), 'Prefix' => 'scan-results/']) as $page) {
+                foreach (($page['Contents'] ?? []) as $o) {
+                    $out[] = ['key' => $o['Key'], 'size' => (int) $o['Size'], 'mtime' => $o['LastModified']->getTimestamp()];
+                    if (count($out) >= $max) return $out;
+                }
+            }
+            return $out;
+        }
+        return null;
+    }
+
+    /** Free and total bytes of the disk behind the hosting/clinic server folder, or null when unknown. */
+    public static function diskSpace(): ?array
+    {
+        $root = (string) config('services.scan_files.root');
+        $dir = is_dir($root) ? $root : dirname($root);
+        $free = @disk_free_space($dir);
+        $total = @disk_total_space($dir);
+        return $free !== false && $total !== false ? ['free' => (int) $free, 'total' => (int) $total] : null;
+    }
+
     private static function human(float $bytes): string
     {
         return $bytes >= 1073741824 ? round($bytes / 1073741824, 1) . ' GB' : round($bytes / 1048576) . ' MB';
