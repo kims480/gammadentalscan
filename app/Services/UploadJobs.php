@@ -77,6 +77,10 @@ class UploadJobs
 
     public static function complete(UploadJob $j, array $extra = []): UploadJob
     {
+        // a browser upload that arrives is one attempt (a failed attempt was counted when it failed), so the count is the real number of tries
+        if ($j->kind === 'upload' && $j->status !== 'completed' && !array_key_exists('attempts', $extra)) {
+            $extra['attempts'] = $j->attempts + 1;
+        }
         return self::transition($j, 'completed', $extra);
     }
 

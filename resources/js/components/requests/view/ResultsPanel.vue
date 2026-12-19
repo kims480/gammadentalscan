@@ -32,7 +32,41 @@
     </header>
 
     <div class="gdv-card__body">
-      <div v-if="results.length === 0 && dicomStudies.length === 0" class="gdv-empty">
+      <!-- uploads of this request that are still on their way (or failed before the file was saved) -->
+      <ul v-if="shownIncoming.length" class="gdv-incoming no-print" data-test="incoming">
+        <li v-for="j in shownIncoming" :key="j.id" class="gdv-incoming__row" :data-job="j.id" :data-status="j.status">
+          <div class="d-flex align-center">
+            <v-icon small :color="stat(j).color" class="mr-2">{{ stat(j).icon }}</v-icon>
+            <div class="gdv-incoming__main">
+              <div class="gdv-file__name" :title="j.file_name">{{ j.file_name }}</div>
+              <div class="gdv-file__meta">
+                <v-chip x-small label dark :color="stat(j).color" class="mr-2">{{ stat(j).text }}</v-chip>
+                <span class="mr-2">{{ bytesText(j.size) }}</span>
+                <v-icon x-small>mdi-arrow-right</v-icon> {{ destName(j.destination) }}
+                <span v-if="j.created_by" class="ml-2"><v-icon x-small>mdi-account-outline</v-icon> {{ j.created_by }}</span>
+              </div>
+            </div>
+            <v-btn v-if="canRetry(j)" x-small outlined color="primary" class="ml-2 flex-shrink-0" data-test="incoming-retry" @click="openRetry(j)">
+              <v-icon left x-small>mdi-refresh</v-icon> Retry
+            </v-btn>
+          </div>
+          <v-progress-linear
+            v-if="j.status !== 'failed'"
+            :value="j.percent"
+            :indeterminate="j.status === 'uploading' && !j.percent && !j.bytes_done"
+            :color="stat(j).color"
+            height="6"
+            rounded
+            class="mt-2"
+          ></v-progress-linear>
+          <div v-if="j.status === 'uploading'" class="gdv-file__meta mt-1">{{ j.percent }}% ({{ bytesText(j.bytes_done) }} of {{ bytesText(j.size) }})</div>
+          <div v-else-if="j.status === 'waiting_network'" class="gdv-file__meta mt-1">Waiting for the internet. It is sent automatically when it is back.</div>
+          <div v-if="j.last_error && j.status === 'failed'" class="red--text caption">{{ j.last_error }}</div>
+          <div v-if="j.status === 'failed' && !canRetry(j)" class="caption grey--text text--darken-1">Open Upload / manage and upload the file again.</div>
+        </li>
+      </ul>
+
+      <div v-if="results.length === 0 && dicomStudies.length === 0 && !shownIncoming.length" class="gdv-empty">
         <v-icon size="44" color="green lighten-3">mdi-file-search-outline</v-icon>
         <div class="gdv-empty__title">No results uploaded yet</div>
         <div class="caption grey--text text--darken-1">
@@ -44,7 +78,7 @@
         </div>
       </div>
 
-      <ul v-else class="gdv-files">
+      <ul v-else-if="results.length || dicomStudies.length" class="gdv-files">
         <li v-for="f in results" :key="f.id" class="gdv-file">
           <span class="gdv-file__icon" :style="{ color: icon(f).color }">
             <v-icon :color="icon(f).color">{{ icon(f).icon }}</v-icon>
@@ -198,7 +232,7 @@
       </div>
 
       <div v-if="canManage && showAdmin" class="mt-4 no-print">
-        <direct-uploader v-if="useDirect" :id="requestId" :storage="uploadStorage" @saved="saved" />
+        <direct-uploader v-if="useDirect" :id="requestId" :storage="uploadStorage" @saved="saved" @tracking="tracking = $event" />
         <results-admin
           v-else
           ref="admin"
@@ -209,13 +243,15 @@
         />
       </div>
     </div>
+    <retry-upload-dialog v-model="retryOpen" :job="retryJob" @done="retriedDone" @changed="loadIncoming" />
     <share-dialog v-model="shareOpen" :request-id="requestId" :files="results" :initial="shareIds" />
   </section>
 </template>
 
 <script>
 import ServicesConst from "@/services/ServicesConst";
-import { dest, Uploads, apiStorage, destName, loadDestinations } from "@/services/uploads";
+import { dest, Uploads, apiStorage, destName, loadDestinations, STATUSES, bytes } from "@/services/uploads";
+import RetryUploadDialog from "@/components/uploads/RetryUploadDialog.vue";
 import { fileIcon, formatDateTime, apiError } from "./viewModel";
 
 export default {
@@ -225,6 +261,7 @@ export default {
     ResultsAdmin: () => import("./ResultsAdmin.vue"),
     DirectUploader: () => import("./DirectUploader.vue"),
     ShareDialog: () => import("./ShareDialog.vue"),
+    RetryUploadDialog,
   },
   props: {
     results: { type: Array, default: () => [] },
@@ -233,7 +270,7 @@ export default {
     rqNum: { type: String, default: "" },
   },
   data() {
-    return { dest, poll: null, showAdmin: false, driveState: "idle", storageDriver: "gdrive", dicomStudies: [], viewerInstalled: true, openingUid: null, shareOpen: false, shareIds: [], driveTools: false, pendingDrive: null };
+    return { dest, poll: null, showAdmin: false, driveState: "idle", storageDriver: "gdrive", dicomStudies: [], viewerInstalled: true, openingUid: null, shareOpen: false, shareIds: [], driveTools: false, pendingDrive: null, incoming: [], tracking: [], incomingTimer: null, retryOpen: false, retryJob: null };
   },
   watch: {
     // while a file is still being sent, keep its chip live (and stop polling when nothing is running)
@@ -271,15 +308,25 @@ export default {
     copyChoices() {
       return dest.copyOptions;
     },
+    // what is on its way for this request, minus what the open upload box already shows by itself
+    shownIncoming() {
+      return this.incoming.filter((j) => !this.tracking.includes(j.id));
+    },
     anyActive() {
       return this.results.some((r) => r.transfer && ["queued", "waiting_network", "uploading"].includes(r.transfer.status));
     },
   },
   beforeDestroy() {
     clearInterval(this.poll);
+    clearTimeout(this.incomingTimer);
+    document.removeEventListener("visibilitychange", this.onVisible);
   },
   created() {
     this.loadDicom();
+    if (this.canManage) {
+      this.loadIncoming();
+      document.addEventListener("visibilitychange", this.onVisible);
+    }
     // which storage new uploads use (admins can switch it under Storage > Storage settings)
     if (this.canManage) {
       loadDestinations();
@@ -325,6 +372,47 @@ export default {
       Uploads.retry(f.transfer.id)
         .then(() => this.$emit("refresh"))
         .catch((err) => this.$toasted.error(apiError(err), { position: "top-center" }).goAway(4000));
+    },
+    stat(j) {
+      return STATUSES[j.status] || STATUSES.queued;
+    },
+    destName,
+    bytesText: bytes,
+    // Uploads of this request that have not been saved as a file yet: running now, waiting for the internet, or failed
+    // (recent ones). Fast while something runs, slow otherwise, so a page opened mid-upload shows the live progress.
+    loadIncoming() {
+      clearTimeout(this.incomingTimer);
+      if (!this.canManage) return Promise.resolve();
+      const before = this.incoming;
+      return Uploads.list({ request: this.requestId, kind: "upload", per_page: 50 })
+        .then((res) => {
+          const since = Date.now() - 3 * 86400000;
+          const active = ["queued", "waiting_network", "uploading"];
+          const list = (res.data || []).filter((j) => active.includes(j.status) || (j.status === "failed" && !j.scan_result_id && new Date(j.created_at).getTime() > since));
+          // an upload that was running and is now completed has just become a file: reload the list
+          const done = (res.data || []).some((j) => j.status === "completed" && before.some((b) => b.id === j.id && active.includes(b.status)));
+          this.incoming = list;
+          if (done) this.$emit("refresh");
+        })
+        .catch(() => {})
+        .then(() => {
+          const live = this.incoming.some((j) => ["queued", "waiting_network", "uploading"].includes(j.status));
+          this.incomingTimer = setTimeout(this.loadIncoming, live || this.tracking.length ? 3000 : 12000);
+        });
+    },
+    onVisible() {
+      if (!document.hidden) this.loadIncoming();
+    },
+    canRetry(j) {
+      return this.canManage && j.kind === "upload" && j.destination !== "gdrive" && ["failed", "canceled", "waiting_network"].includes(j.status) && j.this_server !== false;
+    },
+    openRetry(j) {
+      this.retryJob = j;
+      this.retryOpen = true;
+    },
+    retriedDone() {
+      this.saved();
+      this.loadIncoming();
     },
     // live numbers for the files still being sent; when one finishes the whole list is reloaded
     refreshTransfers() {
@@ -449,6 +537,26 @@ export default {
 </script>
 
 <style>
+.gdv-incoming {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+}
+.gdv-incoming__row {
+  border: 1px solid rgba(46, 125, 50, 0.25);
+  background: rgba(232, 245, 233, 0.5);
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+}
+.gdv-incoming__row[data-status="failed"] {
+  border-color: rgba(198, 40, 40, 0.3);
+  background: rgba(255, 235, 238, 0.5);
+}
+.gdv-incoming__main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
 .gdv-files {
   list-style: none;
   margin: 0;

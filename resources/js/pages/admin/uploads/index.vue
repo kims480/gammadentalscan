@@ -145,7 +145,8 @@
         </div>
       </template>
     </div>
-  </div>
+    <retry-upload-dialog v-model="retryOpen" :job="retryJob" @done="retried" @changed="load(false)" />
+</div>
 </template>
 
 <script>
@@ -154,11 +155,12 @@ import { Uploads, DESTINATIONS, STATUSES, bytes, apiMessage } from "@/services/u
 import { branchState, loadBranches } from "@/utils/branches";
 import { formatDateTime } from "@/components/requests/view/viewModel";
 import JobActions from "@/components/uploads/JobActions.vue";
+import RetryUploadDialog from "@/components/uploads/RetryUploadDialog.vue";
 
 // The Upload monitor: one list for every upload to every destination (browser uploads and the clinic PC's copies to the cloud).
 export default {
   name: "UploadMonitor",
-  components: { JobActions },
+  components: { JobActions, RetryUploadDialog },
   data() {
     return {
       branchState,
@@ -172,6 +174,8 @@ export default {
       loading: false,
       error: "",
       acting: null,
+      retryOpen: false,
+      retryJob: null,
       timer: null,
       debounce: null,
       now: Date.now(),
@@ -343,7 +347,17 @@ export default {
       this.page = 1;
       this.load(true);
     },
+    // a failed browser upload: ask for the original file again, in a dialog
+    retried() {
+      this.$toasted.success("Uploaded again", { position: "top-center" }).goAway(2500);
+      this.load(false);
+    },
     async act({ name, job }) {
+      if (name === "again") {
+        this.retryJob = job;
+        this.retryOpen = true;
+        return;
+      }
       this.acting = job.id;
       try {
         const res = await Uploads[name === "push" ? "pushNow" : name](job.id);

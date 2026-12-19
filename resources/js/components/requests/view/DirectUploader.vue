@@ -85,7 +85,7 @@
 import ServicesConst from "@/services/ServicesConst";
 import UploadDestinations from "@/components/uploads/UploadDestinations.vue";
 import UploadItems from "@/components/uploads/UploadItems.vue";
-import { dest, DESTINATIONS, Uploads, apiStorage, apiMessage, isNetworkError, reportLater } from "@/services/uploads";
+import { dest, DESTINATIONS, Uploads, apiStorage, apiMessage, isNetworkError, reportLater, sendFile, putFile } from "@/services/uploads";
 
 let seq = 0;
 
@@ -113,6 +113,10 @@ export default {
     };
   },
   computed: {
+    // the monitor jobs this box is showing itself (so the request page does not list them a second time)
+    jobIds() {
+      return this.items.map((i) => (i.job ? i.job.id : 0)).filter(Boolean);
+    },
     // the storage name the API wants: what the person chose in "Save to", else what the page was opened with
     apiStore() {
       return this.dicom ? this.storage : apiStorage(dest.saveTo) || this.storage;
@@ -131,6 +135,14 @@ export default {
       return "";
     },
   },
+  watch: {
+    jobIds(ids) {
+      this.$emit("tracking", ids);
+    },
+  },
+  beforeDestroy() {
+    this.$emit("tracking", []);
+  },
   created() {
     this.$store
       .dispatch("scanResult/getScanCategs")
@@ -147,37 +159,12 @@ export default {
     message(e, fallback) {
       return apiMessage(e, fallback);
     },
-    // target: {url, chunked, content_type}. The hosting and clinic servers take the file in 5 MB pieces.
-    async send(target, file, type, onProgress, it) {
-      if (!target.chunked) return this.put(target.url, file, type, onProgress, it);
-      const step = 5 * 1024 * 1024;
-      let offset = 0;
-      do {
-        const piece = file.slice(offset, offset + step);
-        const url = target.url + "&offset=" + offset + "&total=" + file.size;
-        await this.put(url, piece, "application/octet-stream", (loaded) => onProgress(offset + loaded), it);
-        offset += piece.size;
-      } while (offset < file.size);
-      return null;
+    // The transfer itself lives in services/uploads.js (the Upload monitor's Retry uses the same code)
+    send(target, file, type, onProgress, it) {
+      return sendFile(target, file, type, onProgress, it, this.target.name);
     },
     put(url, file, type, onProgress, it) {
-      return new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        if (it) it.xhr = xhr;
-        xhr.open("PUT", url);
-        xhr.setRequestHeader("Content-Type", type);
-        xhr.upload.onprogress = (ev) => ev.lengthComputable && onProgress(ev.loaded);
-        xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Upload rejected (" + xhr.status + ")")));
-        const lost = () => {
-          const err = new Error("Lost the connection to " + this.target.name + ". Check the network, then press Retry.");
-          err.network = true;
-          reject(err);
-        };
-        xhr.onerror = lost;
-        xhr.ontimeout = lost;
-        xhr.onabort = () => reject(Object.assign(new Error("Canceled"), { canceled: true }));
-        xhr.send(file);
-      });
+      return putFile(url, file, type, onProgress, it, this.target.name);
     },
     // DICOM: upload every file to storage, then let the server read the headers and index the study for OHIF.
     async uploadDicom(list) {

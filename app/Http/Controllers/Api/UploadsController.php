@@ -313,8 +313,7 @@ class UploadsController extends Controller
             $row->forceFill(['push_to_cloud' => 1, 'push_target' => $job->destination, 'push_error' => null])->save();
             UploadJobs::requeue($job);
         } else {
-            // a browser upload: the page that still has the file starts it again (the monitor only counts the new attempt)
-            $job->attempts++;
+            // a browser upload: the page that still has the file starts it again. The attempt is counted when it ends (failed or arrived).
             UploadJobs::requeue($job);
         }
         return response()->json(['success' => true, 'job' => UploadJobs::view($job->refresh())]);

@@ -323,6 +323,32 @@ class UploadMonitorTest extends TestCase
         $this->postJson('/api/uploads', $body + ['destination' => 'gdrive'])->assertStatus(201);
     }
 
+    public function test_browser_upload_attempts_are_counted_once_each_through_a_retry()
+    {
+        Sanctum::actingAs($this->user('ADMIN'));
+        $j = $this->job();
+        UploadJobs::start($j);
+        $this->putJson("/api/uploads/{$j->id}", ['status' => 'failed', 'error' => 'No connection.'])->assertOk();
+        // retry, fail again: two attempts, not three
+        $this->postJson("/api/uploads/{$j->id}/retry")->assertOk();
+        $this->putJson("/api/uploads/{$j->id}", ['status' => 'uploading'])->assertOk();
+        $this->putJson("/api/uploads/{$j->id}", ['status' => 'failed', 'error' => 'No connection.'])->assertOk();
+        $this->assertSame(2, UploadJob::find($j->id)->attempts);
+        // retry, arrive: the third attempt is the one that worked
+        $this->postJson("/api/uploads/{$j->id}/retry")->assertOk();
+        $this->putJson("/api/uploads/{$j->id}", ['status' => 'uploading'])->assertOk();
+        $this->putJson("/api/uploads/{$j->id}", ['status' => 'completed'])->assertOk();
+        $this->assertSame(['completed', 3], [UploadJob::find($j->id)->status, UploadJob::find($j->id)->attempts]);
+        // reporting it again does not count it again
+        $this->putJson("/api/uploads/{$j->id}", ['status' => 'completed'])->assertOk();
+        $this->assertSame(3, UploadJob::find($j->id)->attempts);
+        // and a first-try success is one try
+        $k = $this->job();
+        UploadJobs::start($k);
+        $this->putJson("/api/uploads/{$k->id}", ['status' => 'completed'])->assertOk();
+        $this->assertSame(1, UploadJob::find($k->id)->attempts);
+    }
+
     public function test_failed_job_retry_cancel_and_cancel_reaches_the_browser()
     {
         Sanctum::actingAs($this->user('ADMIN'));
@@ -332,7 +358,7 @@ class UploadMonitorTest extends TestCase
         $j->refresh();
         $this->assertSame(['failed', 1, 'No connection.'], [$j->status, $j->attempts, $j->last_error]);
 
-        $this->postJson("/api/uploads/{$j->id}/retry")->assertOk()->assertJsonPath('job.status', 'queued')->assertJsonPath('job.attempts', 2);
+        $this->postJson("/api/uploads/{$j->id}/retry")->assertOk()->assertJsonPath('job.status', 'queued')->assertJsonPath('job.attempts', 1);
         $this->putJson("/api/uploads/{$j->id}", ['status' => 'uploading'])->assertOk();
         $this->postJson("/api/uploads/{$j->id}/cancel")->assertOk()->assertJsonPath('job.status', 'canceled');
         // the page still sending is told to stop and cannot bring the job back

@@ -138,3 +138,40 @@ export const loadDestinations = (force = false) => {
 
 /** The storage name the upload API wants for the chosen "Save to" value (the clinic file server is the clinic's 'server' folder). */
 export const apiStorage = (saveTo) => (saveTo === "clinic" ? "server" : saveTo);
+
+/**
+ * One PUT with live progress. `holder.xhr` lets the caller abort it. A lost connection is flagged `network`,
+ * an abort is flagged `canceled` (so the page can tell them apart from the server saying no).
+ */
+export const putFile = (url, body, type, onProgress, holder, label) =>
+  new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    if (holder) holder.xhr = xhr;
+    xhr.open("PUT", url);
+    xhr.setRequestHeader("Content-Type", type);
+    xhr.upload.onprogress = (ev) => ev.lengthComputable && onProgress(ev.loaded);
+    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Upload rejected (" + xhr.status + ")")));
+    const lost = () => {
+      const err = new Error("Lost the connection to " + (label || "the server") + ". Check the network, then press Retry.");
+      err.network = true;
+      reject(err);
+    };
+    xhr.onerror = lost;
+    xhr.ontimeout = lost;
+    xhr.onabort = () => reject(Object.assign(new Error("Canceled"), { canceled: true }));
+    xhr.send(body);
+  });
+
+/** target: {url, chunked, content_type} from the presign call. The hosting and clinic servers take the file in 5 MB pieces. */
+export const sendFile = async (target, file, type, onProgress, holder, label) => {
+  if (!target.chunked) return putFile(target.url, file, type, onProgress, holder, label);
+  const step = 5 * 1024 * 1024;
+  let offset = 0;
+  do {
+    const piece = file.slice(offset, offset + step);
+    const url = target.url + "&offset=" + offset + "&total=" + file.size;
+    await putFile(url, piece, "application/octet-stream", (loaded) => onProgress(offset + loaded), holder, label);
+    offset += piece.size;
+  } while (offset < file.size);
+  return null;
+};
