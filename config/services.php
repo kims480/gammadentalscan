@@ -35,6 +35,8 @@ return [
     // Scan files kept on the hosting server, or on the clinic's own file server (see onprem-gateway/).
     'scan_files' => [
         'root' => env('SCAN_FILES_PATH', storage_path('app/scan-files')),
+        // the one top folder every storage (hosting/clinic server, file server, S3, Google Drive) keeps request folders in
+        'folder' => env('SCAN_FILES_FOLDER', 'Gamma-Dental'),
         'onprem_url' => env('ONPREM_URL'),
         'onprem_secret' => env('ONPREM_SECRET'),
     ],

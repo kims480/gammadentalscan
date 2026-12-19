@@ -129,13 +129,14 @@ class ScanResultsController extends Controller
         $job = !empty($data['job_id']) && count($data['files']) === 1
             ? \App\Models\UploadJob::where('kind', 'upload')->where('scan_request_id', $rid)->find($data['job_id'])
             : null;
-        $prefix = 'scan-results/' . $rid . '/';
         $out = [];
+        $taken = [];
         foreach ($data['files'] as $f) {
             $type = $f['type'] ?? null;
             // only the key this job was given earlier, and only one this request's presign could have issued
-            $again = $job && $request->boolean('resume') && $job->remote_ref && strpos($job->remote_ref, $prefix) === 0 && strpos($job->remote_ref, '..') === false;
-            $key = $again ? $job->remote_ref : ScanFileStorage::newKey($rid, $f['name']);
+            $again = $job && $request->boolean('resume') && $job->remote_ref && ScanFileStorage::keyBelongsToRequest($rid, $job->remote_ref);
+            $key = $again ? $job->remote_ref : ScanFileStorage::newKey($rid, $f['name'], '', $driver, $taken);
+            $taken[] = $key;
             if ($job && $job->remote_ref !== $key) {
                 $job->forceFill(['remote_ref' => $key])->save();
             }
@@ -162,11 +163,10 @@ class ScanResultsController extends Controller
             'push_target' => 'nullable|in:none,gdrive,s3,server',
         ]);
         $categ = $this->categoryId($data['file_categ'] ?? null);
-        $prefix = 'scan-results/' . (int) $data['request_id'] . '/';
         $saved = [];
         foreach ($data['files'] as $f) {
             // only keys this request's presign could have issued, and only objects that really arrived
-            if (strpos($f['key'], $prefix) !== 0 || strpos($f['key'], '..') !== false || !ScanFileStorage::exists($data['storage'], $f['key'])) {
+            if (!ScanFileStorage::keyBelongsToRequest((int) $data['request_id'], $f['key']) || !ScanFileStorage::exists($data['storage'], $f['key'])) {
                 return response()->json(['success' => false, 'message' => 'File "' . $f['name'] . '" was not found in storage. Upload it again.'], 422);
             }
             $attrs = [

@@ -244,7 +244,7 @@ class StorageFilesController extends Controller
         foreach ($list as $o) {
             if (substr($o['key'], -5) !== '.part' || $o['mtime'] > time() - $days * 86400) continue;
             if (isset($active[substr($o['key'], 0, -5)])) continue;
-            if (strpos($o['key'], 'scan-results/') !== 0 || strpos($o['key'], '..') !== false) continue;
+            if (!in_array(explode('/', $o['key'])[0], ScanFileStorage::storedRoots(), true) || strpos($o['key'], '..') !== false) continue;
             $path = ScanFileStorage::gateway()->path($o['key']);
             if (is_file($path) && @unlink($path)) {
                 $n++;

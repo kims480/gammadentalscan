@@ -38,7 +38,7 @@ class DicomController extends Controller
         return config('services.google_drive.api_key') ?: null;
     }
 
-    /** Step 1 for direct uploads (S3, hosting server, clinic file server): signed PUT URLs under dicom/{request}/. */
+    /** Step 1 for direct uploads (S3, hosting server, clinic file server): signed PUT URLs under <root>/<request number>/DICOM/. */
     public function presign(Request $request)
     {
         abort_unless($this->isStaff(), 403, 'Not allowed.');
@@ -50,8 +50,10 @@ class DicomController extends Controller
             'files.*.name' => 'required|string|max:255',
         ]);
         $out = [];
+        $taken = [];
         foreach ($data['files'] as $f) {
-            $key = ScanFileStorage::newKey((int) $data['request_id'], $f['name'], 'dicom');
+            $key = ScanFileStorage::newKey((int) $data['request_id'], $f['name'], 'DICOM', $driver, $taken);
+            $taken[] = $key;
             $out[] = ['name' => $f['name'], 'key' => $key] + ScanFileStorage::presignPut($driver, $key, 'application/dicom');
         }
         return response()->json(['success' => true, 'storage' => $driver, 'files' => $out]);
@@ -116,7 +118,7 @@ class DicomController extends Controller
         if ($it['storage'] !== 'gdrive') {
             $key = $it['key'] ?? '';
             // only objects under this request's folders
-            abort_unless(preg_match('#^(dicom|scan-results)/' . $rid . '/#', $key) && strpos($key, '..') === false, 422, 'Invalid file key.');
+            abort_unless(ScanFileStorage::keyBelongsToRequest($rid, $key), 422, 'Invalid file key.');
             abort_unless(ScanFileStorage::configured($it['storage']), 422, 'That storage is not configured.');
             return ScanFileStorage::readHead($it['storage'], $key, $bytes);
         }

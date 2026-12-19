@@ -907,6 +907,103 @@ class UploadMonitorTest extends TestCase
         $this->assertNull($other->refresh()->remote_ref);
     }
 
+    public function test_new_files_go_to_root_request_number_folder_with_the_name_kept()
+    {
+        Sanctum::actingAs($this->user('ADMIN'));
+        $req = $this->request(1, 'RQ-20261214-000003');
+        $body = ['request_id' => $req, 'storage' => 'server', 'files' => [['name' => 'Scan One.jpg'], ['name' => 'Scan One.jpg'], ['name' => '../../evil.php']]];
+        $files = $this->postJson('/api/results/upload/presign', $body)->assertOk()->json('files');
+        $this->assertSame('Gamma-Dental/RQ-20261214-000003/Scan_One.jpg', $files[0]['key']);
+        $this->assertSame('Gamma-Dental/RQ-20261214-000003/Scan_One-2.jpg', $files[1]['key']); // same name in the batch: nothing overwritten
+        $this->assertStringStartsWith('Gamma-Dental/RQ-20261214-000003/evil.php', $files[2]['key']);
+        $this->assertStringEndsNotWith('.php', $files[2]['key']);
+        // a name already stored is never reused: the next file of that name gets -2
+        $path = \App\Services\ScanFileStorage::gateway()->path($files[0]['key']);
+        @mkdir(dirname($path), 0777, true);
+        file_put_contents($path, 'x');
+        $again = $this->postJson('/api/results/upload/presign', ['files' => [['name' => 'Scan One.jpg']]] + $body)->assertOk()->json('files.0.key');
+        $this->assertSame('Gamma-Dental/RQ-20261214-000003/Scan_One-2.jpg', $again);
+        // the root folder can be renamed once, in the settings, for every storage
+        config(['services.scan_files.folder' => 'My Center']);
+        $this->assertSame('My-Center/RQ-20261214-000003/a.jpg', \App\Services\ScanFileStorage::newKey($req, 'a.jpg'));
+    }
+
+    public function test_a_key_belongs_to_its_own_request_folder_or_an_older_layout_only()
+    {
+        $a = $this->request(1, 'RQ-A');
+        $b = $this->request(1, 'RQ-B');
+        $S = \App\Services\ScanFileStorage::class;
+        $this->assertTrue($S::keyBelongsToRequest($a, 'Gamma-Dental/RQ-A/x.jpg'));
+        $this->assertTrue($S::keyBelongsToRequest($a, 'scan-results/' . $a . '/uuid-x.jpg'));
+        $this->assertTrue($S::keyBelongsToRequest($a, 'dicom/' . $a . '/uuid-x.dcm'));
+        $this->assertFalse($S::keyBelongsToRequest($a, 'Gamma-Dental/RQ-B/x.jpg'));
+        $this->assertFalse($S::keyBelongsToRequest($a, 'scan-results/' . $b . '/x.jpg'));
+        $this->assertFalse($S::keyBelongsToRequest($a, 'Gamma-Dental/RQ-A/../RQ-B/x.jpg'));
+        $this->assertFalse($S::keyBelongsToRequest($a, 'Gamma-Dental/RQ-A'));
+    }
+
+    private function filed(int $req, string $key, string $name, string $storage = 'server', int $size = 10): ScanResults
+    {
+        return ScanResults::create([
+            'request_id' => $req, 'file_name' => $name, 'file_ext' => pathinfo($name, PATHINFO_EXTENSION), 'storage' => $storage,
+            's3_key' => $storage === 'gdrive' ? null : $key, 'size' => $size, 'file_id' => 'f:' . uniqid(),
+        ]);
+    }
+
+    public function test_file_manager_shows_a_folder_tree_folder_contents_and_searches_both_names_and_request_numbers()
+    {
+        $a = $this->request(1, 'RQ-A');
+        $b = $this->request(1, 'RQ-B');
+        $this->filed($a, 'Gamma-Dental/RQ-A/pano.jpg', 'pano.jpg', 'server', 100);
+        $this->filed($a, 'Gamma-Dental/RQ-A/DICOM/im1.dcm', 'im1.dcm', 'server', 50);
+        $this->filed($b, 'Gamma-Dental/RQ-B/cbct.zip', 'cbct.zip', 'server', 900);
+        $this->filed($b, 'scan-results/' . $b . '/old-photo.jpg', 'old-photo.jpg', 'server', 5);
+        $this->filed($a, 'x', 'drive.mp4', 'gdrive', 7);
+        Sanctum::actingAs($this->user('SUPER_ADMIN'));
+
+        $tree = collect($this->getJson('/api/file-manager/tree?storage=server')->assertOk()->json('folders'))->keyBy('path');
+        $this->assertSame('', $tree['Gamma-Dental']['parent']);
+        $this->assertSame(3, $tree['Gamma-Dental']['files']);
+        $this->assertSame('Gamma-Dental', $tree['Gamma-Dental/RQ-A']['parent']);
+        $this->assertSame(2, $tree['Gamma-Dental/RQ-A']['files']);
+        $this->assertSame('Gamma-Dental/RQ-A', $tree['Gamma-Dental/RQ-A/DICOM']['parent']);
+        $this->assertTrue(isset($tree['scan-results/' . $b])); // an older folder still shows
+
+        // the folder: its files on the right, its sub folders beside them
+        $r = $this->getJson('/api/file-manager/contents?storage=server&path=Gamma-Dental/RQ-A')->assertOk();
+        $this->assertSame(['pano.jpg'], array_column($r->json('files'), 'file_name'));
+        $this->assertSame(['Gamma-Dental/RQ-A/DICOM'], array_column($r->json('folders'), 'path'));
+        $this->assertSame('RQ-A', $r->json('files.0.rq_num'));
+
+        // search by request number, by part of a file name, and for a folder name
+        $this->assertSame(['pano.jpg', 'im1.dcm'], array_column($this->getJson('/api/file-manager/contents?storage=server&q=rq-a&sort=size&dir=desc')->json('files'), 'file_name'));
+        $this->assertSame(['cbct.zip'], array_column($this->getJson('/api/file-manager/contents?storage=server&q=cbct')->json('files'), 'file_name'));
+        $this->assertSame(['Gamma-Dental/RQ-B'], array_column($this->getJson('/api/file-manager/contents?storage=server&q=RQ-B')->json('folders'), 'path'));
+        $this->assertSame([], $this->getJson('/api/file-manager/contents?storage=server&q=nothing-like-this')->json('files'));
+
+        // Google Drive files are shown in the same layout
+        $g = $this->getJson('/api/file-manager/contents?storage=gdrive&path=Gamma-Dental/RQ-A')->assertOk();
+        $this->assertSame(['drive.mp4'], array_column($g->json('files'), 'file_name'));
+        $this->getJson('/api/file-manager/contents?storage=server&path=a/../b')->assertStatus(422);
+    }
+
+    public function test_file_manager_is_for_admins_and_a_branch_admin_sees_only_its_own_branch()
+    {
+        $one = $this->request(1, 'RQ-ONE');
+        $two = $this->request(2, 'RQ-TWO');
+        $this->filed($one, 'Gamma-Dental/RQ-ONE/a.jpg', 'a.jpg');
+        $this->filed($two, 'Gamma-Dental/RQ-TWO/b.jpg', 'b.jpg');
+        Sanctum::actingAs($this->user('ADMIN', 2));
+        $paths = array_column($this->getJson('/api/file-manager/tree?storage=server')->assertOk()->json('folders'), 'path');
+        $this->assertContains('Gamma-Dental/RQ-TWO', $paths);
+        $this->assertNotContains('Gamma-Dental/RQ-ONE', $paths);
+        $this->assertSame(['b.jpg'], array_column($this->getJson('/api/file-manager/contents?storage=server&q=jpg')->json('files'), 'file_name'));
+        foreach (['DOCTOR', 'RADIOLOGIST'] as $role) {
+            Sanctum::actingAs($this->user($role, 1));
+            $this->getJson('/api/file-manager/tree?storage=server')->assertStatus(403);
+        }
+    }
+
     private function storedResult(int $req, string $name, ?string $content, ?int $dbSize = null, string $storage = 'server'): ScanResults
     {
         $key = 'scan-results/' . $req . '/' . $name;

@@ -67,7 +67,7 @@ class SyncController extends Controller
         if ($driver === 'gdrive' || !\App\Services\ScanFileStorage::configured($driver)) {
             return response()->json(['success' => false, 'message' => 'The online storage is Google Drive (or not configured): set SYNC_FILES_TARGET=gdrive on the clinic PC, or choose S3 / hosting server online.'], 409);
         }
-        $key = \App\Services\ScanFileStorage::newKey((int) $row->request_id, (string) ($request->input('name') ?: $row->file_name));
+        $key = \App\Services\ScanFileStorage::newKey((int) $row->request_id, (string) ($request->input('name') ?: $row->file_name), '', $driver);
         return response()->json(['success' => true, 'storage' => $driver, 'key' => $key] + \App\Services\ScanFileStorage::presignPut($driver, $key, $request->input('type')));
     }
 
@@ -100,8 +100,7 @@ class SyncController extends Controller
             $row->update(['storage' => 'gdrive', 'file_id' => $fileId, 'folder_id' => mb_substr((string) $request->input('folder_id'), 0, 60), 's3_key' => null]);
         } else {
             $key = (string) $request->input('key');
-            $prefix = 'scan-results/' . (int) $row->request_id . '/';
-            if (!in_array($storage, ['s3', 'server', 'onprem'], true) || strpos($key, $prefix) !== 0 || !\App\Services\ScanFileStorage::exists($storage, $key)) {
+            if (!in_array($storage, ['s3', 'server', 'onprem'], true) || !\App\Services\ScanFileStorage::keyBelongsToRequest((int) $row->request_id, $key) || !\App\Services\ScanFileStorage::exists($storage, $key)) {
                 return response()->json(['success' => false, 'message' => 'The file did not arrive in online storage.'], 422);
             }
             $row->update(['storage' => $storage, 's3_key' => $key, 'size' => \App\Services\ScanFileStorage::size($storage, $key)]);

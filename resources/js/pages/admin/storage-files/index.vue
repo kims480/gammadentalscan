@@ -13,6 +13,7 @@
 
     <v-tabs v-model="tab" color="green darken-2" class="mb-3 gds-card" data-test="tabs">
       <v-tab data-test="tab-files"><v-icon left small>mdi-folder-multiple-outline</v-icon>Stored files</v-tab>
+      <v-tab data-test="tab-manager"><v-icon left small>mdi-folder-search-outline</v-icon>File manager</v-tab>
       <v-tab data-test="tab-log"><v-icon left small>mdi-history</v-icon>Activity log</v-tab>
     </v-tabs>
 
@@ -178,6 +179,11 @@
         </div>
       </v-tab-item>
 
+      <!-- ============================================================ file manager -->
+      <v-tab-item>
+        <file-explorer v-if="tab === 1" @changed="refresh"></file-explorer>
+      </v-tab-item>
+
       <!-- ============================================================ activity log -->
       <v-tab-item>
         <div class="gds-card pa-3 mb-3">
@@ -234,6 +240,7 @@ import { mapGetters } from "vuex";
 import ServicesConst from "@/services/ServicesConst";
 import { bytes, apiMessage, DESTINATIONS } from "@/services/uploads";
 import { formatDateTime } from "@/components/requests/view/viewModel";
+import FileExplorer from "@/components/storage/FileExplorer.vue";
 
 const quiet = { localLoading: true, silent: true };
 const api = () => ServicesConst.myApiClient;
@@ -241,9 +248,10 @@ const api = () => ServicesConst.myApiClient;
 // File storage: what is kept where, whether it is really there, and the log of everything that happened to every file.
 export default {
   name: "StorageFiles",
+  components: { FileExplorer },
   data() {
     return {
-      tab: this.$route.query.tab === "log" || this.$route.query.job || this.$route.query.request ? 1 : 0,
+      tab: this.$route.query.tab === "log" || this.$route.query.job || this.$route.query.request ? 2 : this.$route.query.tab === "files" ? 1 : 0,
       loading: false,
       storages: [],
       canCheck: false,
@@ -438,7 +446,7 @@ export default {
     },
     history(f) {
       this.lf = { q: "", group: "", storage: "", from: "", to: "", request: String(f.rq_num || f.request_id || ""), job: "" };
-      this.tab = 1;
+      this.tab = 2;
       this.resetLog();
     },
     resetLog() {

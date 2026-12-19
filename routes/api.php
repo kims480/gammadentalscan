@@ -110,6 +110,8 @@ Route::middleware('auth:sanctum')->group(function () {
     // file activity log and the Storage files page (what is kept where, and a check of the real storage)
     Route::get('/file-log', 'Api\FileLogController@index');
     Route::get('/file-log/events', 'Api\FileLogController@events');
+    Route::get('/file-manager/tree', 'Api\FileManagerController@tree');
+    Route::get('/file-manager/contents', 'Api\FileManagerController@contents');
     Route::get('/storage-files/summary', 'Api\StorageFilesController@summary');
     Route::get('/storage-files', 'Api\StorageFilesController@files');
     Route::post('/storage-files/check', 'Api\StorageFilesController@check');

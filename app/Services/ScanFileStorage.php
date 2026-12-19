@@ -56,12 +56,68 @@ class ScanFileStorage
         return true;
     }
 
-    public static function newKey(int $requestId, string $filename, string $folder = 'scan-results'): string
+    /** The top folder all request folders live in, the same name on every storage (Google Drive uses it too). */
+    public static function rootFolder(): string
     {
-        $safe = preg_replace('/[^A-Za-z0-9._-]+/', '_', basename($filename));
-        $safe = trim(substr($safe, -120), '._') ?: 'file';
+        $f = trim(preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) config('services.scan_files.folder', 'Gamma-Dental')), '.-_');
+        return $f !== '' ? $f : 'Gamma-Dental';
+    }
+
+    /** "<root>/<request number>": the one folder holding every file of a request, on every storage. */
+    public static function requestFolder(int $requestId): string
+    {
+        $num = \App\Models\ScanRequests::withoutGlobalScopes()->whereKey($requestId)->value('rq_num');
+        $num = trim(preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $num), '.-_');
+        return self::rootFolder() . '/' . ($num !== '' ? $num : 'request-' . $requestId);
+    }
+
+    /** Folders of the older layouts, still valid for files stored before the shared layout existed. */
+    public static function legacyFolders(int $requestId): array
+    {
+        return ['scan-results/' . $requestId . '/', 'dicom/' . $requestId . '/'];
+    }
+
+    /** True when a stored key sits in this request's own folder (current layout) or in an older layout's folder. */
+    public static function keyBelongsToRequest(int $requestId, string $key): bool
+    {
+        if (strpos($key, '..') !== false || $key === '') return false;
+        foreach (array_merge([self::requestFolder($requestId) . '/'], self::legacyFolders($requestId)) as $p) {
+            if (strpos($key, $p) === 0) return true;
+        }
+        return false;
+    }
+
+    private static function safeName(string $filename): string
+    {
+        $safe = preg_replace('/[^A-Za-z0-9._ -]+/', '_', basename(str_replace('\\', '/', $filename)));
+        $safe = trim(preg_replace('/ +/', ' ', $safe));
+        $safe = trim(mb_substr($safe, -120), '._ ') ?: 'file';
+        $safe = str_replace(' ', '_', $safe);
         if (preg_match(FileGateway::BLOCKED, $safe)) $safe .= '.txt';
-        return $folder . '/' . $requestId . '/' . Str::uuid() . '-' . $safe;
+        return $safe;
+    }
+
+    /**
+     * A new storage key: <root>/<request number>/<file name>, optionally in a sub folder (DICOM studies).
+     * The name is kept as the person knows it; a file with the same name gets "-2", "-3" ... so nothing is overwritten.
+     * $taken lists keys already handed out in the same batch (not stored yet).
+     */
+    public static function newKey(int $requestId, string $filename, string $sub = '', ?string $driver = null, array $taken = []): string
+    {
+        $dir = self::requestFolder($requestId) . ($sub !== '' ? '/' . trim($sub, '/') : '');
+        $safe = self::safeName($filename);
+        $dot = strrpos($safe, '.');
+        $stem = $dot > 0 ? substr($safe, 0, $dot) : $safe;
+        $ext = $dot > 0 ? substr($safe, $dot) : '';
+        for ($n = 1; $n < 500; $n++) {
+            $key = $dir . '/' . ($n === 1 ? $stem : $stem . '-' . $n) . $ext;
+            if (in_array($key, $taken, true)) continue;
+            if ($driver && (self::exists($driver, $key) || self::exists($driver, $key . '.part'))) continue;
+            // an upload still running owns its name even before the first byte is stored
+            if (\App\Models\UploadJob::withoutGlobalScopes()->where('remote_ref', $key)->whereIn('status', \App\Models\UploadJob::ACTIVE)->exists()) continue;
+            return $key;
+        }
+        return $dir . '/' . Str::uuid() . '-' . $safe;
     }
 
     /** The folder behind the "hosting server" storage (outside the web root). */
@@ -186,6 +242,12 @@ class ScanFileStorage
         return $r->body();
     }
 
+    /** Top-level folders result files live in: the shared one, plus the older layouts. */
+    public static function storedRoots(): array
+    {
+        return [self::rootFolder(), 'scan-results', 'dicom'];
+    }
+
     /**
      * Every stored result file: [['key', 'size', 'mtime'], ...]. Unfinished uploads show as keys ending in ".part".
      * Null when this storage cannot be listed (the remote clinic file server only answers for a key it is given).
@@ -195,21 +257,25 @@ class ScanFileStorage
         $out = [];
         if ($driver === 'server') {
             $root = rtrim(str_replace('\\', '/', (string) config('services.scan_files.root')), '/');
-            $base = $root . '/scan-results';
-            if (!is_dir($base)) return [];
-            $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS));
-            foreach ($it as $f) {
-                if (!$f->isFile()) continue;
-                $out[] = ['key' => ltrim(substr(str_replace('\\', '/', $f->getPathname()), strlen($root)), '/'), 'size' => $f->getSize(), 'mtime' => $f->getMTime()];
-                if (count($out) >= $max) break;
+            foreach (self::storedRoots() as $top) {
+                $base = $root . '/' . $top;
+                if (!is_dir($base)) continue;
+                $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS));
+                foreach ($it as $f) {
+                    if (!$f->isFile()) continue;
+                    $out[] = ['key' => ltrim(substr(str_replace('\\', '/', $f->getPathname()), strlen($root)), '/'), 'size' => $f->getSize(), 'mtime' => $f->getMTime()];
+                    if (count($out) >= $max) return $out;
+                }
             }
             return $out;
         }
         if ($driver === 's3') {
-            foreach (self::client()->getPaginator('ListObjectsV2', ['Bucket' => self::bucket(), 'Prefix' => 'scan-results/']) as $page) {
-                foreach (($page['Contents'] ?? []) as $o) {
-                    $out[] = ['key' => $o['Key'], 'size' => (int) $o['Size'], 'mtime' => $o['LastModified']->getTimestamp()];
-                    if (count($out) >= $max) return $out;
+            foreach (self::storedRoots() as $top) {
+                foreach (self::client()->getPaginator('ListObjectsV2', ['Bucket' => self::bucket(), 'Prefix' => $top . '/']) as $page) {
+                    foreach (($page['Contents'] ?? []) as $o) {
+                        $out[] = ['key' => $o['Key'], 'size' => (int) $o['Size'], 'mtime' => $o['LastModified']->getTimestamp()];
+                        if (count($out) >= $max) return $out;
+                    }
                 }
             }
             return $out;
