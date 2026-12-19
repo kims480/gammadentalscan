@@ -46,7 +46,8 @@
                 <span v-if="j.created_by" class="ml-2"><v-icon x-small>mdi-account-outline</v-icon> {{ j.created_by }}</span>
               </div>
             </div>
-            <v-btn v-if="canRetry(j)" x-small outlined color="primary" class="ml-2 flex-shrink-0" data-test="incoming-retry" @click="openRetry(j)">
+            <local-task-controls :job="j" class="ml-2 flex-shrink-0" />
+            <v-btn v-if="canRetry(j) && !hasLocal(j)" x-small outlined color="primary" class="ml-2 flex-shrink-0" data-test="incoming-retry" @click="openRetry(j)">
               <v-icon left x-small>mdi-refresh</v-icon> Retry
             </v-btn>
           </div>
@@ -252,6 +253,8 @@
 import ServicesConst from "@/services/ServicesConst";
 import { dest, Uploads, apiStorage, destName, loadDestinations, STATUSES, bytes } from "@/services/uploads";
 import RetryUploadDialog from "@/components/uploads/RetryUploadDialog.vue";
+import LocalTaskControls from "@/components/uploads/LocalTaskControls.vue";
+import { taskFor } from "@/services/uploadManager";
 import { fileIcon, formatDateTime, apiError } from "./viewModel";
 
 export default {
@@ -262,6 +265,7 @@ export default {
     DirectUploader: () => import("./DirectUploader.vue"),
     ShareDialog: () => import("./ShareDialog.vue"),
     RetryUploadDialog,
+    LocalTaskControls,
   },
   props: {
     results: { type: Array, default: () => [] },
@@ -402,6 +406,9 @@ export default {
     },
     onVisible() {
       if (!document.hidden) this.loadIncoming();
+    },
+    hasLocal(j) {
+      return !!taskFor(j.id);
     },
     canRetry(j) {
       return this.canManage && j.kind === "upload" && j.destination !== "gdrive" && ["failed", "canceled", "waiting_network"].includes(j.status) && j.this_server !== false;

@@ -156,6 +156,7 @@ import { branchState, loadBranches } from "@/utils/branches";
 import { formatDateTime } from "@/components/requests/view/viewModel";
 import JobActions from "@/components/uploads/JobActions.vue";
 import RetryUploadDialog from "@/components/uploads/RetryUploadDialog.vue";
+import { taskFor, cancel as cancelTask } from "@/services/uploadManager";
 
 // The Upload monitor: one list for every upload to every destination (browser uploads and the clinic PC's copies to the cloud).
 export default {
@@ -356,6 +357,12 @@ export default {
       if (name === "again") {
         this.retryJob = job;
         this.retryOpen = true;
+        return;
+      }
+      if (name === "cancel" && taskFor(job.id)) {
+        cancelTask(taskFor(job.id)); // this browser holds the file: stop the transfer itself too
+        this.$toasted.success("Canceled", { position: "top-center" }).goAway(2500);
+        setTimeout(() => this.load(false), 600);
         return;
       }
       this.acting = job.id;

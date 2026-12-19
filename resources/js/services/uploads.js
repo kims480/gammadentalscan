@@ -150,7 +150,11 @@ export const putFile = (url, body, type, onProgress, holder, label) =>
     xhr.open("PUT", url);
     xhr.setRequestHeader("Content-Type", type);
     xhr.upload.onprogress = (ev) => ev.lengthComputable && onProgress(ev.loaded);
-    xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Upload rejected (" + xhr.status + ")")));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve();
+      // the status and the body let the caller tell "try again later" (5xx) from "the server holds a different amount" (409)
+      reject(Object.assign(new Error("Upload rejected (" + xhr.status + ")"), { status: xhr.status, body: xhr.responseText || "" }));
+    };
     const lost = () => {
       const err = new Error("Lost the connection to " + (label || "the server") + ". Check the network, then press Retry.");
       err.network = true;

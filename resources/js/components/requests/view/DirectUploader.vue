@@ -66,7 +66,7 @@
         <div class="caption mt-1">{{ progressText }}</div>
       </div>
 
-      <upload-items v-if="items.length" :items="items" :busy="busy" @retry="retry" @cancel="cancelItem" />
+      <upload-items v-if="items.length" :items="items" :busy="busy" />
       <v-alert v-if="error" type="error" text dense class="mb-3">{{ error }}</v-alert>
 
       <div class="d-flex justify-end">
@@ -85,9 +85,8 @@
 import ServicesConst from "@/services/ServicesConst";
 import UploadDestinations from "@/components/uploads/UploadDestinations.vue";
 import UploadItems from "@/components/uploads/UploadItems.vue";
-import { dest, DESTINATIONS, Uploads, apiStorage, apiMessage, isNetworkError, reportLater, sendFile, putFile } from "@/services/uploads";
-
-let seq = 0;
+import { dest, DESTINATIONS, Uploads, apiStorage, apiMessage, isNetworkError, sendFile, putFile } from "@/services/uploads";
+import { createTask, enqueue } from "@/services/uploadManager";
 
 export default {
   name: "DirectUploader",
@@ -113,6 +112,9 @@ export default {
     };
   },
   computed: {
+    activeCount() {
+      return this.items.filter((t) => ["queued", "uploading", "waiting", "saving"].includes(t.state)).length;
+    },
     // the monitor jobs this box is showing itself (so the request page does not list them a second time)
     jobIds() {
       return this.items.map((i) => (i.job ? i.job.id : 0)).filter(Boolean);
@@ -138,6 +140,10 @@ export default {
   watch: {
     jobIds(ids) {
       this.$emit("tracking", ids);
+    },
+    // the box is free again once every file of the batch has finished, failed or been stopped
+    activeCount(n) {
+      if (!n && this.busy && !this.dicomBusy) this.busy = false;
     },
   },
   beforeDestroy() {
@@ -241,96 +247,31 @@ export default {
         this.error = isNetworkError(e) ? "Cannot reach the server. Check the connection and try again." : this.message(e, "Could not start the upload.");
         return;
       }
-      this.items = list.map((f, i) => ({
-        uid: ++seq, file: f, name: f.name, size: f.size, state: "queued", percent: 0, error: "", job: jobs[i] || null,
-        xhr: null, lastReport: 0, canceled: false, after: "saved",
-      }));
-      this.files = [];
-      let saved = 0;
-      for (const it of this.items) {
-        if (it.canceled) continue;
-        if (await this.runItem(it)) saved++;
-      }
-      this.busy = false;
-      if (saved) {
-        this.comment = "";
-        this.$emit("saved");
-      }
-    },
-    async runItem(it) {
-      it.state = "uploading";
-      it.percent = 0;
-      it.error = "";
-      it.canceled = false;
-      try {
-        if (it.job) await Uploads.report(it.job.id, { status: "uploading" }).catch(() => {});
-        const { data } = await ServicesConst.myApiClient.post(
-          "results/upload/presign",
-          { request_id: this.id, storage: this.apiStore, files: [{ name: it.name, type: it.file.type || "application/octet-stream" }] },
-          { localLoading: true, silent: true }
-        );
-        const t = data.files[0];
-        await this.send(t, it.file, t.content_type, (loaded) => this.onBytes(it, loaded), it);
-        it.state = "saving";
-        it.percent = 100;
-        const copy = dest.clinic ? dest.copyTo : undefined;
-        const res = await ServicesConst.myApiClient.post(
-          "results/upload/save",
-          {
-            request_id: this.id,
-            storage: data.storage,
-            file_categ: this.categ,
-            comment: this.comment || "",
-            push_target: copy,
-            files: [{ key: t.key, name: it.name, job_id: it.job ? it.job.id : undefined }],
+      const copy = dest.clinic ? dest.copyTo : undefined;
+      const after = dest.clinic
+        ? "saved on the clinic file server" + (copy && copy !== "none" ? "; copy to " + DESTINATIONS[copy].label + " queued" : "")
+        : "saved to " + this.target.name;
+      // The files are handed to the upload engine. It keeps sending (and can pause, resume and reconnect by itself) even if
+      // this page is closed or left; the Upload monitor and the request page show the same transfers.
+      this.items = list.map((f, i) =>
+        createTask({
+          job: jobs[i] || null,
+          requestId: this.id,
+          storage: this.apiStore,
+          file: f,
+          categ: this.categ,
+          comment: this.comment,
+          pushTarget: copy,
+          label: this.target.name,
+          after,
+          onDone: () => {
+            if (!this.items.some((t) => ["queued", "uploading", "waiting", "saving"].includes(t.state))) this.$emit("saved");
           },
-          { localLoading: true, silent: true }
-        );
-        it.state = "done";
-        it.after = dest.clinic
-          ? "saved on the clinic file server" + (copy && copy !== "none" ? "; copy to " + DESTINATIONS[copy].label + " queued" : "")
-          : "saved to " + this.target.name;
-        return !!res;
-      } catch (e) {
-        if (it.canceled || (e && e.canceled)) {
-          it.state = "canceled";
-          return false;
-        }
-        it.state = "failed";
-        it.error = isNetworkError(e) || (e && e.network) ? "Lost the connection. Check the network, then press Retry." : this.message(e, (e && e.message) || "The upload failed.");
-        if (it.job) reportLater(it.job.id, { status: "failed", error: it.error });
-        return false;
-      }
-    },
-    // throttled: the live numbers go to the server about every 1.5 s (never to the synced table)
-    onBytes(it, loaded) {
-      it.percent = Math.min(99, Math.round((loaded / (it.size || 1)) * 100));
-      const now = Date.now();
-      if (!it.job || now - it.lastReport < 1500) return;
-      it.lastReport = now;
-      Uploads.progress(it.job.id, loaded)
-        .then((r) => {
-          if (r && r.cancel && it.xhr) {
-            it.canceled = true;
-            it.xhr.abort();
-          }
         })
-        .catch(() => {});
-    },
-    cancelItem(it) {
-      it.canceled = true;
-      if (it.job) Uploads.cancel(it.job.id).catch(() => {});
-      if (it.xhr && it.state === "uploading") it.xhr.abort();
-      else it.state = "canceled";
-    },
-    async retry(it) {
-      if (this.busy) return;
-      this.busy = true;
-      this.error = "";
-      if (it.job) await Uploads.retry(it.job.id).catch(() => {});
-      const ok = await this.runItem(it);
-      this.busy = false;
-      if (ok) this.$emit("saved");
+      );
+      this.files = [];
+      this.comment = "";
+      this.items.forEach(enqueue);
     },
   },
 };

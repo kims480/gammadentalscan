@@ -119,13 +119,26 @@ class ScanResultsController extends Controller
             'files' => 'required|array|min:1|max:50',
             'files.*.name' => 'required|string|max:255',
             'files.*.type' => 'nullable|string|max:150',
+            // a monitor job lets the browser come back to the same stored file (resume after a pause, a lost connection or a closed tab)
+            'job_id' => 'nullable|integer',
+            'resume' => 'nullable|boolean',
         ]);
         $driver = $this->authorizeUpload($data['storage'] ?? null);
+        $rid = (int) $data['request_id'];
+        $job = !empty($data['job_id']) && count($data['files']) === 1
+            ? \App\Models\UploadJob::where('kind', 'upload')->where('scan_request_id', $rid)->find($data['job_id'])
+            : null;
+        $prefix = 'scan-results/' . $rid . '/';
         $out = [];
         foreach ($data['files'] as $f) {
-            $key = ScanFileStorage::newKey((int) $data['request_id'], $f['name']);
             $type = $f['type'] ?? null;
-            $out[] = ['name' => $f['name'], 'key' => $key, 'content_type' => $type ?: 'application/octet-stream'] + ScanFileStorage::presignPut($driver, $key, $type);
+            // only the key this job was given earlier, and only one this request's presign could have issued
+            $again = $job && $request->boolean('resume') && $job->remote_ref && strpos($job->remote_ref, $prefix) === 0 && strpos($job->remote_ref, '..') === false;
+            $key = $again ? $job->remote_ref : ScanFileStorage::newKey($rid, $f['name']);
+            if ($job && $job->remote_ref !== $key) {
+                $job->forceFill(['remote_ref' => $key])->save();
+            }
+            $out[] = ['name' => $f['name'], 'key' => $key, 'content_type' => $type ?: 'application/octet-stream', 'resumed' => (bool) $again] + ScanFileStorage::presignPut($driver, $key, $type);
         }
         return response()->json(['success' => true, 'storage' => $driver, 'files' => $out]);
     }

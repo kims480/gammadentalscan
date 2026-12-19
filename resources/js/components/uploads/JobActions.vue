@@ -1,5 +1,6 @@
 <template>
   <span class="upl-actions">
+    <local-task-controls v-if="job.kind === 'upload'" :job="job" />
     <v-btn v-if="can.retry" x-small outlined color="primary" :loading="busy" data-test="act-retry" @click="$emit('act', { name: 'retry', job })">
       <v-icon left x-small>mdi-refresh</v-icon> Retry
     </v-btn>
@@ -28,8 +29,12 @@
 // Row actions of the Upload monitor. A failed browser upload to the hosting server, the clinic server or S3 is retried right
 // here: Retry asks for the original file again (it only ever lived in the browser that sent it). A Google Drive upload needs
 // the Drive sign-in of the request page, so its button opens the request. A clinic copy is steered on the clinic PC that runs it.
+import LocalTaskControls from "@/components/uploads/LocalTaskControls.vue";
+import { taskFor } from "@/services/uploadManager";
+
 export default {
   name: "JobActions",
+  components: { LocalTaskControls },
   props: {
     job: { type: Object, required: true },
     canManage: Boolean,
@@ -37,6 +42,10 @@ export default {
     busy: Boolean,
   },
   computed: {
+    // the upload of this row that is running in this browser, if any
+    local() {
+      return taskFor(this.job.id);
+    },
     can() {
       const j = this.job;
       const push = j.kind === "push";
@@ -45,7 +54,7 @@ export default {
       const browser = j.kind === "upload";
       const failedish = ["failed", "canceled", "waiting_network"].includes(j.status);
       return {
-        again: this.canManage && browser && mine !== false && failedish && j.destination !== "gdrive" && !!j.scan_request_id,
+        again: this.canManage && !this.local && browser && mine !== false && failedish && j.destination !== "gdrive" && !!j.scan_request_id,
         driveAgain: browser && failedish && j.destination === "gdrive",
         retry: this.canManage && push && mine && ["failed", "canceled", "waiting_network"].includes(j.status),
         push: this.canManage && push && mine && ["queued", "waiting_network", "failed", "canceled"].includes(j.status),

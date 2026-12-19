@@ -1,0 +1,458 @@
+import Vue from "vue";
+import ServicesConst from "@/services/ServicesConst";
+import { Uploads, putFile, apiMessage, isNetworkError, bytes } from "@/services/uploads";
+
+/**
+ * The upload engine for browser uploads (hosting server, clinic file server, Amazon S3).
+ *
+ * It lives outside the pages, so closing a dialog or moving to another page never stops an upload. Every file is a
+ * "task" with a state the screens show: queued, uploading, waiting (connection lost, trying again by itself), paused,
+ * saving, done, failed (press Resume) or canceled.
+ *
+ * Resume: files go to the hosting/clinic server in 2 MB pieces that are appended in order. Whenever an upload starts again
+ * (after Pause, a lost connection, or a Retry from the Upload monitor) the browser asks the server how much of the file it
+ * already holds and sends only the rest. The key of the stored file is kept on the monitor job, so this also works after
+ * the page was closed: choose the same file again and it continues. Amazon S3 takes a file in one piece, so an S3 upload
+ * starts again from the beginning.
+ */
+
+const STEP = 2 * 1024 * 1024; // small pieces: little is lost when an upload is paused or the connection drops
+const MAX_QUIET_TRIES = 30; // lost-connection tries in a row without any progress before it stops and waits for a person
+const MAX_PARALLEL = 2;
+const quiet = { localLoading: true, silent: true };
+const RUNNING = ["uploading", "waiting", "saving"];
+
+export const manager = Vue.observable({ tasks: [] });
+
+// everything that must not be reactive (XHR, timers, flags) stays out of the shared state
+const runtime = new WeakMap();
+let uid = 0;
+
+const api = () => ServicesConst.myApiClient;
+const signal = (name) => Object.assign(new Error(name), { canceled: true });
+
+/**
+ * o: { job (monitor job or null), requestId, storage ('server'|'s3'|'onprem'), file, categ, comment, pushTarget, label,
+ *      resume (true when the monitor job may already have a stored part), after (text shown when done), onDone() }
+ */
+export function createTask(o) {
+  const task = Vue.observable({
+    uid: ++uid,
+    job: o.job || null,
+    requestId: o.requestId,
+    storage: o.storage,
+    label: o.label || "the server",
+    name: o.file.name,
+    size: o.file.size,
+    categ: o.categ,
+    comment: o.comment || "",
+    pushTarget: o.pushTarget,
+    state: "queued",
+    percent: 0,
+    sent: 0,
+    speed: 0, // bytes per second, smoothed
+    error: "",
+    note: "",
+    tries: 0,
+    after: "",
+    savedId: null,
+  });
+  runtime.set(task, {
+    file: o.file,
+    xhr: null,
+    wake: null,
+    running: false,
+    pausing: false,
+    canceled: false,
+    touched: !!o.resume, // an earlier try may have stored part of the file
+    fullySent: false,
+    uncertainLast: false,
+    quiet: 0,
+    lastReport: 0,
+    sT: 0,
+    sB: 0,
+    storageUsed: null,
+    key: null,
+    onDone: o.onDone || null,
+    afterText: o.after || "",
+  });
+  manager.tasks.push(task);
+  return task;
+}
+
+export const taskFor = (jobId) => manager.tasks.find((t) => t.job && t.job.id === jobId && t.state !== "done" && t.state !== "canceled") || null;
+export const isRunning = (t) => RUNNING.includes(t.state);
+export const hasRunning = () => manager.tasks.some(isRunning);
+
+export function enqueue(task) {
+  task.state = "queued";
+  task.error = "";
+  task.note = "";
+  pump();
+}
+
+export function pause(task) {
+  const r = runtime.get(task);
+  if (!r) return;
+  if (!r.running) {
+    if (task.state === "queued") task.state = "paused";
+    return;
+  }
+  r.pausing = true;
+  if (r.xhr) r.xhr.abort();
+  if (r.wake) r.wake();
+}
+
+export function resume(task) {
+  const r = runtime.get(task);
+  if (!r || !["paused", "failed", "canceled"].includes(task.state) || r.running) return;
+  const wasCanceled = task.state === "canceled";
+  r.quiet = 0;
+  r.fullySent = false;
+  r.uncertainLast = false;
+  r.touched = true;
+  r.canceled = false;
+  task.error = "";
+  task.note = "";
+  if (!manager.tasks.includes(task)) manager.tasks.push(task);
+  if (wasCanceled && task.job) {
+    // a canceled monitor job has to be put back in the queue first (it keeps the stored part, so it continues from there)
+    task.state = "paused";
+    task.note = "Starting again...";
+    Uploads.retry(task.job.id)
+      .catch(() => {})
+      .then(() => {
+        task.state = "queued";
+        task.note = "";
+        pump();
+      });
+    return;
+  }
+  task.state = "queued";
+  pump();
+}
+
+export function cancel(task) {
+  const r = runtime.get(task);
+  if (!r) return;
+  r.canceled = true;
+  if (r.xhr) r.xhr.abort();
+  if (r.wake) r.wake();
+  if (!r.running && !["done", "canceled"].includes(task.state)) task.state = "canceled";
+  if (task.job) Uploads.cancel(task.job.id).catch(() => {});
+}
+
+function pump() {
+  let running = manager.tasks.filter((t) => runtime.get(t).running).length;
+  for (const t of manager.tasks) {
+    if (running >= MAX_PARALLEL) break;
+    const r = runtime.get(t);
+    if (t.state === "queued" && !r.running) {
+      running++;
+      loop(t);
+    }
+  }
+}
+
+function drop(task) {
+  setTimeout(() => {
+    const i = manager.tasks.indexOf(task);
+    if (i >= 0 && ["done", "canceled"].includes(task.state)) manager.tasks.splice(i, 1);
+  }, 60000);
+}
+
+const check = (r) => {
+  if (r.canceled) throw signal("Canceled");
+  if (r.pausing) throw signal("Paused");
+};
+
+const retryable = (e) => {
+  if (!e) return false;
+  if (e.canceled) return false;
+  if (e.network || isNetworkError(e)) return true;
+  const status = e.status || (e.response && e.response.status);
+  return status >= 500 || status === 408 || status === 429;
+};
+
+const reason = (e) => {
+  if (e && e.status === 401) return "You were signed out. Sign in again, then press Resume.";
+  if (e && e.status === 403) return "This upload was refused by the server.";
+  return apiMessage(e, (e && e.message) || "The upload failed.");
+};
+
+/** wait, but wake up early on: the network coming back, Pause, Cancel */
+function sleep(task, seconds) {
+  const r = runtime.get(task);
+  return new Promise((resolve) => {
+    let left = seconds;
+    const tick = () => {
+      task.note = "Connection lost. Trying again in " + left + " s" + (navigator.onLine ? "" : " (offline)");
+    };
+    tick();
+    const timer = setInterval(() => {
+      left -= 1;
+      if (left <= 0) return done();
+      tick();
+    }, 1000);
+    const done = () => {
+      clearInterval(timer);
+      window.removeEventListener("online", done);
+      r.wake = null;
+      resolve();
+    };
+    r.wake = done;
+    window.addEventListener("online", done);
+  });
+}
+
+async function loop(task) {
+  const r = runtime.get(task);
+  r.running = true;
+  r.pausing = false;
+  r.canceled = false;
+  try {
+    for (;;) {
+      try {
+        await attempt(task);
+        task.state = "done";
+        task.percent = 100;
+        task.note = "";
+        task.error = "";
+        task.after = r.afterText || "saved";
+        if (r.onDone) r.onDone(task);
+        drop(task);
+        return;
+      } catch (e) {
+        if (r.pausing) {
+          task.state = "paused";
+          task.note = "Paused. Press Resume to continue from where it stopped.";
+          if (task.job) Uploads.report(task.job.id, { status: "waiting_network", error: "Paused on the computer that started it." }).catch(() => {});
+          return;
+        }
+        if (r.canceled || (e && e.canceled)) {
+          task.state = "canceled";
+          task.note = "";
+          drop(task);
+          return;
+        }
+        if (retryable(e) && r.quiet < MAX_QUIET_TRIES) {
+          r.quiet++;
+          task.tries++;
+          task.state = "waiting";
+          task.error = "";
+          if (task.job) Uploads.report(task.job.id, { status: "waiting_network", error: "Connection lost. Trying again automatically." }).catch(() => {});
+          await sleep(task, Math.min(60, 3 * 2 ** Math.min(r.quiet - 1, 5)));
+          continue;
+        }
+        task.state = "failed";
+        task.note = "";
+        task.error = r.quiet >= MAX_QUIET_TRIES ? "The connection did not come back. Press Resume to continue from where it stopped." : reason(e);
+        if (task.job) Uploads.report(task.job.id, { status: "failed", error: task.error }).catch(() => {});
+        return;
+      }
+    }
+  } finally {
+    r.running = false;
+    r.xhr = null;
+    pump();
+  }
+}
+
+async function attempt(task) {
+  const r = runtime.get(task);
+  check(r);
+  task.state = "uploading";
+  task.error = "";
+  task.note = "";
+  if (task.job) await announce(task, r);
+  check(r);
+  if (r.uncertainLast) {
+    // the last piece may have arrived although the answer was lost: if the file is complete, only the saving is left
+    try {
+      await save(task);
+      return;
+    } catch (e) {
+      if (!(e && e.response && e.response.status === 422)) throw e;
+      r.uncertainLast = false;
+    }
+  }
+  if (!r.fullySent) {
+    await transfer(task);
+    r.fullySent = true;
+  }
+  check(r);
+  await save(task);
+}
+
+/** tell the monitor this upload is running again; if the server had given up on it meanwhile (silence), bring it back */
+async function announce(task, r) {
+  const id = task.job.id;
+  let res = await Uploads.report(id, { status: "uploading" }).catch((e) => {
+    if (e && e.response && [404, 409].includes(e.response.status)) return null;
+    if (isNetworkError(e)) throw Object.assign(new Error("offline"), { network: true });
+    return null;
+  });
+  if (res && res.canceled) {
+    r.canceled = true;
+    throw signal("Canceled");
+  }
+  if (res && res.job && res.job.status === "failed") {
+    await Uploads.retry(id).catch(() => {});
+    res = await Uploads.report(id, { status: "uploading" }).catch(() => null);
+  }
+}
+
+const expectedOffset = (e) => {
+  const m = e && e.body ? /expected offset (\d+)/.exec(e.body) : null;
+  return m ? parseInt(m[1], 10) : null;
+};
+
+/** How much of the file does the server already hold? (an empty piece at the end position is refused with the answer) */
+async function probe(target, size, label) {
+  if (!size) return 0;
+  try {
+    await putFile(target.url + "&offset=" + size + "&total=" + size, new Blob([]), "application/octet-stream", () => {}, null, label);
+    return size; // it was all there
+  } catch (e) {
+    if (e && e.status === 409) {
+      const n = expectedOffset(e);
+      if (n !== null) return n > size ? 0 : n;
+    }
+    throw e;
+  }
+}
+
+function onBytes(task, r, loaded) {
+  task.sent = loaded;
+  task.percent = Math.min(99, Math.round((loaded / (task.size || 1)) * 100));
+  const now = Date.now();
+  if (!r.sT) {
+    r.sT = now;
+    r.sB = loaded;
+  } else if (now - r.sT >= 1000) {
+    const inst = (loaded - r.sB) / ((now - r.sT) / 1000);
+    if (inst >= 0) task.speed = task.speed ? task.speed * 0.6 + inst * 0.4 : inst;
+    r.sT = now;
+    r.sB = loaded;
+  }
+  if (!task.job || now - r.lastReport < 1500) return;
+  r.lastReport = now;
+  Uploads.progress(task.job.id, loaded)
+    .then((res) => {
+      if (res && res.cancel) {
+        r.canceled = true;
+        if (r.xhr) r.xhr.abort();
+      }
+    })
+    .catch(() => {});
+}
+
+async function transfer(task) {
+  const r = runtime.get(task);
+  const file = r.file;
+  const size = task.size;
+  const { data } = await api().post(
+    "results/upload/presign",
+    {
+      request_id: task.requestId,
+      storage: task.storage,
+      job_id: task.job ? task.job.id : undefined,
+      resume: r.touched,
+      files: [{ name: task.name, type: file.type || "application/octet-stream" }],
+    },
+    quiet
+  );
+  const t = data.files[0];
+  r.storageUsed = data.storage;
+  r.key = t.key;
+  r.touched = true;
+  r.sT = 0;
+  task.speed = 0;
+  check(r);
+
+  if (!t.chunked) {
+    // one piece (Amazon S3): there is nothing to resume, it starts again
+    task.sent = 0;
+    task.percent = 0;
+    await putFile(t.url, file, t.content_type, (loaded) => onBytes(task, r, loaded), r, task.label);
+    return;
+  }
+
+  let offset = 0;
+  if (t.resumed || task.sent > 0) {
+    offset = await probe(t, size, task.label);
+    check(r);
+  }
+  task.sent = offset;
+  task.percent = size ? Math.min(99, Math.floor((offset / size) * 100)) : 0;
+  if (size && offset >= size) return; // the whole file is already on the server
+
+  let realign = 0;
+  do {
+    check(r);
+    const piece = file.slice(offset, offset + STEP);
+    const last = offset + piece.size >= size;
+    try {
+      await putFile(t.url + "&offset=" + offset + "&total=" + size, piece, "application/octet-stream", (loaded) => onBytes(task, r, offset + loaded), r, task.label);
+    } catch (e) {
+      if (e && e.status === 409 && realign < 3) {
+        // the server holds a different amount than we thought (a piece got through, or was lost): continue from its position
+        const n = expectedOffset(e);
+        if (n !== null && n !== offset && n <= size) {
+          realign++;
+          offset = n;
+          task.sent = n;
+          continue;
+        }
+      }
+      if (last && e && e.network) r.uncertainLast = true;
+      throw e;
+    }
+    realign = 0;
+    r.quiet = 0; // progress was made: the lost-connection counter starts again
+    offset += piece.size;
+    task.sent = offset;
+    task.percent = size ? Math.min(99, Math.round((offset / size) * 100)) : 0;
+  } while (offset < size);
+}
+
+async function save(task) {
+  const r = runtime.get(task);
+  task.state = "saving";
+  task.percent = 100;
+  const res = await api().post(
+    "results/upload/save",
+    {
+      request_id: task.requestId,
+      storage: r.storageUsed || task.storage,
+      file_categ: task.categ || { categ_name: "General", id: 1 },
+      comment: task.comment || "",
+      push_target: task.pushTarget,
+      files: [{ key: r.key, name: task.name, job_id: task.job ? task.job.id : undefined }],
+    },
+    quiet
+  );
+  const saved = res && res.data && res.data.data && res.data.data[0];
+  task.savedId = saved ? saved.id : null;
+}
+
+/** "12.3 MB/s - about 2 min left" */
+export function speedText(task) {
+  if (!task.speed || task.state !== "uploading") return "";
+  const rest = Math.max(0, task.size - task.sent);
+  const secs = Math.round(rest / task.speed);
+  const eta = secs < 60 ? secs + " s" : secs < 3600 ? Math.round(secs / 60) + " min" : Math.floor(secs / 3600) + " h " + Math.round((secs % 3600) / 60) + " min";
+  return bytes(task.speed) + "/s - about " + eta + " left";
+}
+
+// leaving the page stops an upload: ask first
+if (typeof window !== "undefined") {
+  window.addEventListener("beforeunload", (e) => {
+    if (hasRunning()) {
+      e.preventDefault();
+      e.returnValue = "Files are still uploading. If you leave this page they stop (you can resume them later).";
+      return e.returnValue;
+    }
+    return undefined;
+  });
+}
