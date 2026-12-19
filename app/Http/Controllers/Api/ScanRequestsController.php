@@ -256,6 +256,9 @@ class ScanRequestsController extends Controller
     /** The newest copy-to-cloud job of each file (else its upload job), with live progress, for the file list chips. */
     private function transfersOf($requestId): array
     {
+        // transfer details are for staff; doctors only see their result files
+        $u = \App\Branches\BranchContext::user();
+        if (!$u || !$u->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN', 'RADIOLOGIST'])) return [];
         if (!\Illuminate\Support\Facades\Schema::hasTable('upload_jobs')) return [];
         \App\Services\UploadJobs::reapStale();
         $jobs = \App\Models\UploadJob::withoutGlobalScopes()->where('scan_request_id', $requestId)->whereNotNull('scan_result_id')->orderBy('id')->get();

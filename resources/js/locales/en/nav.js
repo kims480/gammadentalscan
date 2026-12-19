@@ -48,6 +48,7 @@ export default {
         addUser: "Add user",
         resultsStorage: "Results & storage",
         storage: "Storage",
+        uploads: "Upload monitor",
         files: "Files",
         googleDrive: "Google Drive",
         administration: "Administration",

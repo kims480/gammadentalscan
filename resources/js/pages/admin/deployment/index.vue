@@ -463,6 +463,35 @@ SYNC_GDRIVE_FOLDER=<folder id>" />
         </div>
 
         <div class="gds-card pa-4 mb-3">
+          <div class="gds-h2 mb-2">Upload destinations &amp; the Upload monitor</div>
+          <p>
+            The upload box on a request has a <strong>Save to</strong> list: where the file goes <em>now</em>. On a branch PC there is a second list,
+            <strong>Then copy to the cloud when the internet is back</strong>: where the clinic sends a copy <em>later</em>. Both lists only show what that
+            server can really do. The second list's last choice is remembered.
+          </p>
+          <v-simple-table dense class="guide-table">
+            <thead><tr><th>You open the system at</th><th>Save to offers</th><th>Copy to the cloud</th><th>Without internet</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Branch PC address</strong></td><td>Clinic file server (always)</td><td>Don't copy, Google Drive*, Amazon S3**, Hosting server</td><td>Saving still works. The cloud copy waits, then goes by itself (retried 1, 2, 4... up to 30 minutes apart).</td></tr>
+              <tr><td><strong>Online address</strong></td><td>Google Drive, Amazon S3, Hosting server (whatever is set up)</td><td>Not shown</td><td>Nothing can be saved: the page cannot reach any server. Open the system from the branch PC address instead.</td></tr>
+            </tbody>
+          </v-simple-table>
+          <div class="gds-caption mt-1">* only when the branch PC has the Google service account set up. ** only when the online server has the S3 keys and bucket.</div>
+          <p class="mt-3">
+            <strong>Upload monitor</strong> (Results &amp; storage menu) lists every transfer: browser uploads and the copies a branch PC sends to the cloud.
+            The four tiles are filters: <em>Uploading now</em>, <em>Waiting for internet</em>, <em>Completed today</em>, <em>Failed</em>. A small cloud icon in the
+            top bar appears while something is running or failed; click it to open the monitor.
+          </p>
+          <ul>
+            <li><strong>Failed</strong> (red): read the message, press <em>Retry</em>. A copy to the cloud is also retried automatically; after 10 tries it waits for you.</li>
+            <li><strong>Waiting for internet</strong> (orange): nothing to do. The file is safe on the clinic file server.</li>
+            <li><strong>Push now</strong> sends one copy immediately; <strong>Cancel</strong> stops it for good (the file stays at the clinic).</li>
+            <li>A copy that runs on a branch PC can only be retried, cancelled or pushed from the monitor opened at <em>that branch PC's address</em>; the online monitor shows its state.</li>
+            <li>A browser upload that failed cannot be restarted from the monitor (the file is only in that browser): open the request and press <em>Retry</em> in the upload box, or upload the file again.</li>
+          </ul>
+        </div>
+
+        <div class="gds-card pa-4 mb-3">
           <div class="gds-h2 mb-2">Who does what</div>
           <v-simple-table dense class="guide-table">
             <thead><tr><th>Who</th><th>Job</th></tr></thead>

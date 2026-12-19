@@ -1,0 +1,140 @@
+import Vue from "vue";
+import ServicesConst from "@/services/ServicesConst";
+
+/**
+ * Upload destinations + the Upload monitor: shared names, colours and the small API wrapper.
+ * Background calls use { localLoading: true, silent: true } so they never flash the page veil or the error toast.
+ */
+export const DESTINATIONS = {
+  clinic: { label: "Clinic file server", short: "Clinic server", icon: "mdi-nas", color: "teal darken-2" },
+  gdrive: { label: "Google Drive", short: "Google Drive", icon: "mdi-google-drive", color: "green darken-2" },
+  s3: { label: "Amazon S3", short: "Amazon S3", icon: "mdi-aws", color: "orange darken-3" },
+  server: { label: "Hosting server", short: "Hosting server", icon: "mdi-server", color: "blue darken-3" },
+  onprem: { label: "On-premises file server", short: "On-prem server", icon: "mdi-server-network", color: "teal darken-3" },
+  cloud: { label: "Online storage", short: "Online storage", icon: "mdi-cloud-outline", color: "blue-grey" },
+  none: { label: "Do not copy", short: "No cloud copy", icon: "mdi-cloud-off-outline", color: "grey" },
+};
+
+export const STATUSES = {
+  queued: { text: "Queued", icon: "mdi-clock-outline", color: "blue-grey" },
+  waiting_network: { text: "Waiting for internet", icon: "mdi-wifi-off", color: "orange darken-2" },
+  uploading: { text: "Uploading", icon: "mdi-cloud-upload-outline", color: "blue darken-1" },
+  completed: { text: "Completed", icon: "mdi-check-circle-outline", color: "green darken-1" },
+  failed: { text: "Failed", icon: "mdi-alert-circle-outline", color: "red darken-1" },
+  canceled: { text: "Canceled", icon: "mdi-cancel", color: "grey darken-1" },
+};
+
+export const destName = (d) => (DESTINATIONS[d] || { label: d || "?" }).label;
+
+/** "Browser -> Clinic file server" / "Clinic PC -> Google Drive" */
+export const route = (job) => (job.kind === "push" ? "Clinic PC" : "Browser") + " \u2192 " + destName(job.destination);
+
+export const bytes = (n) => {
+  n = Number(n) || 0;
+  if (n >= 1073741824) return (n / 1073741824).toFixed(1) + " GB";
+  if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+  if (n >= 1024) return Math.round(n / 1024) + " KB";
+  return n + " B";
+};
+
+const quiet = { localLoading: true, silent: true };
+const api = ServicesConst.myApiClient;
+
+export const Uploads = {
+  destinations: () => api.get("uploads/destinations", quiet).then((r) => r.data),
+  list: (params) => api.get("uploads", { params, ...quiet }).then((r) => r.data),
+  summary: (params) => api.get("uploads/summary", { params, ...quiet }).then((r) => r.data),
+  create: (requestId, destination, files) =>
+    api
+      .post("uploads", { request_id: requestId, destination, files: files.map((f) => ({ name: f.name, size: f.size, type: f.type || null })) }, quiet)
+      .then((r) => r.data.jobs),
+  report: (id, body) => api.put("uploads/" + id, body, quiet).then((r) => r.data),
+  progress: (id, bytesDone) => api.put("uploads/" + id + "/progress", { bytes_done: bytesDone }, quiet).then((r) => r.data),
+  retry: (id) => api.post("uploads/" + id + "/retry", {}, quiet).then((r) => r.data),
+  cancel: (id) => api.post("uploads/" + id + "/cancel", {}, quiet).then((r) => r.data),
+  pushNow: (id) => api.post("uploads/" + id + "/push-now", {}, { ...quiet, timeout: 600000 }).then((r) => r.data),
+};
+
+// A failure that could not be reported because the connection is gone is reported when it comes back
+const pendingReports = [];
+export const reportLater = (id, body) =>
+  Uploads.report(id, body).catch((e) => {
+    if (!e || !e.response) pendingReports.push([id, body]);
+  });
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => {
+    while (pendingReports.length) {
+      const [id, body] = pendingReports.shift();
+      Uploads.report(id, body).catch(() => {});
+    }
+  });
+}
+
+export const apiMessage = (e, fallback) =>
+  (e && e.response && e.response.data && (e.response.data.message || e.response.data.error)) || fallback;
+
+/** A request that never got an answer (no connection, server down, CORS): not the same as the server saying no. */
+export const isNetworkError = (e) => !!e && !e.response;
+
+/**
+ * State shared by the upload boxes: what this server offers, what is chosen, whether the browser is online.
+ * (A plain observable so the Drive box and the direct box show the same selectors without passing props around.)
+ */
+export const dest = Vue.observable({
+  loaded: false,
+  loading: false,
+  error: "",
+  clinic: false,
+  saveTo: null,
+  copyTo: "none",
+  saveOptions: [],
+  copyOptions: [],
+  cloudChecked: true,
+  cloudReachable: true, // clinic only: from the last sync
+  online: typeof navigator === "undefined" ? true : navigator.onLine,
+});
+
+let listening = false;
+const setOnline = () => {
+  dest.online = navigator.onLine;
+};
+
+export const loadDestinations = (force = false) => {
+  if (!listening) {
+    listening = true;
+    window.addEventListener("online", setOnline);
+    window.addEventListener("offline", setOnline);
+  }
+  if (dest.loading || (dest.loaded && !force)) return Promise.resolve();
+  dest.loading = true;
+  return Uploads.destinations()
+    .then((d) => {
+      dest.clinic = !!d.clinic;
+      dest.saveOptions = d.save_to || [];
+      dest.copyOptions = d.copy_to || [];
+      dest.cloudChecked = d.cloud_checked !== false;
+      const keep = dest.saveOptions.find((o) => o.value === dest.saveTo);
+      dest.saveTo = keep ? keep.value : d.default_save_to || (dest.saveOptions[0] && dest.saveOptions[0].value) || null;
+      dest.copyTo = d.default_copy_to || "none";
+      dest.loaded = true;
+      dest.error = "";
+    })
+    .catch((e) => {
+      dest.error = isNetworkError(e) ? "offline" : apiMessage(e, "Could not read the upload destinations.");
+    })
+    .then(() => {
+      if (!dest.clinic) return null;
+      return api
+        .get("sync/status", quiet)
+        .then((r) => {
+          dest.cloudReachable = r.data.cloud_reachable !== false;
+        })
+        .catch(() => {});
+    })
+    .then(() => {
+      dest.loading = false;
+    });
+};
+
+/** The storage name the upload API wants for the chosen "Save to" value (the clinic file server is the clinic's 'server' folder). */
+export const apiStorage = (saveTo) => (saveTo === "clinic" ? "server" : saveTo);

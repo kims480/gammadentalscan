@@ -222,6 +222,14 @@ class MediaUploader {
     onContentUploadError_(e) {
         if (e.target.status && e.target.status < 500) {
             this.onError(e.target.response);
+        } else if ((this.failures = (this.failures || 0) + 1) > 4) {
+            // no answer from Google after several tries (no internet): stop and say so, so the page can offer Retry
+            this.onError(
+                JSON.stringify({
+                    error: { message: "Lost the connection to Google Drive. Check the internet, then retry." },
+                    network: true
+                })
+            );
         } else {
             this.retryHandler.retry(this.resume_.bind(this));
         }
@@ -233,7 +241,14 @@ class MediaUploader {
      * @param {object} e XHR event
      */
     onUploadError_(e) {
-        this.onError(e.target.response); // TODO - Retries for initial upload
+        // no answer at all (status 0) = no connection: report it in a form the page understands
+        this.onError(
+            e.target.response ||
+                JSON.stringify({
+                    error: { message: "Could not reach Google Drive. Check the internet, then retry." },
+                    network: true
+                })
+        );
     }
     /**
      * Construct a query string from a hash/object
@@ -307,75 +322,68 @@ class MediaUploader {
 var options = {};
 
 self.onmessage = function(e) {
-    options = {
-        token: e.data.token,
-        metadata: e.data.metadata,
-        onError: function(response) {
-            self.postMessage({ response, message: "onError" });
-        },
-        onComplete: function(response) {
-            console.log("inside Mediauploader OnComplete");
-            var errorResponse = JSON.parse(response);
-            if (errorResponse.message != null) {
-                console.log("inside Mediauploader OnComplete Error");
-
+    var list = [];
+    for (var j = 0; j < e.data.files.length; j++) list.push(e.data.files[j]);
+    var next = function(i) {
+        if (i >= list.length) return;
+        var blob = list[i];
+        var uploader = null;
+        var opts = {
+            token: e.data.token,
+            metadata: JSON.parse(JSON.stringify(e.data.metadata)),
+            onError: function(response) {
+                var ok = true;
+                try {
+                    JSON.parse(response);
+                } catch (x) {
+                    ok = false;
+                }
+                if (!ok) {
+                    response = JSON.stringify({ error: { message: "Google Drive did not accept the upload." } });
+                }
+                self.postMessage({ response: response, fileNumber: i, message: "onError" });
+                next(i + 1);
+            },
+            onComplete: function(response) {
+                var parsed = JSON.parse(response);
                 self.postMessage({
-                    response,
+                    response: response,
+                    fileNumber: i,
                     message: "onComplete",
-                    type: "Error"
+                    type: parsed.message != null ? "Error" : "Done"
                 });
-            } else {
-                console.log("inside Mediauploader OnComplete Done");
+                next(i + 1);
+            },
+            onProgress: function(event) {
                 self.postMessage({
-                    response,
-                    message: "onComplete",
-                    type: "Done"
+                    eventLoaded: event.loaded,
+                    eventTotal: event.total,
+                    bytes: (uploader ? uploader.offset : 0) + event.loaded,
+                    fileNumber: i,
+                    message: "onProgress"
                 });
+            },
+            params: {
+                convert: false,
+                ocr: false
             }
-
-            //  _this.showUploadProgress=false
-            // self.postMessage({ response, message: "onComplete" });
-        },
-
-        onProgress: function(event) {
-            // console.log('inside Mediauploader OnComplete on Progress')
-            self.postMessage({
-                // totalFileSize: this.fileSize,
-                eventLoaded: event.loaded,
-                eventTotal: event.total,
-                message: "onProgress"
-            });
-        },
-        params: {
-            convert: false,
-            ocr: false
-        }
-    };
-    for (var j = 0; j < e.data.files.length; j++) file.push(e.data.files[j]);
-
-    //  if (p) {
-    //   process(){
-    for (var i = 0; i < file.length; i++) {
-        options.file = file[i];
-        options.metadata.title = this.file[i].name;
-        options.metadata.mimeType = file[i].type || "application/octet-stream";
-        fileSize = file[i].size;
-        //if user upload an empty content, create a temp blob with a space content on it.
-        if (file[i].size <= 0) {
-            var emptyContent = " ";
-            options.file = new Blob([emptyContent], {
-                type: file[i].type || "application/octet-stream"
-            });
+        };
+        opts.file = blob;
+        opts.metadata.title = blob.name;
+        opts.metadata.mimeType = blob.type || "application/octet-stream";
+        // if user upload an empty content, create a temp blob with a space content on it.
+        if (blob.size <= 0) {
+            opts.file = new Blob([" "], { type: blob.type || "application/octet-stream" });
         }
         self.postMessage({
-            fileName: file[i].name,
-            fileSize: file[i].size,
-            totalFiles: file.length,
+            fileName: blob.name,
+            fileSize: blob.size,
+            totalFiles: list.length,
             fileNumber: i,
             message: "Initiate"
         });
-        var uploader = new MediaUploader(options);
+        uploader = new MediaUploader(opts);
         uploader.upload();
-    }
-    //  }
+    };
+    next(0);
 };

@@ -48,6 +48,7 @@ export default {
         addUser: "إضافة مستخدم",
         resultsStorage: "النتائج والتخزين",
         storage: "التخزين",
+        uploads: "متابعة الرفع",
         files: "الملفات",
         googleDrive: "جوجل درايف",
         administration: "الإدارة",

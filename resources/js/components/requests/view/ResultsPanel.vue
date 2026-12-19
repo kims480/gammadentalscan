@@ -62,23 +62,27 @@
               </span>
             </div>
             <div v-if="f.comment" class="gdv-file__comment">{{ f.comment }}</div>
-            <div v-if="f.clinic_state" class="gdv-file__meta mt-1 no-print">
-              <v-chip x-small label :color="clinicChip(f).color" text-color="white" class="mr-2">
-                <v-icon left x-small>{{ clinicChip(f).icon }}</v-icon>{{ clinicChip(f).text }}
+            <div v-if="chip(f)" class="gdv-file__meta mt-1 no-print" data-test="file-state">
+              <v-chip x-small label :color="chip(f).color" text-color="white" class="mr-2">
+                <v-icon left x-small>{{ chip(f).icon }}</v-icon>{{ chip(f).text }}
               </v-chip>
-              <v-switch
-                v-if="f.clinic_state !== 'at_clinic' && f.clinic_state !== 'pushed' && canManage"
-                :input-value="f.push_to_cloud"
-                dense
-                inset
-                hide-details
-                color="green"
-                class="d-inline-block mt-0 pt-0"
-                label="Push to cloud"
-                @change="togglePush(f, $event)"
-              ></v-switch>
+              <v-btn v-if="chip(f).retry && canManage" x-small outlined color="primary" class="mr-2" @click="retryTransfer(f)">
+                <v-icon left x-small>mdi-refresh</v-icon> Retry
+              </v-btn>
+              <v-menu v-if="canCopy(f)" offset-y>
+                <template v-slot:activator="{ on, attrs }">
+                  <v-btn x-small text color="green darken-2" v-bind="attrs" v-on="on" data-test="copy-menu">
+                    <v-icon left x-small>mdi-cloud-upload-outline</v-icon> {{ f.push_to_cloud ? "Change cloud copy" : "Copy to the cloud" }}
+                  </v-btn>
+                </template>
+                <v-list dense>
+                  <v-list-item v-for="o in copyChoices" :key="o.value" @click="copyTo(f, o.value)">
+                    <v-list-item-title>{{ o.label }}</v-list-item-title>
+                  </v-list-item>
+                </v-list>
+              </v-menu>
             </div>
-            <div v-if="f.clinic_state === 'failed'" class="red--text caption no-print">{{ f.push_error }}</div>
+            <div v-if="chip(f) && chip(f).error" class="red--text caption no-print">{{ chip(f).error }}</div>
           </div>
           <div class="gdv-file__actions no-print">
             <v-tooltip bottom>
@@ -194,7 +198,7 @@
       </div>
 
       <div v-if="canManage && showAdmin" class="mt-4 no-print">
-        <direct-uploader v-if="storageDriver !== 'gdrive' && !driveTools" :id="requestId" :storage="storageDriver" @saved="saved" />
+        <direct-uploader v-if="useDirect" :id="requestId" :storage="uploadStorage" @saved="saved" />
         <results-admin
           v-else
           ref="admin"
@@ -211,6 +215,7 @@
 
 <script>
 import ServicesConst from "@/services/ServicesConst";
+import { dest, Uploads, apiStorage, destName, loadDestinations } from "@/services/uploads";
 import { fileIcon, formatDateTime, apiError } from "./viewModel";
 
 export default {
@@ -228,9 +233,17 @@ export default {
     rqNum: { type: String, default: "" },
   },
   data() {
-    return { showAdmin: false, driveState: "idle", storageDriver: "gdrive", dicomStudies: [], viewerInstalled: true, openingUid: null, shareOpen: false, shareIds: [], driveTools: false, pendingDrive: null };
+    return { dest, poll: null, showAdmin: false, driveState: "idle", storageDriver: "gdrive", dicomStudies: [], viewerInstalled: true, openingUid: null, shareOpen: false, shareIds: [], driveTools: false, pendingDrive: null };
   },
   watch: {
+    // while a file is still being sent, keep its chip live (and stop polling when nothing is running)
+    anyActive: {
+      immediate: true,
+      handler(on) {
+        clearInterval(this.poll);
+        this.poll = on ? setInterval(this.refreshTransfers, 4000) : null;
+      },
+    },
     // run the sharing change that was asked for before Google Drive was connected
     driveState(state) {
       const job = this.pendingDrive;
@@ -241,15 +254,35 @@ export default {
     },
   },
   computed: {
-    storageName() {
-      const names = { gdrive: "to Google Drive", s3: "to Amazon S3", server: "to the hosting server", onprem: "to the clinic file server" };
-      return names[this.storageDriver];
+    // the box follows the "Save to" choice; before it is known, the server's default storage
+    chosen() {
+      return dest.loaded && dest.saveTo ? dest.saveTo : this.storageDriver;
     },
+    useDirect() {
+      return this.chosen !== "gdrive" && !this.driveTools;
+    },
+    uploadStorage() {
+      return dest.loaded && dest.saveTo ? apiStorage(dest.saveTo) : this.storageDriver;
+    },
+    storageName() {
+      const names = { gdrive: "to Google Drive", s3: "to Amazon S3", server: "to the hosting server", onprem: "to the on-premises file server", clinic: "to the clinic file server" };
+      return names[this.chosen] || "";
+    },
+    copyChoices() {
+      return dest.copyOptions;
+    },
+    anyActive() {
+      return this.results.some((r) => r.transfer && ["queued", "waiting_network", "uploading"].includes(r.transfer.status));
+    },
+  },
+  beforeDestroy() {
+    clearInterval(this.poll);
   },
   created() {
     this.loadDicom();
     // which storage new uploads use (admins can switch it under Storage > Storage settings)
     if (this.canManage) {
+      loadDestinations();
       ServicesConst.myApiClient
         .get("storage-settings")
         .then((res) => {
@@ -259,24 +292,55 @@ export default {
     }
   },
   methods: {
-    clinicChip(f) {
-      const map = {
-        local_only: { color: "blue-grey", icon: "mdi-nas", text: "Clinic server only" },
-        waiting: { color: "orange darken-2", icon: "mdi-cloud-upload-outline", text: "Waiting to go online" },
-        failed: { color: "red darken-1", icon: "mdi-cloud-alert", text: "Push failed, retrying" },
-        pushed: { color: "green darken-1", icon: "mdi-cloud-check-outline", text: "Also online" },
-        at_clinic: { color: "blue-grey", icon: "mdi-home-map-marker", text: "At the clinic, not online yet" },
-      };
-      return map[f.clinic_state] || map.local_only;
+    // One chip per file for the state of its transfers (same words as the Upload monitor).
+    chip(f) {
+      const t = f.transfer;
+      const where = t ? destName(t.destination) : "";
+      if (t && t.status === "uploading") {
+        return { color: "blue darken-1", icon: "mdi-cloud-upload-outline", text: "Uploading " + (t.kind === "push" ? "to " + where + " " : "") + t.percent + "%" };
+      }
+      if (t && t.status === "waiting_network") return { color: "orange darken-2", icon: "mdi-wifi-off", text: "Waiting for internet" + (t.kind === "push" ? " (to " + where + ")" : "") };
+      if (t && t.status === "queued") return { color: "blue-grey", icon: "mdi-clock-outline", text: t.kind === "push" ? "Queued to copy to " + where : "Queued" };
+      if (t && t.status === "failed") {
+        return { color: "red darken-1", icon: "mdi-alert-circle-outline", text: "Failed - retry", retry: t.this_server, error: t.last_error };
+      }
+      if (t && t.kind === "push" && t.status === "completed") return { color: "green darken-1", icon: "mdi-cloud-check-outline", text: "Also on " + where };
+      if (f.clinic_state === "pushed") return { color: "green darken-1", icon: "mdi-cloud-check-outline", text: "Also online" };
+      if (f.clinic_state === "at_clinic") return { color: "blue-grey", icon: "mdi-home-map-marker", text: "Saved at the clinic, not online yet" };
+      if (f.clinic_state === "local_only") return { color: "teal", icon: "mdi-nas", text: "Saved at clinic" };
+      if (f.clinic_state === "waiting" || f.clinic_state === "failed") return { color: "orange darken-2", icon: "mdi-cloud-upload-outline", text: "Waiting to go online" };
+      return null;
     },
-    togglePush(f, on) {
+    // a file on this clinic PC that is not online yet can be copied to a cloud storage of your choice
+    canCopy(f) {
+      return this.canManage && dest.clinic && f.clinic_state && f.clinic_state !== "pushed" && f.clinic_state !== "at_clinic" && !(f.transfer && f.transfer.status === "uploading");
+    },
+    copyTo(f, target) {
       ServicesConst.myApiClient
-        .put("clinic-files/" + f.id + "/push", { push: !!on })
-        .then(() => {
-          this.$set(f, "push_to_cloud", !!on);
-          this.$set(f, "clinic_state", on ? "waiting" : "local_only");
+        .put("clinic-files/" + f.id + "/push", { target }, { localLoading: true, silent: true })
+        .then(() => this.$emit("refresh"))
+        .catch((err) => this.$toasted.error(apiError(err), { position: "top-center" }).goAway(4000));
+    },
+    retryTransfer(f) {
+      Uploads.retry(f.transfer.id)
+        .then(() => this.$emit("refresh"))
+        .catch((err) => this.$toasted.error(apiError(err), { position: "top-center" }).goAway(4000));
+    },
+    // live numbers for the files still being sent; when one finishes the whole list is reloaded
+    refreshTransfers() {
+      if (document.hidden) return;
+      Uploads.list({ request: this.requestId, per_page: 100 })
+        .then((res) => {
+          let ended = false;
+          (res.data || []).forEach((j) => {
+            const f = this.results.find((r) => r.id === j.scan_result_id);
+            if (!f || !f.transfer || f.transfer.id !== j.id) return;
+            if (f.transfer.status !== j.status && ["completed", "failed", "canceled"].includes(j.status)) ended = true;
+            this.$set(f, "transfer", { ...f.transfer, status: j.status, percent: j.percent, last_error: j.last_error, attempts: j.attempts });
+          });
+          if (ended) this.$emit("refresh");
         })
-        .catch(() => this.$emit("refresh"));
+        .catch(() => {});
     },
     onDrive(f) {
       return !f.storage || f.storage === "gdrive";

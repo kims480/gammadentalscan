@@ -24,7 +24,7 @@ return [
         'gdrive_credentials' => env('SYNC_GDRIVE_CREDENTIALS'), // path to the service-account JSON
         'gdrive_folder' => env('SYNC_GDRIVE_FOLDER'),
         'chunk' => 5 * 1024 * 1024,
-        'max_attempts' => 10, // automatic push retries (back-off 1, 2, 4... up to 30 min) before the file waits for a manual retry
+        'max_attempts' => (int) env('SYNC_FILES_MAX_ATTEMPTS', 10), // automatic push retries (back-off 1, 2, 4... up to 30 min) before the file waits for a manual retry
     ],
     // Which branch a row belongs to, for a clinic that serves one branch: 'self' = its own branch_id, [fk, parent table] =
     // follows its request, 'transfer' = branch_transfers. Tables not listed are shared by every branch.

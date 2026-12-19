@@ -117,12 +117,19 @@ export const MENU = [
         id: "storage",
         icon: "mdi-database-outline",
         label: "nav.item.resultsStorage",
-        roles: ADMIN_ROLES,
+        roles: RADIOLOGIST_ROLES,
         children: [
+            {
+                id: "storage-uploads",
+                icon: "mdi-cloud-upload-outline",
+                label: "nav.item.uploads",
+                to: { name: "uploads" }
+            },
             {
                 id: "storage-files",
                 icon: "mdi-folder-multiple-outline",
                 label: "nav.item.storage",
+                roles: ADMIN_ROLES,
                 children: [
                     {
                         id: "storage-browser",

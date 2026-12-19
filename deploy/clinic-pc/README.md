@@ -24,8 +24,9 @@ Branch network                                   Internet
   after that it no longer receives that request's changes.
 - **Queue numbers.** If the clinic and the online site both issued the same queue number while apart, the
   one already online moves to the next free number (the clinic's printed ticket keeps its number).
-- **Scan files** stay on the clinic PC. Each upload has a switch: *also push to the cloud*. Files that are
-  switched on are uploaded in the background when the internet is up.
+- **Scan files** stay on the clinic PC. Each upload has a choice, *Then copy to the cloud when the internet is
+  back*: Don't copy, Google Drive, Amazon S3 or Hosting server. Chosen copies are sent in the background when the
+  internet is up (see *Upload destinations and the Upload monitor* below). The old on/off switch still works.
 - The top bar shows the state: **Online – all synced**, **N waiting to sync**, **Working offline** (the clinic
   server works, the internet link is down) or **Offline** (the browser cannot reach the clinic server).
 
@@ -133,6 +134,30 @@ Files can be pushed to Google Drive from the clinic PC without a browser sign-in
 Without this the push goes to the online server's own storage. The Drive upload has not been run against
 real Google yet; test it with one small file before relying on it.
 
+## Upload destinations and the Upload monitor
+
+**Where files go.** The upload box on a request has *Save to* and, on a clinic PC, *Then copy to the cloud when the
+internet is back*:
+
+| Page opened at | Save to | Cloud copy | Without internet |
+|---|---|---|---|
+| Clinic PC address | Clinic file server (this PC) | Don't copy / Google Drive / Amazon S3 / Hosting server | Saving works; the copy waits and goes automatically |
+| Online address | Google Drive / Amazon S3 / Hosting server (what is set up) | - | Nothing can be saved: a page from the online address cannot reach the PC's file server (it is plain HTTP on a private network). Use the clinic PC address. |
+
+The copy list only offers what works: Google Drive needs the service account above, Amazon S3 needs the S3 keys on the
+**online** server (the clinic PC asks it). The last choice is remembered per clinic PC. Each file keeps its own choice,
+and it can be changed on the request's file list (*Copy to the cloud*).
+
+**Retries.** A failed or offline copy is retried automatically after 1, 2, 4, 8... minutes (at most 30 minutes apart, 10 tries
+by default, `SYNC_FILES_MAX_ATTEMPTS` in `.env`). The file itself never leaves the clinic file server. After
+the last try it waits for a manual *Retry*.
+
+**Upload monitor** (menu *Results & storage*, page `/admin/uploads`): one row per transfer with its progress, status, number of
+tries and last error. Tiles: Uploading now, Waiting for internet, Completed today, Failed (click one to filter). Actions: *Retry*,
+*Cancel*, *Push now* (managers), *Open request*. A copy that runs on a clinic PC is steered from the monitor opened at that PC's
+address; the online monitor shows its state (not the live percentage, which stays on the PC). The live percentage is kept in a
+table that is never synced, so big files do not flood the sync.
+
 ## Day-to-day
 
 | Task | How |
@@ -140,6 +165,7 @@ real Google yet; test it with one small file before relying on it.
 | Backup | Schedule `backup-clinic.ps1 -Target E:\GammaBackups` nightly in Task Scheduler. Test a restore once. |
 | Update to a new release | `.\update-clinic.ps1 -Release D:\gamma-release -AppDir C:\gamma\app`. Update the online server first, then each clinic. |
 | Look at conflicts | `php artisan sync:status`; details are in the `sync_conflicts` table. |
+| Uploads / cloud copies | Open **Results & storage > Upload monitor**. Failed rows have the reason; *Retry* or *Push now*. `php artisan sync:files` runs one round by hand. |
 | Sync is stuck | `php artisan sync:run` prints the reason (wrong secret, server unreachable, a refused record). Queued changes are never dropped. |
 | Replace a broken PC | Restore its last backup. If there is none: install a fresh PC from a new seed dump; changes made at the old PC that never reached the online server are lost. |
 

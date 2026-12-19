@@ -29,6 +29,7 @@
       <div class="header-part-right gds-topbar__right">
         <template v-if="isAuth">
           <SyncStatus />
+          <UploadsBadge />
           <BranchSwitcher />
           <NotificationMenu @unread="onUnread" />
 
@@ -159,6 +160,7 @@
 import LogoMain from "@/components/LogoMainLoading"; // same animated logo as the loading veil
 import NotificationMenu from "@/components/NotificationMenu";
 import SyncStatus from "@/components/SyncStatus";
+import UploadsBadge from "@/components/UploadsBadge";
 import BranchSwitcher from "@/components/BranchSwitcher";
 import Util from "@/utils";
 import { mapGetters } from "vuex";
@@ -179,6 +181,7 @@ export default {
   components: {
     NotificationMenu,
     SyncStatus,
+    UploadsBadge,
     BranchSwitcher,
     TopTabs,
     QuickMenu,
