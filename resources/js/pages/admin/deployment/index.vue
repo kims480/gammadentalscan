@@ -492,6 +492,17 @@ SYNC_GDRIVE_FOLDER=<folder id>" />
         </div>
 
         <div class="gds-card pa-4 mb-3">
+          <div class="gds-h2 mb-2">Where files are stored</div>
+          <ul>
+            <li>Every file on a request has a coloured badge that says where it is kept: <strong>Google Drive</strong> (green), <strong>Hosting server</strong> (blue), <strong>Amazon S3</strong> (orange), <strong>Clinic file server</strong> (teal) or <strong>On-premises server</strong>. Hover over it to see the folder, <code>Gamma-Dental/&lt;request number&gt;</code>. A second badge, <em>Also on Google Drive</em>, means a copy was made.</li>
+            <li><strong>Copy to Google Drive</strong> (button under the badges, for managers) sends a copy of a file that is not on Drive yet. Your browser does the work with your own Google sign-in, so that computer must be signed in to Google; if it is not, you are asked. The original is kept. It continues if you open another page, and shows in the Upload monitor.</li>
+            <li>For a file on Amazon S3 the bucket must allow the browser to read it (CORS: allow <code>GET</code> and the <code>Range</code> header from this site's address). Without it the copy stops with a message that says so.</li>
+            <li>On a branch PC the button appears for the files that PC holds (open the system from the branch PC address). It is different from <em>Copy to the cloud (from this PC)</em>, which the PC does by itself without a Google sign-in.</li>
+            <li>The list of copies is not synced: a copy made on a branch PC is only shown there, and a copy made online is not shown at the branch PCs.</li>
+          </ul>
+        </div>
+
+        <div class="gds-card pa-4 mb-3">
           <div class="gds-h2 mb-2">Who does what</div>
           <v-simple-table dense class="guide-table">
             <thead><tr><th>Who</th><th>Job</th></tr></thead>

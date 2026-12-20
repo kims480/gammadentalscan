@@ -44,9 +44,10 @@ export const Uploads = {
   destinations: () => api.get("uploads/destinations", quiet).then((r) => r.data),
   list: (params) => api.get("uploads", { params, ...quiet }).then((r) => r.data),
   summary: (params) => api.get("uploads/summary", { params, ...quiet }).then((r) => r.data),
-  create: (requestId, destination, files) =>
+  // extra: { scan_result_id } when the transfer is a "Copy to Google Drive" of a file that is already stored
+  create: (requestId, destination, files, extra) =>
     api
-      .post("uploads", { request_id: requestId, destination, files: files.map((f) => ({ name: f.name, size: f.size, type: f.type || null })) }, quiet)
+      .post("uploads", { request_id: requestId, destination, files: files.map((f) => ({ name: f.name, size: f.size, type: f.type || null })), ...(extra || {}) }, quiet)
       .then((r) => r.data.jobs),
   report: (id, body) => api.put("uploads/" + id, body, quiet).then((r) => r.data),
   progress: (id, bytesDone) => api.put("uploads/" + id + "/progress", { bytes_done: bytesDone }, quiet).then((r) => r.data),

@@ -97,6 +97,46 @@
               </span>
             </div>
             <div v-if="f.comment" class="gdv-file__comment">{{ f.comment }}</div>
+            <!-- where the file is kept: always shown, one badge per place (extra copies say "Also on ...") -->
+            <div v-if="f.locations && f.locations.length" class="gdv-file__where" data-test="file-where">
+              <v-tooltip v-for="(l, i) in f.locations" :key="i" bottom>
+                <template v-slot:activator="{ on, attrs }">
+                  <v-chip
+                    x-small
+                    label
+                    dark
+                    :color="hex(l.type)"
+                    class="gdv-place"
+                    :data-place="l.type"
+                    :data-primary="l.primary ? 1 : 0"
+                    :data-copy="l.copy ? 1 : 0"
+                    :href="l.copy && l.link ? l.link : undefined"
+                    :target="l.copy && l.link ? '_blank' : undefined"
+                    :rel="l.copy && l.link ? 'noopener' : undefined"
+                    v-bind="attrs"
+                    v-on="on"
+                  >
+                    <v-icon left x-small>{{ placeIcon(l.type) }}</v-icon>{{ l.primary ? l.label : "Also on " + l.label }}
+                    <v-icon v-if="l.copy && l.link" right x-small>mdi-open-in-new</v-icon>
+                  </v-chip>
+                </template>
+                <span>{{ placeTip(f, l) }}</span>
+              </v-tooltip>
+            </div>
+            <div v-if="copyChip(f)" class="gdv-file__meta mt-1 no-print" data-test="copy-state">
+              <v-chip x-small label dark :color="copyChip(f).color" class="mr-2">
+                <v-icon left x-small>{{ copyChip(f).icon }}</v-icon>{{ copyChip(f).text }}
+              </v-chip>
+              <v-btn v-if="copyChip(f).retry && canManage" x-small outlined color="primary" class="mr-2" data-test="copy-retry" @click="copyToDrive(f, f.copy_job)">
+                <v-icon left x-small>mdi-refresh</v-icon> Retry
+              </v-btn>
+            </div>
+            <div v-if="copyChip(f) && copyChip(f).error" class="red--text caption no-print">{{ copyChip(f).error }}</div>
+            <div v-if="canCopyDrive(f)" class="mt-1 no-print">
+              <v-btn x-small outlined color="green darken-2" data-test="copy-to-drive" title="Your browser reads the file and sends a copy to Google Drive with your Google sign-in. The original stays where it is." @click="copyToDrive(f)">
+                <v-icon left x-small>mdi-google-drive</v-icon> Copy to Google Drive
+              </v-btn>
+            </div>
             <div v-if="chip(f)" class="gdv-file__meta mt-1 no-print" data-test="file-state">
               <v-chip x-small label :color="chip(f).color" text-color="white" class="mr-2">
                 <v-icon left x-small>{{ chip(f).icon }}</v-icon>{{ chip(f).text }}
@@ -106,8 +146,8 @@
               </v-btn>
               <v-menu v-if="canCopy(f)" offset-y>
                 <template v-slot:activator="{ on, attrs }">
-                  <v-btn x-small text color="green darken-2" v-bind="attrs" v-on="on" data-test="copy-menu">
-                    <v-icon left x-small>mdi-cloud-upload-outline</v-icon> {{ f.push_to_cloud ? "Change cloud copy" : "Copy to the cloud" }}
+                  <v-btn x-small text color="green darken-2" v-bind="attrs" v-on="on" data-test="copy-menu" title="The clinic PC sends the file online by itself. Different from Copy to Google Drive, which your browser does.">
+                    <v-icon left x-small>mdi-cloud-upload-outline</v-icon> {{ f.push_to_cloud ? "Change cloud copy" : "Copy to the cloud" }} (from this PC)
                   </v-btn>
                 </template>
                 <v-list dense>
@@ -240,6 +280,7 @@
           :id="requestId"
           :rq-num="rqNum"
           @saved="saved"
+          @copy-started="copyStarted"
           @state="driveState = $event"
         />
       </div>
@@ -255,6 +296,9 @@ import { dest, Uploads, apiStorage, destName, loadDestinations, STATUSES, bytes 
 import RetryUploadDialog from "@/components/uploads/RetryUploadDialog.vue";
 import LocalTaskControls from "@/components/uploads/LocalTaskControls.vue";
 import { taskFor } from "@/services/uploadManager";
+import { DESTINATIONS } from "@/services/uploads";
+// the colour of each place (same as the destination chooser)
+const HEX = { gdrive: "#2E7D32", server: "#1565C0", s3: "#E65100", clinic: "#00796B", onprem: "#00695C" };
 import { fileIcon, formatDateTime, apiError } from "./viewModel";
 
 export default {
@@ -274,7 +318,7 @@ export default {
     rqNum: { type: String, default: "" },
   },
   data() {
-    return { dest, poll: null, showAdmin: false, driveState: "idle", storageDriver: "gdrive", dicomStudies: [], viewerInstalled: true, openingUid: null, shareOpen: false, shareIds: [], driveTools: false, pendingDrive: null, incoming: [], tracking: [], incomingTimer: null, retryOpen: false, retryJob: null };
+    return { dest, poll: null, showAdmin: false, driveState: "idle", storageDriver: "gdrive", dicomStudies: [], viewerInstalled: true, openingUid: null, shareOpen: false, shareIds: [], driveTools: false, pendingDrive: null, autoOpened: false, incoming: [], tracking: [], incomingTimer: null, retryOpen: false, retryJob: null };
   },
   watch: {
     // while a file is still being sent, keep its chip live (and stop polling when nothing is running)
@@ -290,7 +334,7 @@ export default {
       const job = this.pendingDrive;
       if (state === "ready" && job) {
         this.pendingDrive = null;
-        this.$nextTick(() => this.$refs.admin && this.$refs.admin[job.method](job.fileId));
+        this.$nextTick(() => this.$refs.admin && this.$refs.admin[job.method](job.arg, job.extra));
       }
     },
   },
@@ -320,7 +364,8 @@ export default {
       return this.incoming.filter((j) => !this.tracking.includes(j.id));
     },
     anyActive() {
-      return this.results.some((r) => r.transfer && ["queued", "waiting_network", "uploading"].includes(r.transfer.status));
+      const live = ["queued", "waiting_network", "uploading"];
+      return this.results.some((r) => (r.transfer && live.includes(r.transfer.status)) || (r.copy_job && live.includes(r.copy_job.status)));
     },
   },
   beforeDestroy() {
@@ -364,6 +409,42 @@ export default {
       if (f.clinic_state === "local_only") return { color: "teal", icon: "mdi-nas", text: "Saved at clinic" };
       if (f.clinic_state === "waiting" || f.clinic_state === "failed") return { color: "orange darken-2", icon: "mdi-cloud-upload-outline", text: "Waiting to go online" };
       return null;
+    },
+    hex: (type) => HEX[type] || "#546E7A",
+    placeIcon: (type) => (DESTINATIONS[type] || { icon: "mdi-folder-outline" }).icon,
+    // what the badge means, and the folder (never an internal path)
+    placeTip(f, l) {
+      if (l.copy) return "A copy on " + l.label + ". The original stays where it is. Click to open it.";
+      if (l.type === "clinic") return l.primary ? "Stored on the clinic file server (a PC at the branch)." : "The branch PC also keeps this file.";
+      return "Stored on " + l.label + (f.folder_path ? ". Folder: " + f.folder_path : "");
+    },
+    // the state of a "Copy to Google Drive" that is on its way (or failed); nothing once the copy is recorded
+    copyChip(f) {
+      const j = f.copy_job;
+      if (!j || (f.copies || []).some((c) => c.storage === "gdrive")) return null;
+      const t = taskFor(j.id);
+      let st = j.status;
+      let pct = j.percent;
+      let err = j.last_error;
+      if (t) {
+        st = { queued: "queued", uploading: "uploading", saving: "uploading", waiting: "waiting_network", paused: "waiting_network", failed: "failed", done: "completed", canceled: "canceled" }[t.state] || st;
+        pct = t.state === "saving" ? 100 : t.percent;
+        err = t.error || err;
+      }
+      if (st === "uploading") return { color: "blue darken-1", icon: "mdi-google-drive", text: "Copying to Google Drive " + pct + "%" };
+      if (st === "queued") return { color: "blue-grey", icon: "mdi-clock-outline", text: "Waiting to copy to Google Drive" };
+      if (st === "waiting_network") return { color: "orange darken-2", icon: "mdi-wifi-off", text: "Waiting for internet", retry: !t && j.this_server !== false, error: null };
+      if (st === "failed" || st === "canceled") return { color: "red darken-1", icon: "mdi-alert-circle-outline", text: st === "failed" ? "Copy to Google Drive failed - retry" : "Copy canceled - retry", retry: !t || ["failed"].includes(t.state), error: err };
+      return null;
+    },
+    canCopyDrive(f) {
+      if (!this.canManage || !f.can_copy_to_drive) return false;
+      const j = f.copy_job;
+      if (j && ["queued", "waiting_network", "uploading", "failed"].includes(j.status)) return false;
+      return !(j && taskFor(j.id));
+    },
+    copyToDrive(f, job) {
+      this.driveAction("copyToDrive", f, job || null);
     },
     // a file on this clinic PC that is not online yet can be copied to a cloud storage of your choice
     canCopy(f) {
@@ -432,6 +513,11 @@ export default {
           let ended = false;
           (res.data || []).forEach((j) => {
             const f = this.results.find((r) => r.id === j.scan_result_id);
+            if (f && f.copy_job && f.copy_job.id === j.id) {
+              if (f.copy_job.status !== j.status && ["completed", "failed", "canceled"].includes(j.status)) ended = true;
+              this.$set(f, "copy_job", { ...f.copy_job, status: j.status, percent: j.percent, last_error: j.last_error, attempts: j.attempts });
+              return;
+            }
             if (!f || !f.transfer || f.transfer.id !== j.id) return;
             if (f.transfer.status !== j.status && ["completed", "failed", "canceled"].includes(j.status)) ended = true;
             this.$set(f, "transfer", { ...f.transfer, status: j.status, percent: j.percent, last_error: j.last_error, attempts: j.attempts });
@@ -442,6 +528,14 @@ export default {
     },
     onDrive(f) {
       return !f.storage || f.storage === "gdrive";
+    },
+    // the copy is with the upload engine now: show it on the row, and close the Google box if only the copy opened it
+    copyStarted() {
+      if (this.autoOpened) {
+        this.autoOpened = false;
+        this.showAdmin = false;
+      }
+      this.$emit("refresh");
     },
     saved() {
       this.loadDicom();
@@ -507,19 +601,20 @@ export default {
     revoke(f) {
       this.driveAction("removePermission_Gdrive", f.file_id);
     },
-    driveAction(method, fileId) {
+    driveAction(method, arg, extra) {
       if (this.driveState === "ready" && this.$refs.admin) {
-        this.$refs.admin[method](fileId);
+        this.$refs.admin[method](arg, extra);
         return;
       }
-      this.pendingDrive = { method, fileId };
+      this.pendingDrive = { method, arg, extra };
+      this.autoOpened = !this.showAdmin;
       this.driveTools = true;
       this.showAdmin = true;
-      this.$toasted.show("Connect Google Drive below; the change is applied right after.", { position: "top-center" }).goAway(5000);
+      this.$toasted.show(method === "copyToDrive" ? "Sign in to Google Drive below if asked; the copy starts right after." : "Connect Google Drive below; the change is applied right after.", { position: "top-center" }).goAway(5000);
     },
     // where the stored file lives, in words
     whereIs(f) {
-      const names = { gdrive: "Google Drive", s3: "Amazon S3", server: dest.clinic ? "the clinic file server" : "the hosting server", onprem: "the on-premises file server" };
+      const names = { gdrive: "Google Drive", s3: "Amazon S3", server: dest.clinic ? "the clinic file server" : "the hosting server", onprem: "the on-premises file server", clinic: "the clinic file server" };
       return names[f.storage || "gdrive"] || "its storage";
     },
     esc: (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])),
@@ -542,10 +637,14 @@ export default {
     // First choice: take the file off the request (the stored file stays). Optionally also erase it for good from where it is stored.
     async remove(f) {
       const where = this.whereIs(f);
+      const driveCopies = (f.copies || []).filter((c) => c.storage === "gdrive");
+      const copyNote = driveCopies.length
+        ? "<div style=\"margin-top:8px;font-size:13px;color:#b26a00\">This file also has a copy on <b>Google Drive</b>. That copy is <b>not</b> deleted from Drive. " + driveCopies.map((c) => "<a style=\"color:#1565c0;text-decoration:underline\" href=\"" + this.esc(c.link) + "\" target=\"_blank\" rel=\"noopener\">Open the Drive copy</a>").join(" ") + "</div>"
+        : "";
       const online = f.pushed_at ? "<div style=\"margin-top:8px;font-size:13px;color:#b26a00\">A copy of this file was also sent online. That copy is not touched here; delete it from the online site.</div>" : "";
       const r1 = await this.$swal.fire({
         title: "Remove this file from the request?",
-        html: "<div>" + this.esc(f.file_name) + " will no longer be listed here. The stored file is kept.</div><div style=\"margin-top:8px;font-size:13px;color:#666\">Stored on <b>" + this.esc(where) + "</b>.</div>" + online,
+        html: "<div>" + this.esc(f.file_name) + " will no longer be listed here. The stored file is kept.</div><div style=\"margin-top:8px;font-size:13px;color:#666\">Stored on <b>" + this.esc(where) + "</b>.</div>" + online + copyNote,
         icon: "warning",
         input: "checkbox",
         inputValue: 0,
@@ -564,7 +663,7 @@ export default {
       if (permanent) {
         const r2 = await this.$swal.fire({
           title: "Delete for good?",
-          html: "<b>" + this.esc(f.file_name) + "</b> will be erased from <b>" + this.esc(where) + "</b> and removed from the system.<div style=\"margin-top:8px;color:#c62828\">This cannot be undone. The file cannot be recovered.</div>",
+          html: "<b>" + this.esc(f.file_name) + "</b> will be erased from <b>" + this.esc(where) + "</b> and removed from the system.<div style=\"margin-top:8px;color:#c62828\">This cannot be undone. The file cannot be recovered.</div>" + copyNote,
           icon: "error",
           showCancelButton: true,
           focusCancel: true,
@@ -660,14 +759,27 @@ export default {
   justify-content: center;
 }
 .gdv-file__main {
-  flex: 1 1 auto;
+  flex: 1 1 0;
   min-width: 0;
+}
+.gdv-file__where {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+.gdv-file__where .gdv-place {
+  margin: 0;
+  max-width: 100%;
 }
 .gdv-file__name {
   font-weight: 600;
   font-size: 14px;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gdv-file__meta > span {
   white-space: nowrap;
 }
 .gdv-file__meta {
@@ -693,10 +805,17 @@ export default {
 @media (max-width: 599px) {
   .gdv-file {
     flex-wrap: wrap;
+    gap: 8px 12px;
+  }
+  /* the name gets the whole width beside the icon; the buttons wrap on their own line below */
+  .gdv-file__main {
+    flex: 1 1 calc(100% - 52px);
   }
   .gdv-file__actions {
-    width: 100%;
+    flex: 1 1 100%;
+    flex-wrap: wrap;
     justify-content: flex-end;
+    min-width: 0;
   }
 }
 </style>

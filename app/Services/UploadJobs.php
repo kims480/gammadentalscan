@@ -200,6 +200,19 @@ class UploadJobs
         return $job;
     }
 
+    /**
+     * A browser upload to Google Drive of a file that is already stored somewhere else: a "Copy to Google Drive".
+     * $resultStorage saves a query when the caller already knows where the file is stored.
+     */
+    public static function isCopy(UploadJob $j, ?string $resultStorage = null): bool
+    {
+        if ($j->kind !== 'upload' || $j->destination !== 'gdrive' || !$j->scan_result_id) return false;
+        if ($resultStorage === null) {
+            $resultStorage = (string) ScanResults::withoutGlobalScopes()->withTrashed()->whereKey($j->scan_result_id)->value('storage');
+        }
+        return $resultStorage !== '' && $resultStorage !== 'gdrive';
+    }
+
     /** The API shape, with live progress merged in for jobs still running. */
     public static function view(UploadJob $j, ?array $beat = null): array
     {
@@ -226,6 +239,7 @@ class UploadJobs
             'size' => $j->size,
             'mime' => $j->mime,
             'kind' => $j->kind,
+            'is_copy' => self::isCopy($j),
             'destination' => $j->destination,
             'status' => $j->status,
             'bytes_done' => $done,

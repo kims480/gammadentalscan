@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
@@ -140,6 +141,7 @@ class UploadMonitorTest extends TestCase
         // the migration under test, on SQLite (it skips the MySQL-only triggers)
         (include database_path('migrations/2026_12_23_000001_create_upload_jobs.php'))->up();
         (include database_path('migrations/2026_12_24_000001_create_file_events.php'))->up();
+        (include database_path('migrations/2026_12_25_000001_create_file_copies.php'))->up();
     }
 
     /* ------------------------------------------------------------ helpers */
@@ -1116,5 +1118,209 @@ class UploadMonitorTest extends TestCase
         $this->getJson('/api/storage-files?storage=server')->assertOk()->assertJsonPath('meta.total', 2);
         Sanctum::actingAs($this->user('DOCTOR'));
         $this->getJson('/api/storage-files?storage=server')->assertStatus(403);
+    }
+
+    /* ------------------------------------------------------------ location badges and "Copy to Google Drive" */
+
+    private function results(int $requestId): array
+    {
+        $m = new \ReflectionMethod(\App\Http\Controllers\Api\ScanRequestsController::class, 'requestResults');
+        $m->setAccessible(true);
+        return $m->invoke(new \App\Http\Controllers\Api\ScanRequestsController(), $requestId)->all();
+    }
+
+    public function test_copies_endpoint_creates_refuses_duplicates_and_logs()
+    {
+        $req = $this->request(1, 'RQ-9');
+        $row = $this->storedResult($req, 'a.mp4', 'abc');
+        $admin = $this->user('ADMIN');
+        Sanctum::actingAs($admin);
+        $body = ['storage' => 'gdrive', 'file_id' => 'DRIVEID1', 'folder_id' => 'FOLD', 'size' => 3];
+        $this->postJson('/api/results/' . $row->id . '/copies', $body)->assertStatus(201)
+            ->assertJsonPath('copy.storage', 'gdrive')->assertJsonPath('copy.link', 'https://drive.google.com/file/d/DRIVEID1/view')->assertJsonPath('copy.label', 'Google Drive');
+        $this->assertSame(1, DB::table('file_copies')->where('scan_result_id', $row->id)->count());
+        $this->assertSame($admin->id, (int) DB::table('file_copies')->value('created_by'));
+        $this->assertSame('file_copied', $this->lastEvent('file_copied')->event);
+        $this->postJson('/api/results/' . $row->id . '/copies', ['file_id' => 'OTHER'] + $body)->assertStatus(409);
+        $this->assertSame(1, DB::table('file_copies')->count());
+        // bad input
+        $this->postJson('/api/results/' . $row->id . '/copies', ['storage' => 'dropbox', 'file_id' => 'x'])->assertStatus(422);
+        $this->postJson('/api/results/' . $row->id . '/copies', ['storage' => 'gdrive'])->assertStatus(422);
+        // a file that is already on Drive has nothing to copy
+        $drive = ScanResults::create(['request_id' => $req, 'file_name' => 'd.jpg', 'storage' => 'gdrive', 'file_id' => 'DRV']);
+        $this->postJson('/api/results/' . $drive->id . '/copies', $body)->assertStatus(422);
+        $this->postJson('/api/results/99999/copies', $body)->assertStatus(404);
+    }
+
+    public function test_copies_endpoint_permissions_and_branch_scope()
+    {
+        $req = $this->request(1);
+        $row = $this->storedResult($req, 'a.jpg', 'abc');
+        $body = ['storage' => 'gdrive', 'file_id' => 'X1'];
+        Sanctum::actingAs($this->user('DOCTOR'));
+        $this->postJson('/api/results/' . $row->id . '/copies', $body)->assertStatus(403);
+        Sanctum::actingAs($this->user('RADIOLOGIST', 1));
+        $this->postJson('/api/results/' . $row->id . '/copies', $body)->assertStatus(403);
+        Sanctum::actingAs($this->user('ADMIN', 2)); // an admin of another branch cannot see this request
+        $this->postJson('/api/results/' . $row->id . '/copies', $body)->assertStatus(404);
+        $this->getJson('/api/results/' . $row->id . '/source')->assertStatus(404);
+        $this->assertSame(0, DB::table('file_copies')->count());
+        Sanctum::actingAs($this->user('ADMIN', 1));
+        $this->postJson('/api/results/' . $row->id . '/copies', $body)->assertStatus(201);
+        $this->postJson('/api/results/' . $row->id . '/copies', ['storage' => 'gdrive', 'file_id' => 'X2'])->assertStatus(409);
+        $this->assertSame(0, \App\Models\FileEvent::withoutGlobalScopes()->where('event', 'file_copy_failed')->count());
+    }
+
+    public function test_the_file_list_says_where_each_file_is_and_lists_copies()
+    {
+        $req = $this->request(1, 'RQ-LOC');
+        $host = $this->storedResult($req, 'h.mp4', 'abc');
+        $drive = ScanResults::create(['request_id' => $req, 'file_name' => 'd.jpg', 'file_ext' => 'jpg', 'storage' => 'gdrive', 'file_id' => 'DRV1']);
+        config(['filesystems.disks.s3' => ['driver' => 's3', 'key' => 'k', 'secret' => 's', 'region' => 'us-east-1', 'bucket' => 'b']]);
+        $s3 = $this->storedResult($req, 's.mp4', null, 5, 's3');
+        $clinicRow = ScanResults::create(['request_id' => $req, 'file_name' => 'c.dcm', 'file_ext' => 'dcm', 'storage' => 'clinic', 'file_id' => 'c:1', 's3_key' => 'k/c.dcm', 'size' => 1]);
+        Sanctum::actingAs($this->user('ADMIN'));
+        $this->postJson('/api/results/' . $host->id . '/copies', ['storage' => 'gdrive', 'file_id' => 'COPY9'])->assertStatus(201);
+        $by = collect($this->results($req))->keyBy('file_name');
+        // the original place first, then the copy
+        $this->assertSame(['server', 'gdrive'], array_column($by['h.mp4']['locations'], 'type'));
+        $this->assertSame(['Hosting server', 'Google Drive'], array_column($by['h.mp4']['locations'], 'label'));
+        $this->assertSame([true, false], array_column($by['h.mp4']['locations'], 'primary'));
+        $this->assertSame('https://drive.google.com/file/d/COPY9/view', $by['h.mp4']['copies'][0]['link']);
+        $this->assertSame('Gamma-Dental/RQ-LOC', $by['h.mp4']['folder_path']);
+        $this->assertFalse($by['h.mp4']['can_copy_to_drive'], 'already copied');
+        // a Drive file: one badge, nothing to copy
+        $this->assertSame(['gdrive'], array_column($by['d.jpg']['locations'], 'type'));
+        $this->assertFalse($by['d.jpg']['can_copy_to_drive']);
+        // S3 and a clinic file that cannot be read from here
+        $this->assertSame(['s3'], array_column($by['s.mp4']['locations'], 'type'));
+        $this->assertTrue($by['s.mp4']['can_copy_to_drive']);
+        $this->assertSame(['clinic'], array_column($by['c.dcm']['locations'], 'type'));
+        $this->assertFalse($by['c.dcm']['can_copy_to_drive'], 'a clinic-only file is not reachable from the online server');
+        // a hosting-server file with no copy can be copied
+        $plain = $this->storedResult($req, 'p.jpg', 'x');
+        $this->assertTrue(collect($this->results($req))->firstWhere('file_name', 'p.jpg')['can_copy_to_drive']);
+    }
+
+    public function test_a_clinic_pc_shows_the_clinic_badge_next_to_the_online_one_and_can_copy_what_it_holds()
+    {
+        $row = $this->clinicFile(['storage' => 's3', 'pushed_at' => now(), 's3_key' => 'Gamma-Dental/x/f.dcm']);
+        Sanctum::actingAs($this->user('ADMIN'));
+        $r = collect($this->results($row->request_id))->first();
+        $this->assertSame(['s3', 'clinic'], array_column($r['locations'], 'type'));
+        $this->assertTrue($r['can_copy_to_drive']);
+        // the address given out for reading is this PC's own gateway, not the online storage
+        $url = $this->getJson('/api/results/' . $row->id . '/source')->assertOk()->json('url');
+        $this->assertStringContainsString('/files-gateway', $url);
+        // only at the clinic and not online yet
+        $only = $this->clinicFile();
+        $r2 = collect($this->results($only->request_id))->first();
+        $this->assertSame(['clinic'], array_column($r2['locations'], 'type'));
+        $this->assertTrue($r2['can_copy_to_drive']);
+    }
+
+    public function test_source_gives_a_fresh_signed_address_and_the_size()
+    {
+        $req = $this->request();
+        $row = $this->storedResult($req, 'big.mp4', str_repeat('z', 5000));
+        Sanctum::actingAs($this->user('ADMIN'));
+        $a = $this->getJson('/api/results/' . $row->id . '/source')->assertOk()->assertJsonPath('size', 5000)->assertJsonPath('name', 'big.mp4');
+        parse_str(parse_url($a->json('url'), PHP_URL_QUERY), $q);
+        $this->assertSame('scan-results/' . $req . '/big.mp4', $q['k']);
+        $this->assertGreaterThan(time() + 50 * 60, (int) $q['e'], 'long enough for a big copy');
+        // the signed address works with a Range request
+        [$status, $h] = \App\Services\ScanFileStorage::gateway()->handle('GET', $q, 'bytes=10-19');
+        $this->assertSame(206, $status);
+        $this->assertSame('bytes 10-19/5000', $h['Content-Range']);
+        // after it expired, asking again gives a different, working address
+        sleep(1);
+        $b = $this->getJson('/api/results/' . $row->id . '/source')->assertOk()->json('url');
+        parse_str(parse_url($b, PHP_URL_QUERY), $q2);
+        $this->assertGreaterThanOrEqual((int) $q['e'], (int) $q2['e']);
+        // Google Drive file and a missing file
+        $drive = ScanResults::create(['request_id' => $req, 'file_name' => 'd.jpg', 'storage' => 'gdrive', 'file_id' => 'D']);
+        $this->getJson('/api/results/' . $drive->id . '/source')->assertStatus(422);
+        $gone = $this->storedResult($req, 'gone.mp4', null, 0);
+        $gone->forceFill(['size' => null])->save();
+        $this->getJson('/api/results/' . $gone->id . '/source')->assertStatus(404);
+        $this->getJson('/api/results/99999/source')->assertStatus(404);
+    }
+
+    public function test_source_is_refused_to_people_who_cannot_see_the_request()
+    {
+        $req = $this->request(1);
+        $row = $this->storedResult($req, 'a.jpg', 'abc');
+        Sanctum::actingAs($this->user('ADMIN', 2));
+        $this->getJson('/api/results/' . $row->id . '/source')->assertStatus(404);
+        Sanctum::actingAs($this->user('RADIOLOGIST', 1));
+        $this->getJson('/api/results/' . $row->id . '/source')->assertStatus(403);
+        auth()->guard('web')->logout();
+        $this->app['auth']->forgetGuards();
+        $this->getJson('/api/results/' . $row->id . '/source')->assertStatus(401);
+    }
+
+    public function test_a_copy_job_is_marked_shown_on_its_own_and_its_failure_is_logged()
+    {
+        $req = $this->request(1);
+        $row = $this->storedResult($req, 'v.mp4', 'abc');
+        Sanctum::actingAs($this->user('ADMIN'));
+        $res = $this->postJson('/api/uploads', ['request_id' => $req, 'destination' => 'gdrive', 'scan_result_id' => $row->id, 'files' => [['name' => 'v.mp4', 'size' => 3]]])->assertStatus(201);
+        $this->assertTrue($res->json('jobs.0.is_copy'));
+        $this->assertSame($row->id, $res->json('jobs.0.scan_result_id'));
+        $id = $res->json('jobs.0.id');
+        // a copy of a Drive file, or to another place, is refused
+        $d = ScanResults::create(['request_id' => $req, 'file_name' => 'd.jpg', 'storage' => 'gdrive', 'file_id' => 'D']);
+        $this->postJson('/api/uploads', ['request_id' => $req, 'destination' => 'gdrive', 'scan_result_id' => $d->id, 'files' => [['name' => 'd.jpg']]])->assertStatus(422);
+        $this->postJson('/api/uploads', ['request_id' => $req, 'destination' => 'server', 'scan_result_id' => $row->id, 'files' => [['name' => 'v.mp4']]])->assertStatus(422);
+        // the file list shows it as a copy, not as the file's own upload
+        $this->putJson("/api/uploads/$id", ['status' => 'uploading'])->assertOk();
+        $item = collect($this->results($req))->firstWhere('file_name', 'v.mp4');
+        $this->assertSame('uploading', $item['copy_job']['status']);
+        $this->assertNull($item['transfer']);
+        // failure is on the record as a failed copy
+        $this->putJson("/api/uploads/$id", ['status' => 'failed', 'error' => 'S3 would not let the browser read this file.'])->assertOk();
+        $e = $this->lastEvent('file_copy_failed');
+        $this->assertSame([$row->id, 'S3 would not let the browser read this file.'], [(int) $e->scan_result_id, $e->detail]);
+        $this->assertSame(0, \App\Models\FileEvent::withoutGlobalScopes()->where('event', 'upload_failed')->count());
+        $this->assertArrayHasKey('file_copied', \App\Services\FileLog::EVENTS);
+        $this->assertArrayHasKey('file_copy_failed', \App\Services\FileLog::EVENTS);
+        Sanctum::actingAs($this->user('SUPER_ADMIN'));
+        $this->getJson('/api/file-log?event=file_copy_failed,file_copied')->assertOk()->assertJsonPath('meta.total', 1);
+    }
+
+    public function test_deleting_for_good_removes_the_copy_records_but_not_the_drive_copy()
+    {
+        $req = $this->request();
+        $row = $this->storedResult($req, 'gone.jpg', 'abc');
+        $other = $this->storedResult($req, 'stay.jpg', 'abc');
+        Sanctum::actingAs($this->user('ADMIN'));
+        $this->postJson('/api/results/' . $row->id . '/copies', ['storage' => 'gdrive', 'file_id' => 'G1'])->assertStatus(201);
+        $this->postJson('/api/results/' . $other->id . '/copies', ['storage' => 'gdrive', 'file_id' => 'G2'])->assertStatus(201);
+        Http::fake(); // nothing may be sent to Google
+        $this->postJson('/api/results/' . $row->id . '/delete', [])->assertOk(); // only removed from the request: record stays
+        $this->assertSame(2, DB::table('file_copies')->count());
+        $this->postJson('/api/results/' . $row->id . '/delete', ['permanent' => true])->assertOk()->assertJsonPath('purged', true);
+        $this->assertSame(['G2'], DB::table('file_copies')->pluck('file_id')->all());
+        Http::assertNothingSent();
+        // forceDelete from anywhere cleans up too
+        ScanResults::find($other->id)->forceDelete();
+        $this->assertSame(0, DB::table('file_copies')->count());
+    }
+
+    public function test_a_clinic_pc_accepts_a_browser_copy_to_google_drive_of_its_own_file_and_nothing_else_for_gdrive()
+    {
+        $row = $this->clinicFile();
+        Sanctum::actingAs($this->user('ADMIN'));
+        $f = [['name' => 'f.dcm', 'size' => 4096]];
+        $this->postJson('/api/uploads', ['request_id' => $row->request_id, 'destination' => 'gdrive', 'files' => $f])->assertStatus(422); // a plain upload still goes to the clinic server only
+        $this->postJson('/api/uploads', ['request_id' => $row->request_id, 'destination' => 's3', 'scan_result_id' => $row->id, 'files' => $f])->assertStatus(422);
+        $r = $this->postJson('/api/uploads', ['request_id' => $row->request_id, 'destination' => 'gdrive', 'scan_result_id' => $row->id, 'files' => $f])->assertStatus(201);
+        $this->assertTrue($r->json('jobs.0.is_copy'));
+        $this->assertSame('clinic', $r->json('jobs.0.origin'));
+        // the copy record is made against the clinic's own row, and the clinic's list shows it
+        $this->postJson('/api/results/' . $row->id . '/copies', ['storage' => 'gdrive', 'file_id' => 'CL1'])->assertStatus(201);
+        $item = collect($this->results($row->request_id))->first();
+        $this->assertSame(['clinic', 'gdrive'], array_column($item['locations'], 'type'));
+        $this->assertFalse($item['can_copy_to_drive']);
     }
 }

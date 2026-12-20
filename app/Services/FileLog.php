@@ -39,6 +39,8 @@ class FileLog
         'file_moved' => 'File moved to its request folder',
         'file_move_failed' => 'File could not be moved',
         'file_delete_failed' => 'File could not be deleted',
+        'file_copied' => 'Copy made on another storage',
+        'file_copy_failed' => 'Copy to another storage failed',
         'storage_checked' => 'Storage checked',
         'partials_removed' => 'Unfinished uploads cleaned up',
     ];
@@ -96,7 +98,7 @@ class FileLog
             'queued' => $from === null ? ($push ? 'cloud_copy_queued' : 'upload_created') : ($push ? 'cloud_copy_retried' : 'upload_retried'),
             'uploading' => $push ? 'cloud_copy_started' : ($resumed ? 'upload_resumed' : 'upload_started'),
             'waiting_network' => $push ? 'cloud_copy_waiting' : (stripos((string) $detail, 'paused') !== false ? 'upload_paused' : 'upload_waiting'),
-            'failed' => $push ? 'cloud_copy_failed' : 'upload_failed',
+            'failed' => $push ? 'cloud_copy_failed' : ($to === 'failed' && UploadJobs::isCopy($j) ? 'file_copy_failed' : 'upload_failed'),
             'canceled' => $push ? 'cloud_copy_canceled' : 'upload_canceled',
             'completed' => $push ? 'cloud_copy_completed' : 'upload_completed',
         ];

@@ -910,6 +910,8 @@ export default {
 }
 .gdv-card__head {
   display: flex;
+  flex-wrap: wrap;
+  row-gap: 6px;
   align-items: center;
   padding: 12px 16px;
   background: #f4faf4;

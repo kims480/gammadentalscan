@@ -157,6 +157,8 @@ import { formatDateTime } from "@/components/requests/view/viewModel";
 import JobActions from "@/components/uploads/JobActions.vue";
 import RetryUploadDialog from "@/components/uploads/RetryUploadDialog.vue";
 import { taskFor, cancel as cancelTask } from "@/services/uploadManager";
+import { continueCopy } from "@/services/driveCopy";
+import { getSession } from "@/services/driveTransfer";
 
 // The Upload monitor: one list for every upload to every destination (browser uploads and the clinic PC's copies to the cloud).
 export default {
@@ -357,6 +359,17 @@ export default {
       if (name === "again") {
         this.retryJob = job;
         this.retryOpen = true;
+        return;
+      }
+      if (name === "copy-again") {
+        // a Copy to Google Drive continues from this computer's Drive session (no file to choose: it is read from its storage)
+        try {
+          await continueCopy(job, (getSession(job.id) || {}).folderId, () => this.load(false));
+          this.$toasted.success("Copying again", { position: "top-center" }).goAway(2500);
+        } catch (e) {
+          this.$toasted.error((e && e.message) || "That did not work.", { position: "top-center" }).goAway(5000);
+        }
+        setTimeout(() => this.load(false), 600);
         return;
       }
       if (name === "cancel" && taskFor(job.id)) {

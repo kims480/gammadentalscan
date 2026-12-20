@@ -229,17 +229,29 @@ class UploadsController extends Controller
             'files.*.name' => 'required|string|max:255',
             'files.*.size' => 'nullable|integer|min:0',
             'files.*.type' => 'nullable|string|max:150',
+            'scan_result_id' => 'nullable|integer', // "Copy to Google Drive": the file this transfer copies
         ]);
         $req = ScanRequests::find($data['request_id']);
         abort_unless($req, 404, 'Request not found.');
         $dest = $data['destination'];
-        if (ClinicFiles::isClinic() ? $dest !== 'clinic' : ($dest === 'clinic' || ($dest === 's3' && !ScanFileStorage::s3Configured()) || ($dest === 'onprem' && !ScanFileStorage::configured('onprem')))) {
+        // a branch PC saves to its own file server only; the one exception is a browser copy of a stored file to Google Drive
+        $browserCopy = !empty($data['scan_result_id']) && $dest === 'gdrive';
+        if (ClinicFiles::isClinic() ? ($dest !== 'clinic' && !$browserCopy) : ($dest === 'clinic' || ($dest === 's3' && !ScanFileStorage::s3Configured()) || ($dest === 'onprem' && !ScanFileStorage::configured('onprem')))) {
             return response()->json(['success' => false, 'message' => ($dest === 'clinic' ? 'This is not a clinic file server.' : 'That destination is not available on this server.')], 422);
+        }
+        $copyOf = null;
+        if (!empty($data['scan_result_id'])) {
+            $copyOf = ScanResults::where('request_id', $req->id)->find($data['scan_result_id']);
+            abort_unless($copyOf, 404, 'File not found.');
+            if (($copyOf->storage ?: 'gdrive') === 'gdrive' || $dest !== 'gdrive' || count($data['files']) !== 1) {
+                return response()->json(['success' => false, 'message' => 'A copy to Google Drive needs a file that is stored somewhere else.'], 422);
+            }
         }
         $jobs = [];
         foreach ($data['files'] as $f) {
             $jobs[] = UploadJobs::create([
                 'scan_request_id' => $req->id,
+                'scan_result_id' => $copyOf ? $copyOf->id : null,
                 'branch_id' => $req->branch_id,
                 'file_name' => $f['name'],
                 'size' => $f['size'] ?? null,

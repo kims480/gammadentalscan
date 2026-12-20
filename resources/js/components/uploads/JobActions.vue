@@ -7,6 +7,9 @@
     <v-btn v-if="can.again" x-small outlined color="primary" :disabled="busy" data-test="act-again" @click="$emit('act', { name: 'again', job })">
       <v-icon left x-small>mdi-refresh</v-icon> Retry
     </v-btn>
+    <v-btn v-if="can.copyAgain" x-small outlined color="primary" :disabled="busy" data-test="act-copy-again" @click="$emit('act', { name: 'copy-again', job })">
+      <v-icon left x-small>mdi-refresh</v-icon> Retry
+    </v-btn>
     <v-btn v-if="can.push" x-small outlined color="green darken-2" :loading="busy" data-test="act-push" @click="$emit('act', { name: 'push', job })">
       <v-icon left x-small>mdi-cloud-upload-outline</v-icon> Push now
     </v-btn>
@@ -23,7 +26,7 @@
       <v-icon left x-small>mdi-history</v-icon> History
     </v-btn>
     <v-btn v-if="canOpen && job.scan_request_id" x-small text :to="{ name: 'request-view', params: { id: job.scan_request_id } }" data-test="act-open">
-      <v-icon left x-small>mdi-open-in-new</v-icon> {{ can.driveAgain ? "Upload again" : "Open request" }}
+      <v-icon left x-small>mdi-open-in-new</v-icon> {{ can.driveAgain ? (job.is_copy ? "Copy again" : "Upload again") : "Open request" }}
     </v-btn>
   </span>
 </template>
@@ -59,7 +62,9 @@ export default {
       const failedish = ["failed", "canceled", "waiting_network"].includes(j.status);
       const driveHere = j.destination === "gdrive" && !!getSession(j.id); // Google still holds the part that was sent
       return {
-        again: this.canManage && !this.local && browser && mine !== false && failedish && (j.destination !== "gdrive" || driveHere) && !!j.scan_request_id,
+        // a Copy to Google Drive has no local file to choose: it continues from the Drive session this computer still holds
+        copyAgain: this.canManage && !this.local && browser && j.is_copy && mine !== false && failedish && driveHere,
+        again: this.canManage && !this.local && browser && !j.is_copy && mine !== false && failedish && (j.destination !== "gdrive" || driveHere) && !!j.scan_request_id,
         driveAgain: browser && failedish && j.destination === "gdrive" && !driveHere,
         retry: this.canManage && push && mine && ["failed", "canceled", "waiting_network"].includes(j.status),
         push: this.canManage && push && mine && ["queued", "waiting_network", "failed", "canceled"].includes(j.status),

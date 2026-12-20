@@ -255,6 +255,7 @@ import UploadItems from "@/components/uploads/UploadItems.vue";
 import { dest, Uploads, isNetworkError, apiStorage, DESTINATIONS, applyDefaults, syncPrimary } from "@/services/uploads";
 import { setDriveAuth } from "@/services/driveTransfer";
 import { createTask, enqueue } from "@/services/uploadManager";
+import { startCopy } from "@/services/driveCopy";
 import { fileIcon } from "./viewModel";
 
 export default {
@@ -426,6 +427,18 @@ export default {
         this.files = [];
       } finally {
         this.driveBusy = false;
+      }
+    },
+    // "Copy to Google Drive" of a stored file: the engine reads it from its storage and sends it to the request's Drive folder.
+    // `job` is the monitor row of an earlier try (Retry). Resolves when the copy is handed to the engine.
+    async copyToDrive(f, job) {
+      try {
+        const folder = await this.resolveRequestFolder(true);
+        if (folder.created) this.folderState = "found";
+        await startCopy({ f, requestId: this.id, folder, job: job || null, where: folder.base + " > " + folder.name, onDone: () => this.$emit("saved") });
+        this.$emit("copy-started");
+      } catch (e) {
+        this.$toasted.error((e && e.message) || "Could not start the copy to Google Drive.", { position: "top-center" }).goAway(6000);
       }
     },
     // every ticked place except Drive: one transfer per file and place, run by the upload engine

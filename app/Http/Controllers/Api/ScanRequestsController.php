@@ -254,30 +254,63 @@ class ScanRequestsController extends Controller
     }
 
     /** The newest copy-to-cloud job of each file (else its upload job), with live progress, for the file list chips. */
-    private function transfersOf($requestId): array
+    private function transfersOf($requestId, array $storages = []): array
     {
         // transfer details are for staff; doctors only see their result files
         $u = \App\Branches\BranchContext::user();
-        if (!$u || !$u->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN', 'RADIOLOGIST'])) return [];
-        if (!\Illuminate\Support\Facades\Schema::hasTable('upload_jobs')) return [];
+        if (!$u || !$u->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN', 'RADIOLOGIST'])) return [[], []];
+        if (!\Illuminate\Support\Facades\Schema::hasTable('upload_jobs')) return [[], []];
         \App\Services\UploadJobs::reapStale();
         $jobs = \App\Models\UploadJob::withoutGlobalScopes()->where('scan_request_id', $requestId)->whereNotNull('scan_result_id')->orderBy('id')->get();
         $beats = \App\Services\UploadJobs::beats($jobs->pluck('id')->all());
         $out = [];
+        $copies = [];
+        $keep = array_flip(['id', 'kind', 'destination', 'status', 'percent', 'last_error', 'attempts', 'origin', 'this_server']);
         foreach ($jobs as $j) {
             $v = \App\Services\UploadJobs::view($j, $beats[$j->id] ?? null);
+            if (\App\Services\UploadJobs::isCopy($j, $storages[$j->scan_result_id] ?? '')) {
+                // a "Copy to Google Drive" of this file: shown on its own, the newest one wins
+                $copies[$j->scan_result_id] = array_intersect_key($v, $keep);
+                continue;
+            }
             $cur = $out[$j->scan_result_id] ?? null;
             // a push job outranks the browser upload that created the file
             if (!$cur || $j->kind === 'push' || $cur['kind'] !== 'push') {
-                $out[$j->scan_result_id] = array_intersect_key($v, array_flip(['id', 'kind', 'destination', 'status', 'percent', 'last_error', 'attempts', 'origin', 'this_server']));
+                $out[$j->scan_result_id] = array_intersect_key($v, $keep);
             }
+        }
+        return [$out, $copies];
+    }
+
+    /**
+     * Where a file is stored, in the order a person reads it: the place it was saved to first, then every other place that
+     * holds it (the clinic PC's own copy, copies made on Google Drive). Plain labels, no internal paths.
+     */
+    private function locationsOf($r, array $copies, bool $clinicHolds): array
+    {
+        $names = ['gdrive' => 'Google Drive', 'server' => 'Hosting server', 's3' => 'Amazon S3', 'onprem' => 'On-premises server', 'clinic' => 'Clinic file server'];
+        $storage = $r->storage ?: 'gdrive';
+        $out = [['type' => $storage, 'label' => $names[$storage] ?? $storage, 'primary' => true, 'copy' => false, 'id' => null, 'link' => $storage === 'gdrive' ? 'https://drive.google.com/file/d/' . $r->file_id . '/view' : null]];
+        if ($clinicHolds && $storage !== 'clinic') {
+            $out[] = ['type' => 'clinic', 'label' => $names['clinic'], 'primary' => false, 'copy' => false, 'id' => null, 'link' => null];
+        }
+        foreach ($copies as $c) {
+            $out[] = ['type' => $c['storage'], 'label' => $c['label'], 'primary' => false, 'copy' => true, 'id' => $c['id'], 'link' => $c['link']];
         }
         return $out;
     }
 
     private function requestResults($requestId)
     {
-        $transfers = $this->transfersOf($requestId);
+        $storages = ScanResults::withTrashed()->where('request_id', $requestId)->pluck('storage', 'id')->all();
+        [$transfers, $copyJobs] = $this->transfersOf($requestId, $storages);
+        $copyRows = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('file_copies')) {
+            foreach (\App\Models\FileCopy::whereIn('scan_result_id', array_keys($storages))->orderBy('id')->get() as $c) {
+                $copyRows[$c->scan_result_id][] = $c->view();
+            }
+        }
+        $folder = \App\Services\ScanFileStorage::requestFolder((int) $requestId);
         return ScanResults::where('request_id', $requestId)
             ->with([
                 'scanCateg' => function ($q) {
@@ -286,7 +319,11 @@ class ScanRequestsController extends Controller
                 'users' => function ($q) {
                     $q->select('id', 'name');
                 },
-            ])->orderBy('id', 'desc')->get()->map(function ($r) use ($transfers) {
+            ])->orderBy('id', 'desc')->get()->map(function ($r) use ($transfers, $copyJobs, $copyRows, $folder) {
+                $copies = $copyRows[$r->id] ?? [];
+                $clinicHolds = (bool) ($r->clinic_key && \App\Sync\ClinicFiles::isClinic());
+                $storage = $r->storage ?: 'gdrive';
+                $download = $r->download_link;
                 return [
                     'id' => $r->id,
                     'file_id' => $r->file_id,
@@ -307,6 +344,15 @@ class ScanRequestsController extends Controller
                     'push_error' => $r->push_error,
                     'push_target' => $r->push_target,
                     'transfer' => $transfers[$r->id] ?? null,
+                    // where the file is kept (badges) and the extra copies made from the browser
+                    'locations' => $this->locationsOf($r, $copies, $clinicHolds),
+                    'folder_path' => $folder,
+                    'copies' => $copies,
+                    'copy_job' => $copyJobs[$r->id] ?? null,
+                    // this browser can read the stored file from this server's addresses: the Copy to Google Drive button
+                    'can_copy_to_drive' => $storage !== 'gdrive' && !array_filter($copies, function ($c) {
+                        return $c['storage'] === 'gdrive';
+                    }) && ($clinicHolds || ($storage !== 'clinic' && $r->s3_key && $download)),
                 ];
             })->values();
     }

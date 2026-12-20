@@ -66,6 +66,7 @@ export function createTask(o) {
     requestId: o.requestId,
     storage: o.storage,
     label: o.label || "the server",
+    copyStorage: o.copyStorage || null, // where a remote source is stored (s3, server...), for clearer messages
     name: o.file.name,
     size: o.file.size,
     categ: o.categ,
@@ -77,6 +78,7 @@ export function createTask(o) {
     speed: 0, // bytes per second, smoothed
     error: "",
     note: "",
+    cause: "", // why the last try was lost (shown while it waits)
     tries: 0,
     after: "",
     savedId: null,
@@ -103,6 +105,9 @@ export function createTask(o) {
     driveFile: null,
     onDone: o.onDone || null,
     afterText: o.after || "",
+    copyOf: o.copyOf || null, // "Copy to Google Drive": the id of the stored result file this transfer copies (the file is read remotely)
+    sourceOk: false, // a remote read worked at least once (so a later failure is the network, not a missing CORS permission)
+    whole: null, // a server that ignored Range sent the whole (small) file: kept here
   });
   manager.tasks.push(task);
   return task;
@@ -189,6 +194,72 @@ function drop(task) {
   }, 60000);
 }
 
+/**
+ * One piece of the file to send, as a Blob. A file chosen on this computer is sliced in memory. A remote file ("Copy to
+ * Google Drive": a stored result file) is read from its storage with an HTTP Range request, so a large video is never held whole:
+ * - a signed address that expired during a long copy is replaced by a fresh one from the server (once per piece);
+ * - a server that ignores Range and answers 200 is only accepted for a small file (read once, then sliced);
+ * - a refusal by the browser (no CORS permission on an S3 bucket) is explained, never silent.
+ */
+const WHOLE_MAX = 32 * 1024 * 1024;
+async function readPiece(task, r, file, start, end) {
+  if (!file.remote) return file.slice(start, end);
+  end = Math.min(end, file.size);
+  if (end <= start) return new Blob([]);
+  if (r.whole) return r.whole.slice(start, end);
+  let refreshed = false;
+  for (;;) {
+    check(r);
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    r.xhr = ctrl ? { abort: () => ctrl.abort() } : null;
+    let res;
+    try {
+      res = await fetch(file.getUrl(), { headers: { Range: "bytes=" + start + "-" + (end - 1) }, signal: ctrl ? ctrl.signal : undefined, cache: "no-store" });
+    } catch (e) {
+      r.xhr = null;
+      if (r.canceled || r.pausing || (e && e.name === "AbortError")) throw signal("Canceled");
+      if (!r.sourceOk && task.copyStorage === "s3" && navigator.onLine) {
+        throw Object.assign(new Error("S3 would not let the browser read this file. Ask the owner to allow it in the bucket's CORS settings (allow GET and the Range header from this site)."), { status: 0, fatal: true });
+      }
+      throw Object.assign(new Error("Could not read the file from its storage. Check the connection."), { network: true });
+    }
+    r.xhr = null;
+    if (res.status === 401 || res.status === 403) {
+      // the signed address ran out: ask the server for a new one (once), then try the same piece again
+      if (refreshed || !file.refreshUrl) throw Object.assign(new Error("The storage refused to give the file (" + res.status + ")."), { status: 0, fatal: true });
+      refreshed = true;
+      await file.refreshUrl();
+      continue;
+    }
+    if (res.status === 404) throw Object.assign(new Error("The file is no longer on its storage."), { status: 0, fatal: true });
+    if (res.status === 416) throw Object.assign(new Error("The stored file is shorter than expected (" + bytes(file.size) + "). It may have been replaced."), { status: 0, fatal: true });
+    if (res.status >= 500 || res.status === 408 || res.status === 429) throw Object.assign(new Error("The storage answered " + res.status + "."), { status: res.status });
+    if (res.status !== 200 && res.status !== 206) throw Object.assign(new Error("The storage answered " + res.status + "."), { status: 0, fatal: true });
+    r.sourceOk = true;
+    if (res.status === 206) {
+      const m = /bytes (\d+)-(\d+)\//.exec(res.headers.get("Content-Range") || "");
+      if (m && parseInt(m[1], 10) !== start) throw Object.assign(new Error("The storage sent the wrong part of the file."), { status: 502, fatal: true });
+    } else if (file.size > WHOLE_MAX) {
+      // the server ignores Range: reading a large file whole would fill the memory
+      if (res.body && res.body.cancel) res.body.cancel().catch(() => {});
+      throw Object.assign(new Error("This storage does not support reading part of a file, and the file is too large (" + bytes(file.size) + ") to copy this way."), { status: 0, fatal: true });
+    }
+    let blob;
+    try {
+      blob = await res.blob();
+    } catch (e) {
+      if (r.canceled || r.pausing) throw signal("Canceled");
+      throw Object.assign(new Error("The connection was lost while reading the file."), { network: true });
+    }
+    if (res.status === 200) {
+      r.whole = blob;
+      return blob.slice(start, end);
+    }
+    if (blob.size !== end - start) throw Object.assign(new Error("The storage sent a short piece."), { network: true });
+    return blob;
+  }
+}
+
 const check = (r) => {
   if (r.canceled) throw signal("Canceled");
   if (r.pausing) throw signal("Paused");
@@ -196,7 +267,7 @@ const check = (r) => {
 
 const retryable = (e) => {
   if (!e) return false;
-  if (e.canceled) return false;
+  if (e.canceled || e.fatal) return false; // a reason waiting cannot fix (missing file, no permission): stop and say why
   if (e.network || isNetworkError(e)) return true;
   const status = e.status || (e.response && e.response.status);
   return status >= 500 || status === 408 || status === 429;
@@ -214,7 +285,7 @@ function sleep(task, seconds) {
   return new Promise((resolve) => {
     let left = seconds;
     const tick = () => {
-      task.note = "Connection lost. Trying again in " + left + " s" + (navigator.onLine ? "" : " (offline)");
+      task.note = (task.cause || "Connection lost.") + " Trying again in " + left + " s" + (navigator.onLine ? "" : " (offline)");
     };
     tick();
     const timer = setInterval(() => {
@@ -267,6 +338,7 @@ async function loop(task) {
         if (retryable(e) && r.quiet < MAX_QUIET_TRIES) {
           r.quiet++;
           task.tries++;
+          task.cause = e && e.message ? String(e.message).replace(/\.?$/, ".") : "";
           task.state = "waiting";
           task.error = "";
           r.waited = true;
@@ -432,7 +504,7 @@ async function transfer(task) {
   let realign = 0;
   do {
     check(r);
-    const piece = file.slice(offset, offset + STEP);
+    const piece = await readPiece(task, r, file, offset, offset + STEP);
     const last = offset + piece.size >= size;
     try {
       await putFile(t.url + "&offset=" + offset + "&total=" + size, piece, "application/octet-stream", (loaded) => onBytes(task, r, offset + loaded), r, task.label);
@@ -499,7 +571,7 @@ async function transferDrive(task) {
   let stalled = 0;
   while (offset < size || size === 0) {
     check(r);
-    const piece = file.slice(offset, offset + STEP);
+    const piece = await readPiece(task, r, file, offset, offset + STEP);
     const last = offset + piece.size >= size;
     let res;
     try {
@@ -539,6 +611,7 @@ async function saveDrive(task) {
   const f = r.driveFile;
   task.state = "saving";
   task.percent = 100;
+  if (r.copyOf) return saveCopy(task, r, f);
   if (task.job) await Uploads.report(task.job.id, { status: "completed", remote_ref: f.id }).catch(() => {});
   try {
     await store.dispatch("scanResult/saveRequestFile", {
@@ -552,6 +625,21 @@ async function saveDrive(task) {
   } catch (e) {
     r.afterText = "uploaded to " + r.where + ", but it is not linked to this request yet. Open Folder and files, press Check files, then Save selected.";
   }
+  task.savedId = f.id;
+  Drive.dropSession(task.job ? task.job.id : null);
+}
+
+/** a "Copy to Google Drive" is complete: record it against the stored file (the original is not touched) */
+async function saveCopy(task, r, f) {
+  try {
+    await api().post("results/" + r.copyOf + "/copies", { storage: "gdrive", file_id: f.id, folder_id: r.folderId || null, size: task.size }, quiet);
+    r.afterText = "copied to " + r.where + ". The original stays where it is.";
+  } catch (e) {
+    const status = e && e.response && e.response.status;
+    if (isNetworkError(e) || status >= 500 || status === 429) throw e; // try again: the file is on Drive, only the note is missing
+    r.afterText = status === 409 ? "copied to " + r.where + " (a copy was already recorded)." : "copied to " + r.where + ", but the copy could not be recorded: " + apiMessage(e, "unknown problem");
+  }
+  if (task.job) await Uploads.report(task.job.id, { status: "completed", remote_ref: f.id }).catch(() => {});
   task.savedId = f.id;
   Drive.dropSession(task.job ? task.job.id : null);
 }

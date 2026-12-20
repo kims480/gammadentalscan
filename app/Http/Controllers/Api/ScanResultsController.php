@@ -348,9 +348,74 @@ class ScanResultsController extends Controller
         } else {
             $storageDeleted = true;
         }
+        \App\Models\FileCopy::where('scan_result_id', $row->id)->delete(); // the copies on other storages are kept, only their records go
         $row->forceDelete();
         \App\Services\FileLog::result('file_purged', $row, $storageDeleted ? 'Deleted for good from ' . $label . ' and from the system' : 'Record deleted for good (no stored file was recorded)');
         return response()->json(['success' => true, 'message' => $storageDeleted ? 'File deleted from ' . $label . ' for good.' : 'File record deleted.', 'storage_deleted' => $storageDeleted, 'purged' => true]);
+    }
+
+    /** Where the browser can read this file from right now: [driver, key] or null (Google Drive, or only at a clinic). */
+    private function readableFrom(ScanResults $row): ?array
+    {
+        if ($row->clinic_key && \App\Sync\ClinicFiles::isClinic()) return ['server', (string) $row->clinic_key];
+        $driver = $row->storage ?: 'gdrive';
+        if ($driver === 'gdrive' || $driver === 'clinic' || !$row->s3_key) return null;
+        return [$driver, (string) $row->s3_key];
+    }
+
+    /**
+     * A fresh, signed address the browser can read the stored file from (with Range requests), plus its size.
+     * "Copy to Google Drive" asks again whenever the address it holds has expired.
+     */
+    public function source($id)
+    {
+        $row = ScanResults::findOrFail($id);
+        abort_unless(ScanRequests::whereKey($row->request_id)->exists(), 404, 'File not found.');
+        $from = $this->readableFrom($row);
+        if (!$from) {
+            return response()->json(['success' => false, 'message' => ($row->storage === 'clinic' ? 'This file is only on the clinic file server. Open the request from the branch PC address to copy it.' : 'This file is already on Google Drive.')], 422);
+        }
+        [$driver, $key] = $from;
+        $size = $row->size ? (int) $row->size : ScanFileStorage::size($driver, $key);
+        if ($size === null) {
+            return response()->json(['success' => false, 'message' => 'The file was not found on its storage.'], 404);
+        }
+        $url = ScanFileStorage::presignGet($driver, $key, (string) $row->file_name, true, 60);
+        if (!$url) {
+            return response()->json(['success' => false, 'message' => 'This storage is not set up on this server.'], 422);
+        }
+        return response()->json(['success' => true, 'url' => $url, 'size' => $size, 'name' => $row->file_name, 'storage' => $driver]);
+    }
+
+    /** Record a copy of a result file that the browser made on another storage (Google Drive). */
+    public function addCopy(Request $request, $id)
+    {
+        $this->authorizeStaff();
+        $data = $request->validate([
+            'storage' => 'required|in:gdrive',
+            'file_id' => 'required|string|max:255',
+            'folder_id' => 'nullable|string|max:255',
+            'size' => 'nullable|integer|min:0',
+        ]);
+        $row = ScanResults::findOrFail($id);
+        abort_unless(ScanRequests::whereKey($row->request_id)->exists(), 404, 'File not found.');
+        if (($row->storage ?: 'gdrive') === $data['storage']) {
+            return response()->json(['success' => false, 'message' => 'The file is already stored there.'], 422);
+        }
+        $dup = \App\Models\FileCopy::where('scan_result_id', $row->id)->where('storage', $data['storage'])->first();
+        if ($dup) {
+            return response()->json(['success' => false, 'message' => 'This file already has a copy on Google Drive.', 'copy' => $dup->view()], 409);
+        }
+        $copy = \App\Models\FileCopy::create([
+            'scan_result_id' => $row->id,
+            'storage' => $data['storage'],
+            'file_id' => $data['file_id'],
+            'folder_id' => $data['folder_id'] ?? null,
+            'size' => $data['size'] ?? $row->size,
+            'created_by' => Auth::id(),
+        ]);
+        \App\Services\FileLog::result('file_copied', $row, 'Copied to Google Drive (the original stays where it is)');
+        return response()->json(['success' => true, 'copy' => $copy->view()], 201);
     }
 
     public function restore($id)
