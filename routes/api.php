@@ -116,6 +116,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/storage-files', 'Api\StorageFilesController@files');
     Route::post('/storage-files/check', 'Api\StorageFilesController@check');
     Route::post('/storage-files/clean-partials', 'Api\StorageFilesController@cleanPartials');
+    Route::post('/storage-files/reorganize', 'Api\StorageFilesController@reorganize');
     // ---- Scan file storage (end) ----
 
     Route::get('/admin/users/{id}/insights', 'Api\UserInsightsController@show')->whereNumber('id');

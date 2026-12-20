@@ -1,6 +1,8 @@
 import Vue from "vue";
 import ServicesConst from "@/services/ServicesConst";
 import { Uploads, putFile, apiMessage, isNetworkError, bytes } from "@/services/uploads";
+import * as Drive from "@/services/driveTransfer";
+import store from "@/store";
 
 /**
  * The upload engine for browser uploads (hosting server, clinic file server, Amazon S3).
@@ -14,6 +16,9 @@ import { Uploads, putFile, apiMessage, isNetworkError, bytes } from "@/services/
  * already holds and sends only the rest. The key of the stored file is kept on the monitor job, so this also works after
  * the page was closed: choose the same file again and it continues. Amazon S3 takes a file in one piece, so an S3 upload
  * starts again from the beginning.
+ *
+ * Google Drive uploads (storage "gdrive") run here too: Drive's own resumable session, 2 MB pieces, the same waiting,
+ * pausing and notices. The sign-in token is used only to open the session (see driveTransfer.js).
  */
 
 const STEP = 2 * 1024 * 1024; // small pieces: little is lost when an upload is paused or the connection drops
@@ -51,7 +56,8 @@ const signal = (name) => Object.assign(new Error(name), { canceled: true });
 
 /**
  * o: { job (monitor job or null), requestId, storage ('server'|'s3'|'onprem'), file, categ, comment, pushTarget, label,
- *      resume (true when the monitor job may already have a stored part), after (text shown when done), onDone() }
+ *      resume (true when the monitor job may already have a stored part), after (text shown when done), onDone(),
+ *      folderId + where (Google Drive: the request's folder and its readable path) }
  */
 export function createTask(o) {
   const task = Vue.observable({
@@ -91,6 +97,10 @@ export function createTask(o) {
     sB: 0,
     storageUsed: null,
     key: null,
+    folderId: o.folderId || null,
+    where: o.where || "Google Drive",
+    session: null,
+    driveFile: null,
     onDone: o.onDone || null,
     afterText: o.after || "",
   });
@@ -291,6 +301,13 @@ async function attempt(task) {
     r.backNoticed = true;
     notice(task, "resumed");
   }
+  if (task.storage === "gdrive") {
+    // Google Drive: its own session says what arrived, so "uncertain last piece" is settled by asking it again
+    if (!r.driveFile) await transferDrive(task);
+    check(r);
+    await saveDrive(task);
+    return;
+  }
   if (r.uncertainLast) {
     // the last piece may have arrived although the answer was lost: if the file is complete, only the saving is left
     try {
@@ -439,6 +456,104 @@ async function transfer(task) {
     task.sent = offset;
     task.percent = size ? Math.min(99, Math.round((offset / size) * 100)) : 0;
   } while (offset < size);
+}
+
+/** send the file to Google Drive (opening a session, or continuing the one that already holds part of it) */
+async function transferDrive(task) {
+  const r = runtime.get(task);
+  const jobId = task.job ? task.job.id : null;
+  const size = task.size;
+  const file = r.file;
+  let rec = r.session || Drive.getSession(jobId);
+  if (rec && (rec.size !== size || rec.name !== task.name)) rec = null; // another file than the one the session was opened for
+  let offset = 0;
+  if (rec) {
+    const p = await Drive.probe({ uri: rec.uri, total: size, holder: r });
+    check(r);
+    if (p.expired) {
+      Drive.dropSession(jobId);
+      rec = null;
+    } else if (p.done) {
+      r.driveFile = p.file;
+      task.sent = size;
+      return;
+    } else offset = p.next;
+  }
+  if (!rec) {
+    const folderId = r.folderId;
+    if (!folderId) throw Object.assign(new Error("This upload has no Drive folder here any more. Open the request and upload the file again."), { status: 0 });
+    const token = await Drive.freshToken();
+    check(r);
+    const uri = await Drive.startSession({ token, name: task.name, type: file.type, size, folderId, holder: r });
+    rec = { uri, size, name: task.name, folderId };
+    Drive.saveSession(jobId, rec);
+    offset = 0;
+  }
+  r.session = rec;
+  r.folderId = rec.folderId || r.folderId;
+  r.touched = true;
+  r.sT = 0;
+  task.speed = 0;
+  task.sent = offset;
+  task.percent = size ? Math.min(99, Math.floor((offset / size) * 100)) : 0;
+  let stalled = 0;
+  while (offset < size || size === 0) {
+    check(r);
+    const piece = file.slice(offset, offset + STEP);
+    const last = offset + piece.size >= size;
+    let res;
+    try {
+      res =
+        size === 0
+          ? await Drive.probe({ uri: rec.uri, total: 0, holder: r })
+          : await Drive.sendPiece({ uri: rec.uri, blob: piece, start: offset, total: size, onProgress: (loaded) => onBytes(task, r, offset + loaded), holder: r });
+    } catch (e) {
+      if (last && e && e.network) r.uncertainLast = true;
+      throw e;
+    }
+    if (res.expired) {
+      // Google forgot the session: the next try opens a new one
+      Drive.dropSession(jobId);
+      r.session = null;
+      throw Object.assign(new Error("The Drive upload session ended. Starting it again."), { status: 503 });
+    }
+    r.quiet = 0;
+    if (res.done) {
+      r.driveFile = res.file;
+      task.sent = size;
+      return;
+    }
+    // Google may hold less than we sent: continue from what it really has
+    if (res.next <= offset) {
+      if (++stalled >= 3) throw Object.assign(new Error("Google Drive is not accepting the file right now."), { status: 503 });
+    } else stalled = 0;
+    offset = res.next;
+    task.sent = offset;
+    task.percent = size ? Math.min(99, Math.round((offset / size) * 100)) : 0;
+  }
+}
+
+/** Drive has the file: finish the monitor job and link the file to the request */
+async function saveDrive(task) {
+  const r = runtime.get(task);
+  const f = r.driveFile;
+  task.state = "saving";
+  task.percent = 100;
+  if (task.job) await Uploads.report(task.job.id, { status: "completed", remote_ref: f.id }).catch(() => {});
+  try {
+    await store.dispatch("scanResult/saveRequestFile", {
+      requestFiles: [{ id: f.id, name: task.name }],
+      request_id: task.requestId,
+      file_categ: task.categ || { categ_name: "General", id: 1 },
+      folder_id: r.folderId,
+      comment: task.comment || "",
+    });
+    r.afterText = "uploaded to " + r.where + " and saved to this request.";
+  } catch (e) {
+    r.afterText = "uploaded to " + r.where + ", but it is not linked to this request yet. Open Folder and files, press Check files, then Save selected.";
+  }
+  task.savedId = f.id;
+  Drive.dropSession(task.job ? task.job.id : null);
 }
 
 async function save(task) {

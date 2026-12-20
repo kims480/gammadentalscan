@@ -89,6 +89,7 @@
 // closed. Opening this window again for the same job shows that upload with Pause / Resume / Cancel.
 import { DESTINATIONS, STATUSES, Uploads, apiStorage, bytes, dest, loadDestinations } from "@/services/uploads";
 import { createTask, enqueue, pause, resume, cancel, taskFor, speedText } from "@/services/uploadManager";
+import { getSession } from "@/services/driveTransfer";
 
 export default {
   name: "RetryUploadDialog",
@@ -193,6 +194,8 @@ export default {
         requestId: job.scan_request_id,
         storage: apiStorage(job.destination),
         file: this.file,
+        folderId: job.destination === "gdrive" ? (getSession(job.id) || {}).folderId : undefined,
+        where: job.destination === "gdrive" ? "Google Drive" : undefined,
         resume: true,
         label: this.dst.label,
         pushTarget: dest.clinic ? dest.copyTo : undefined,

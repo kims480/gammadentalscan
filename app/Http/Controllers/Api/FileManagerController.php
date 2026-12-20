@@ -59,11 +59,15 @@ class FileManagerController extends Controller
             foreach ($parts as $i => $p) {
                 $parent = $path;
                 $path = $path === '' ? $p : $path . '/' . $p;
-                if (!isset($dirs[$path])) $dirs[$path] = ['path' => $path, 'name' => $p, 'parent' => $parent, 'files' => 0, 'bytes' => 0, 'rq' => null];
+                if (!isset($dirs[$path])) $dirs[$path] = ['path' => $path, 'name' => $p, 'title' => $p, 'parent' => $parent, 'files' => 0, 'bytes' => 0, 'rq' => null, 'legacy' => in_array($parts[0], ['scan-results', 'dicom'], true)];
                 $dirs[$path]['files']++;
                 $dirs[$path]['bytes'] += (int) $e['row']->size;
             }
-            if ($e['rq'] && $dirs[$e['dir']]['rq'] === null) $dirs[$e['dir']]['rq'] = $e['rq'];
+            if ($e['rq'] && $dirs[$e['dir']]['rq'] === null) {
+                $dirs[$e['dir']]['rq'] = $e['rq'];
+                // an older folder is named with the internal request id: show the request number instead
+                if ($dirs[$e['dir']]['legacy'] && ctype_digit($dirs[$e['dir']]['name'])) $dirs[$e['dir']]['title'] = $e['rq'] . ' (older folder)';
+            }
         }
         ksort($dirs, SORT_NATURAL | SORT_FLAG_CASE);
         return $dirs;

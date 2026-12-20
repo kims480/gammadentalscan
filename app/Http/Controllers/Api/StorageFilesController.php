@@ -29,7 +29,7 @@ class StorageFilesController extends Controller
     public function __construct()
     {
         $this->middleware('role:SUPER_ADMIN|DEVELOPER|ADMIN');
-        $this->middleware('role:SUPER_ADMIN|DEVELOPER')->only(['cleanPartials']);
+        $this->middleware('role:SUPER_ADMIN|DEVELOPER')->only(['cleanPartials', 'reorganize']);
     }
 
     private function labels(): array
@@ -233,6 +233,55 @@ class StorageFilesController extends Controller
     }
 
     /** Delete unfinished uploads (.part files) older than N days that no running upload is using. Hosting/clinic server only. */
+    /**
+     * Move files stored before the shared layout (scan-results/<id>/..., dicom/<id>/...) into <root>/<request number>/.
+     * dry_run (default) only lists what would move. Files of a running upload are skipped.
+     */
+    public function reorganize(Request $request)
+    {
+        $data = $request->validate(['storage' => 'required|in:server,s3', 'dry_run' => 'nullable|boolean']);
+        $driver = $data['storage'];
+        $dry = !array_key_exists('dry_run', $data) || (bool) $data['dry_run'];
+        abort_unless(ScanFileStorage::configured($driver), 422, 'That storage is not set up.');
+        $busy = array_flip(UploadJob::withoutGlobalScopes()->whereIn('status', UploadJob::ACTIVE)->whereNotNull('remote_ref')->pluck('remote_ref')->all());
+        $plan = [];
+        $skipped = 0;
+        $rows = ScanResults::where('storage', $driver)->whereNotNull('s3_key')->orderBy('id')->get(['id', 'request_id', 's3_key', 'file_name', 'size']);
+        $taken = [];
+        foreach ($rows as $r) {
+            $folder = ScanFileStorage::requestFolder((int) $r->request_id) . '/';
+            if (strpos($r->s3_key, $folder) === 0) continue; // already in its request folder
+            if (isset($busy[$r->s3_key]) || !ScanFileStorage::keyBelongsToRequest((int) $r->request_id, $r->s3_key)) {
+                $skipped++;
+                continue;
+            }
+            $sub = strpos($r->s3_key, 'dicom/') === 0 ? 'DICOM' : '';
+            $to = ScanFileStorage::newKey((int) $r->request_id, (string) $r->file_name, $sub, $driver, $taken);
+            $taken[] = $to;
+            $plan[] = ['row' => $r, 'from' => $r->s3_key, 'to' => $to];
+        }
+        if ($dry) {
+            return response()->json(['success' => true, 'dry_run' => true, 'to_move' => count($plan), 'skipped' => $skipped, 'examples' => array_map(function ($p) {
+                return ['from' => $p['from'], 'to' => $p['to']];
+            }, array_slice($plan, 0, 15))]);
+        }
+        $moved = 0;
+        $failed = [];
+        foreach ($plan as $p) {
+            $res = ScanFileStorage::move($driver, $p['from'], $p['to']);
+            if ($res['ok']) {
+                $p['row']->forceFill(['s3_key' => $p['to']])->save();
+                $moved++;
+                FileLog::record('file_moved', ['request_id' => $p['row']->request_id, 'scan_result_id' => $p['row']->id, 'storage' => $driver, 'file_name' => $p['row']->file_name, 'size' => $p['row']->size, 'detail' => $p['from'] . ' -> ' . $p['to']]);
+            } else {
+                $failed[] = ['from' => $p['from'], 'message' => $res['message']];
+                FileLog::record('file_move_failed', ['request_id' => $p['row']->request_id, 'scan_result_id' => $p['row']->id, 'storage' => $driver, 'file_name' => $p['row']->file_name, 'detail' => $res['message']]);
+            }
+        }
+        Cache::forget('storage_check_' . $driver . '_summary');
+        return response()->json(['success' => true, 'dry_run' => false, 'moved' => $moved, 'failed' => $failed, 'skipped' => $skipped]);
+    }
+
     public function cleanPartials(Request $request)
     {
         $data = $request->validate(['days' => 'nullable|integer|min:1|max:365']);

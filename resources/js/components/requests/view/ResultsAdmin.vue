@@ -207,7 +207,6 @@
                 </span>
               </template>
             </v-file-input>
-            <upload-items v-if="items.length" :items="items" :busy="driveBusy" @retry="retryDrive" @cancel="cancelDrive" />
             <upload-items v-if="extra.length" :items="extra" :busy="false" />
             <v-alert v-if="driveError" type="error" text dense class="mb-3">{{ driveError }}</v-alert>
             <div class="d-flex justify-end">
@@ -253,7 +252,8 @@ import gapiMixins from "@/mixins/gapiMixins.js";
 import ServicesConst from "@/services/ServicesConst";
 import UploadDestinations from "@/components/uploads/UploadDestinations.vue";
 import UploadItems from "@/components/uploads/UploadItems.vue";
-import { dest, Uploads, isNetworkError, reportLater, apiStorage, DESTINATIONS, applyDefaults, syncPrimary } from "@/services/uploads";
+import { dest, Uploads, isNetworkError, apiStorage, DESTINATIONS, applyDefaults, syncPrimary } from "@/services/uploads";
+import { setDriveAuth } from "@/services/driveTransfer";
 import { createTask, enqueue } from "@/services/uploadManager";
 import { fileIcon } from "./viewModel";
 
@@ -268,11 +268,9 @@ export default {
   data() {
     return {
       dest,
-      items: [],
       extra: [], // transfers to the other ticked places (they run at the same time as the Drive upload)
       driveBusy: false,
       driveError: "",
-      driveSeq: 0,
       driveState: "idle", // idle | connecting | signin | ready | unavailable
       tab: 1, // opens on "Upload": the request folder is found or created for you
       reqFolder: null, // { id, name, base, created } once the request's Drive folder is known
@@ -313,6 +311,11 @@ export default {
     },
   },
   created() {
+    // the upload engine keeps going after this page is left: it asks Google for a token through these (they only touch gapi)
+    setDriveAuth({
+      getToken: () => gapi.auth2.getAuthInstance().currentUser.get().getAuthResponse().access_token,
+      refresh: () => gapi.auth2.getAuthInstance().currentUser.get().reloadAuthResponse(),
+    });
     this.newFolderName = this.rqNum || null;
     this.addFiles = true;
     this.getScanCateg();
@@ -379,36 +382,51 @@ export default {
       this.handleGetFiles(folder.id);
     },
 
-    /* ---- uploads to Google Drive: one job per file in the Upload monitor, Retry after a failure ---- */
+    /* ---- uploads to Google Drive: the shared upload engine runs them, so leaving this page never stops them ---- */
     async driveUpload() {
       const list = Array.from(this.files || []);
       if (!list.length || this.driveBusy) return;
       this.driveError = "";
       this.driveBusy = true;
-      await this.sendToOthers(list); // the other ticked places start right away (or wait by themselves if they are offline)
-      let jobs = [];
       try {
-        // the request's own folder inside Gamma-Dental: used if it exists, created if not. Nothing is sent to the wrong place.
-        const folder = await this.resolveRequestFolder(true);
-        if (folder.created) this.folderState = "found";
-      } catch (e) {
+        await this.sendToOthers(list); // the other ticked places start right away (or wait by themselves if they are offline)
+        let folder;
+        try {
+          // the request's own folder inside Gamma-Dental: used if it exists, created if not. Nothing is sent to the wrong place.
+          folder = await this.resolveRequestFolder(true);
+          if (folder.created) this.folderState = "found";
+        } catch (e) {
+          this.driveError = "Could not prepare the Drive folder for this request: " + ((e && e.message) || "unknown problem") + " Nothing was uploaded to Google Drive.";
+          return;
+        }
+        let jobs = [];
+        try {
+          jobs = await Uploads.create(this.id, "gdrive", list);
+        } catch (e) {
+          this.driveError = isNetworkError(e) ? "Cannot reach the server. Check the connection and try again." : (e.response && e.response.data && e.response.data.message) || "Could not start the upload.";
+          return;
+        }
+        const where = folder.base + " > " + folder.name;
+        list.forEach((f, i) => {
+          const t = createTask({
+            job: jobs[i] || null,
+            requestId: this.id,
+            storage: "gdrive",
+            file: f,
+            categ: this.fileCateg,
+            comment: this.saveComment,
+            label: "Google Drive",
+            folderId: folder.id,
+            where,
+            onDone: () => this.$emit("saved"),
+          });
+          this.extra.push(t);
+          enqueue(t);
+        });
+        this.files = [];
+      } finally {
         this.driveBusy = false;
-        this.driveError = "Could not prepare the Drive folder for this request: " + ((e && e.message) || "unknown problem") + " Nothing was uploaded.";
-        return;
       }
-      try {
-        jobs = await Uploads.create(this.id, "gdrive", list);
-      } catch (e) {
-        this.driveBusy = false;
-        this.driveError = isNetworkError(e) ? "Cannot reach the server. Check the connection and try again." : (e.response && e.response.data && e.response.data.message) || "Could not start the upload.";
-        return;
-      }
-      this.items = list.map((f, i) => ({ uid: ++this.driveSeq, file: f, name: f.name, size: f.size, state: "queued", percent: 0, error: "", job: jobs[i] || null, worker: null, abort: null, lastReport: 0, canceled: false, after: "" }));
-      this.files = [];
-      for (const it of this.items) {
-        if (!it.canceled) await this.driveRun(it);
-      }
-      this.driveBusy = false;
     },
     // every ticked place except Drive: one transfer per file and place, run by the upload engine
     async sendToOthers(list) {
@@ -440,132 +458,6 @@ export default {
     },
     driveToken() {
       return gapi.auth2.getAuthInstance().currentUser.get().getAuthResponse().access_token;
-    },
-    async driveRun(it) {
-      it.state = "uploading";
-      it.percent = 0;
-      it.error = "";
-      it.canceled = false;
-      if (it.job) Uploads.report(it.job.id, { status: "uploading" }).catch(() => {});
-      try {
-        try {
-          // a long session may hold an expired Google token: ask for a fresh one first
-          await gapi.auth2.getAuthInstance().currentUser.get().reloadAuthResponse();
-        } catch (e) {
-          /* keep the token we have */
-        }
-        const response = await this.driveSend(it);
-        it.state = "saving";
-        it.percent = 100;
-        if (it.job) await Uploads.report(it.job.id, { status: "completed", remote_ref: response && response.id }).catch(() => {});
-        await this.attachUploaded(it, response);
-        it.state = "done";
-      } catch (e) {
-        if (it.canceled) {
-          it.state = "canceled";
-          return;
-        }
-        it.state = "failed";
-        it.error = (e && e.message) || "The upload to Google Drive failed.";
-        if (it.job) reportLater(it.job.id, { status: "failed", error: it.error });
-      }
-    },
-    // link the new Drive file to this request right away (the server ignores a file that is already linked)
-    async attachUploaded(it, r) {
-      const where = this.reqFolder ? this.reqFolder.base + " > " + this.reqFolder.name : "Google Drive";
-      try {
-        await this.$store.dispatch("scanResult/saveRequestFile", {
-          requestFiles: [{ id: r.id, name: it.name }],
-          request_id: this.id,
-          file_categ: this.fileCateg,
-          folder_id: this.FOLDER_ID,
-          comment: this.saveComment || "",
-        });
-        it.after = "uploaded to " + where + " and saved to this request.";
-        this.$emit("saved");
-      } catch (e) {
-        it.after = "uploaded to " + where + ", but it is not linked to this request yet. Open Folder and files, press Check files, then Save selected.";
-      }
-    },
-    // one worker per file: resolves with Drive's answer, rejects with a readable message
-    driveSend(it) {
-      return new Promise((resolve, reject) => {
-        let worker;
-        try {
-          worker = new Worker("/drive/uploadworker.js");
-        } catch (e) {
-          reject(new Error("This browser could not start the upload."));
-          return;
-        }
-        it.worker = worker;
-        const finish = (fn, v) => {
-          worker.terminate();
-          it.worker = null;
-          it.abort = null;
-          fn(v);
-        };
-        it.abort = () => finish(reject, new Error("Canceled"));
-        worker.onmessage = (ev) => {
-          const m = ev.data || {};
-          if (m.message === "onProgress") {
-            this.driveBytes(it, m.bytes || 0);
-          } else if (m.message === "onComplete") {
-            let r = {};
-            try {
-              r = JSON.parse(m.response);
-            } catch (e) {}
-            if (r.error || !r.id) finish(reject, new Error((r.error && r.error.message) || "Google Drive did not confirm the upload."));
-            else finish(resolve, r);
-          } else if (m.message === "onError") {
-            let r = {};
-            try {
-              r = JSON.parse(m.response);
-            } catch (e) {}
-            finish(reject, new Error((r.error && r.error.message) || "Google Drive refused the upload."));
-          }
-        };
-        worker.onerror = () => finish(reject, new Error("The upload stopped unexpectedly. Press Retry."));
-        let token;
-        try {
-          token = this.driveToken();
-        } catch (e) {
-          finish(reject, new Error("Sign in to Google Drive again, then press Retry."));
-          return;
-        }
-        worker.postMessage({
-          files: [it.file],
-          metadata: { description: "File Upload", parents: [{ kind: "drive#file", id: this.FOLDER_ID }] },
-          token,
-        });
-      });
-    },
-    driveBytes(it, loaded) {
-      it.percent = Math.min(99, Math.round((loaded / (it.size || 1)) * 100));
-      const now = Date.now();
-      if (!it.job || now - it.lastReport < 1500) return;
-      it.lastReport = now;
-      Uploads.progress(it.job.id, loaded)
-        .then((r) => {
-          if (r && r.cancel && it.abort) {
-            it.canceled = true;
-            it.abort();
-          }
-        })
-        .catch(() => {});
-    },
-    cancelDrive(it) {
-      it.canceled = true;
-      if (it.job) Uploads.cancel(it.job.id).catch(() => {});
-      if (it.abort) it.abort();
-      it.state = "canceled";
-    },
-    async retryDrive(it) {
-      if (this.driveBusy) return;
-      this.driveBusy = true;
-      this.driveError = "";
-      if (it.job) await Uploads.retry(it.job.id).catch(() => {});
-      await this.driveRun(it);
-      this.driveBusy = false;
     },
 
     /* ---- original logic (moved as is, guarded) ---- */

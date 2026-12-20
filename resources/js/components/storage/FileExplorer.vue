@@ -24,6 +24,13 @@
 
     <v-alert v-if="error" type="error" text dense class="mb-3" data-test="fx-error">{{ error }}</v-alert>
 
+    <v-alert v-if="owner && hasLegacy" type="info" text dense border="left" class="mb-3" data-test="fx-legacy">
+      <div class="d-flex flex-wrap align-center" style="gap: 10px">
+        <div style="flex: 1 1 260px">Some files are still in the older folders (<b>scan-results</b>, <b>dicom</b>). Move them into <b>{{ root }}/&lt;request number&gt;</b> so every storage has the same layout.</div>
+        <v-btn small color="primary" outlined :loading="moving" data-test="fx-reorganize" @click="reorganize"><v-icon left small>mdi-folder-move-outline</v-icon>Move older files</v-btn>
+      </div>
+    </v-alert>
+
     <div class="fx-body gds-card">
       <!-- left: the folder tree -->
       <div class="fx-tree" data-test="fx-tree">
@@ -49,7 +56,7 @@
           >
             <v-icon small class="fx-chev" :class="{ 'fx-chev--none': !n.hasKids }" @click.stop="expand(n)">{{ open[n.path] ? "mdi-chevron-down" : "mdi-chevron-right" }}</v-icon>
             <v-icon small :color="open[n.path] || path === n.path ? 'amber darken-2' : 'amber darken-3'" class="mr-1">{{ open[n.path] ? "mdi-folder-open" : "mdi-folder" }}</v-icon>
-            <span class="fx-node__name">{{ n.name }}</span>
+            <span class="fx-node__name">{{ n.title || n.name }}</span>
             <span class="fx-node__count">{{ n.files }}</span>
           </li>
         </ul>
@@ -81,7 +88,7 @@
           <div v-if="subfolders.length" class="fx-folders" data-test="fx-folders">
             <button v-for="d in subfolders" :key="d.path" type="button" class="fx-folder" :title="d.path" data-test="fx-folder" @click="open_(d)">
               <v-icon color="amber darken-2" class="mr-2">mdi-folder</v-icon>
-              <span class="fx-folder__name">{{ d.name }}</span>
+              <span class="fx-folder__name">{{ d.title || d.name }}</span>
               <span class="fx-folder__meta">{{ d.files }} file{{ d.files === 1 ? "" : "s" }} · {{ size(d.bytes) }}</span>
             </button>
           </div>
@@ -151,6 +158,7 @@ const ICONS = { server: "mdi-server", s3: "mdi-aws", onprem: "mdi-nas", gdrive: 
 // File manager: a folder tree on the left, the selected folder on the right, and a search across the whole storage.
 export default {
   name: "FileExplorer",
+  props: { owner: { type: Boolean, default: false } },
   data() {
     return {
       storages: [{ storage: "server", label: "Hosting server", configured: true }, { storage: "s3", label: "Amazon S3", configured: false }, { storage: "onprem", label: "On-premises file server", configured: false }, { storage: "gdrive", label: "Google Drive", configured: true }],
@@ -172,6 +180,7 @@ export default {
       timer: null,
       seq: 0,
       wide: false,
+      moving: false,
     };
   },
   computed: {
@@ -183,6 +192,9 @@ export default {
     },
     sortItems() {
       return [{ text: "Name A-Z", value: "name" }, { text: "Newest first", value: "date:desc" }, { text: "Oldest first", value: "date:asc" }, { text: "Largest first", value: "size:desc" }];
+    },
+    hasLegacy() {
+      return ["server", "s3"].includes(this.storage) && this.folders.some((f) => f.legacy && f.parent === "");
     },
     kids() {
       const m = {};
@@ -305,6 +317,35 @@ export default {
       this.q = "";
       this.searching = false;
       this.loadContents(1);
+    },
+    async reorganize() {
+      this.moving = true;
+      try {
+        const plan = (await api().post("storage-files/reorganize", { storage: this.storage, dry_run: true }, quiet)).data;
+        if (!plan.to_move) {
+          this.$toasted.info("Nothing to move" + (plan.skipped ? ": " + plan.skipped + " file(s) belong to uploads still running or to another layout." : "."), { position: "top-center" }).goAway(5000);
+          return;
+        }
+        const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+        const eg = (plan.examples || []).slice(0, 5).map((e) => "<div style='font-size:12px;overflow-wrap:anywhere'>" + esc(e.from) + " &rarr; <b>" + esc(e.to) + "</b></div>").join("");
+        const r = await this.$swal.fire({
+          title: "Move " + plan.to_move + " file" + (plan.to_move === 1 ? "" : "s") + "?",
+          html: "They are moved on " + esc(this.storageLabel) + " into their request folders and keep working everywhere. Each move is logged." + '<div style="text-align:left;margin-top:10px">' + eg + "</div>",
+          icon: "question",
+          showCancelButton: true,
+          confirmButtonText: "Move files",
+        });
+        if (!r.isConfirmed) return;
+        const done = (await api().post("storage-files/reorganize", { storage: this.storage, dry_run: false }, quiet)).data;
+        const bad = (done.failed || []).length;
+        (bad ? this.$toasted.error : this.$toasted.success)(done.moved + " file(s) moved" + (bad ? ", " + bad + " could not be moved (see the Activity log)." : "."), { position: "top-center" }).goAway(6000);
+        this.$emit("changed");
+        await this.loadTree();
+      } catch (e) {
+        this.$toasted.error(apiMessage(e, "The files could not be moved."), { position: "top-center" }).goAway(6000);
+      } finally {
+        this.moving = false;
+      }
     },
     async erase(f) {
       const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

@@ -1004,6 +1004,41 @@ class UploadMonitorTest extends TestCase
         }
     }
 
+    public function test_owner_can_move_older_files_into_their_request_folders()
+    {
+        $req = $this->request(1, 'RQ-OLD');
+        $old = $this->storedResult($req, 'abc-old_photo.jpg', 'photo-bytes');
+        $old->forceFill(['file_name' => 'old photo.jpg'])->save();
+        $dcm = $this->storedResult($req, 'a.dcm', 'dcm-bytes');
+        $dcm->forceFill(['s3_key' => 'dicom/' . $req . '/uuid-a.dcm'])->save();
+        $dpath = \App\Services\ScanFileStorage::gateway()->path('dicom/' . $req . '/uuid-a.dcm');
+        @mkdir(dirname($dpath), 0777, true);
+        file_put_contents($dpath, 'dcm-bytes');
+        $already = $this->filed($req, 'Gamma-Dental/RQ-OLD/new.jpg', 'new.jpg');
+        Sanctum::actingAs($this->user('ADMIN', 1));
+        $this->postJson('/api/storage-files/reorganize', ['storage' => 'server'])->assertStatus(403); // owners only
+        Sanctum::actingAs($this->user('SUPER_ADMIN'));
+        $plan = $this->postJson('/api/storage-files/reorganize', ['storage' => 'server'])->assertOk()->json();
+        $this->assertTrue($plan['dry_run']);
+        $this->assertSame(2, $plan['to_move']);
+        $this->assertSame('scan-results/' . $req . '/abc-old_photo.jpg', $old->fresh()->s3_key); // a dry run changes nothing
+        $res = $this->postJson('/api/storage-files/reorganize', ['storage' => 'server', 'dry_run' => false])->assertOk()->json();
+        $this->assertSame(2, $res['moved']);
+        $this->assertSame([], $res['failed']);
+        $g = \App\Services\ScanFileStorage::class;
+        $this->assertSame('Gamma-Dental/RQ-OLD/old_photo.jpg', $old->fresh()->s3_key);
+        $this->assertSame('photo-bytes', file_get_contents($g::gateway()->path($old->fresh()->s3_key)));
+        $this->assertFileDoesNotExist($g::gateway()->path('scan-results/' . $req . '/abc-old_photo.jpg'));
+        $this->assertSame('Gamma-Dental/RQ-OLD/DICOM/a.dcm', $dcm->fresh()->s3_key);
+        $this->assertSame('dcm-bytes', file_get_contents($g::gateway()->path('Gamma-Dental/RQ-OLD/DICOM/a.dcm')));
+        $this->assertSame('Gamma-Dental/RQ-OLD/new.jpg', $already->fresh()->s3_key);
+        $this->assertSame(2, \App\Models\FileEvent::where('event', 'file_moved')->count());
+        $this->assertSame(0, $this->postJson('/api/storage-files/reorganize', ['storage' => 'server'])->json('to_move')); // nothing left to move
+        // the tree labels an older folder with its request number
+        $tree = collect($this->getJson('/api/file-manager/tree?storage=server')->json('folders'));
+        $this->assertNull($tree->firstWhere('legacy', true));
+    }
+
     private function storedResult(int $req, string $name, ?string $content, ?int $dbSize = null, string $storage = 'server'): ScanResults
     {
         $key = 'scan-results/' . $req . '/' . $name;

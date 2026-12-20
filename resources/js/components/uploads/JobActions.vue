@@ -30,10 +30,11 @@
 
 <script>
 // Row actions of the Upload monitor. A failed browser upload to the hosting server, the clinic server or S3 is retried right
-// here: Retry asks for the original file again (it only ever lived in the browser that sent it). A Google Drive upload needs
-// the Drive sign-in of the request page, so its button opens the request. A clinic copy is steered on the clinic PC that runs it.
+// here: Retry asks for the original file again (it only ever lived in the browser that sent it). A Google Drive upload continues
+// here too when this computer still holds its Drive session; otherwise its button opens the request. A clinic copy is steered on the clinic PC that runs it.
 import LocalTaskControls from "@/components/uploads/LocalTaskControls.vue";
 import { taskFor } from "@/services/uploadManager";
+import { getSession } from "@/services/driveTransfer";
 
 export default {
   name: "JobActions",
@@ -56,9 +57,10 @@ export default {
       const mine = j.this_server;
       const browser = j.kind === "upload";
       const failedish = ["failed", "canceled", "waiting_network"].includes(j.status);
+      const driveHere = j.destination === "gdrive" && !!getSession(j.id); // Google still holds the part that was sent
       return {
-        again: this.canManage && !this.local && browser && mine !== false && failedish && j.destination !== "gdrive" && !!j.scan_request_id,
-        driveAgain: browser && failedish && j.destination === "gdrive",
+        again: this.canManage && !this.local && browser && mine !== false && failedish && (j.destination !== "gdrive" || driveHere) && !!j.scan_request_id,
+        driveAgain: browser && failedish && j.destination === "gdrive" && !driveHere,
         retry: this.canManage && push && mine && ["failed", "canceled", "waiting_network"].includes(j.status),
         push: this.canManage && push && mine && ["queued", "waiting_network", "failed", "canceled"].includes(j.status),
         cancel: this.canManage && (push ? mine : true) && (active || (j.status === "failed" && !!j.next_attempt_at)),

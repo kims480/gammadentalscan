@@ -181,7 +181,7 @@
 
       <!-- ============================================================ file manager -->
       <v-tab-item>
-        <file-explorer v-if="tab === 1" @changed="refresh"></file-explorer>
+        <file-explorer v-if="tab === 1" :owner="isOwner" @changed="refresh"></file-explorer>
       </v-tab-item>
 
       <!-- ============================================================ activity log -->

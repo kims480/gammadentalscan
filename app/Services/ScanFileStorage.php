@@ -204,6 +204,35 @@ class ScanFileStorage
      * Erase a stored file from the storage device itself. Already gone counts as done.
      * @return array ['ok' => bool, 'message' => string]  ok is true only when the file is really not there any more
      */
+    /** Move a stored file to another key on the same storage (hosting/clinic server or S3). */
+    public static function move(string $driver, string $from, string $to): array
+    {
+        if (!FileGateway::validKey($from) || !FileGateway::validKey($to)) return ['ok' => false, 'message' => 'The stored file name is not valid.'];
+        try {
+            if ($driver === 'server') {
+                $src = self::gateway()->path($from);
+                $dst = self::gateway()->path($to);
+                if (!is_file($src)) return ['ok' => false, 'message' => 'The file is not on the storage.'];
+                if (file_exists($dst)) return ['ok' => false, 'message' => 'A file with the new name already exists.'];
+                if (!is_dir(dirname($dst)) && !@mkdir(dirname($dst), 0775, true) && !is_dir(dirname($dst))) return ['ok' => false, 'message' => 'The folder could not be created (permission problem?).'];
+                if (!@rename($src, $dst)) return ['ok' => false, 'message' => 'The file could not be moved (permission problem?).'];
+                return ['ok' => true, 'message' => 'Moved.'];
+            }
+            if ($driver === 's3') {
+                $disk = Storage::disk('s3');
+                if (!$disk->exists($from)) return ['ok' => false, 'message' => 'The file is not on the storage.'];
+                if ($disk->exists($to)) return ['ok' => false, 'message' => 'A file with the new name already exists.'];
+                $disk->copy($from, $to);
+                if (!$disk->exists($to)) return ['ok' => false, 'message' => 'The copy did not arrive.'];
+                $disk->delete($from);
+                return ['ok' => true, 'message' => 'Moved.'];
+            }
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'message' => 'The storage refused the move: ' . $e->getMessage()];
+        }
+        return ['ok' => false, 'message' => 'Moving is not possible on this storage.'];
+    }
+
     public static function delete(string $driver, string $key): array
     {
         if (!in_array($driver, self::OBJECT_DRIVERS, true)) return ['ok' => false, 'message' => 'This storage cannot be deleted from here.'];
