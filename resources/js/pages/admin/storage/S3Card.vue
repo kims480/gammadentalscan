@@ -74,7 +74,7 @@
       <!-- the checklist -->
       <div v-if="checks" class="mt-4" role="status">
         <v-alert :type="allOk ? 'success' : 'error'" text dense class="mb-3">
-          {{ allOk ? "Everything needed works." : "Some checks did not pass. Fix the red items, then test again." }}
+          {{ allOk ? (hasWarn ? "Everything needed works. One item (orange) could not be checked." : "Everything needed works.") : "Some checks did not pass. Fix the red items, then test again." }}
         </v-alert>
         <ul class="s3card__checks">
           <li v-for="c in checks" :key="c.id" class="s3card__check">
@@ -165,6 +165,9 @@ export default {
     },
     keyPlaceholder() {
       return this.state.key_hint ? "Saved - ends with " + this.state.key_hint : "";
+    },
+    hasWarn() {
+      return (this.checks || []).some((c) => c.status === "warn");
     },
     chip() {
       if (this.state.source === "app") return { label: "Saved in the app", color: "green lighten-5", text: "green darken-3", icon: "mdi-check-circle-outline" };
