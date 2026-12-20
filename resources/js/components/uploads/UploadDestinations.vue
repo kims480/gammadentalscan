@@ -5,77 +5,57 @@
     </div>
 
     <template v-if="dest.loaded">
-      <v-select
-        v-model="dest.saveMany"
-        :items="saveItems"
-        item-text="label"
-        item-value="value"
-        :label="dest.clinic ? 'Save to' : 'Send to (tick one or more)'"
-        multiple
-        chips
-        small-chips
-        deletable-chips
-        dense
-        outlined
-        hide-details="auto"
-        :disabled="disabled || saveItems.length < 2"
-        :hint="saveHint"
-        persistent-hint
-        class="mb-3"
-        prepend-inner-icon="mdi-folder-upload-outline"
-        data-test="save-to"
-        @change="picked"
-      >
-        <template v-slot:selection="{ item }">
-          <v-chip small label class="ma-1" :color="avail(item.value).ok ? 'green lighten-5' : 'orange lighten-5'">
-            <v-icon small left :color="icon(item.value).color">{{ icon(item.value).icon }}</v-icon>{{ item.label }}
-            <span v-if="!avail(item.value).ok" class="ml-1 caption orange--text text--darken-3">({{ avail(item.value).text }})</span>
-          </v-chip>
-        </template>
-        <template v-slot:item="{ item, attrs, on }">
-          <v-list-item v-bind="attrs" v-on="on">
-            <v-list-item-action class="mr-2"><v-checkbox :input-value="attrs['aria-selected'] === 'true'" dense hide-details readonly></v-checkbox></v-list-item-action>
-            <v-list-item-icon class="mr-3 my-2"><v-icon :color="icon(item.value).color">{{ icon(item.value).icon }}</v-icon></v-list-item-icon>
-            <v-list-item-content>
-              <v-list-item-title>{{ item.label }}</v-list-item-title>
-              <v-list-item-subtitle class="text-wrap">{{ item.hint }}</v-list-item-subtitle>
-            </v-list-item-content>
-            <v-list-item-action>
-              <v-chip x-small label :color="avail(item.value).ok ? 'green' : 'orange'" text-color="white">{{ avail(item.value).text }}</v-chip>
-            </v-list-item-action>
-          </v-list-item>
-        </template>
-      </v-select>
+      <div class="upl-dest__label">
+        <v-icon small class="mr-1">mdi-folder-upload-outline</v-icon>{{ dest.clinic ? "Save to" : "Send to" }}
+        <span v-if="!dest.clinic && saveItems.length > 1" class="grey--text">(tap one or more)</span>
+      </div>
+      <div class="upl-tiles" role="group" aria-label="Where to send the files" data-test="save-to">
+        <button
+          v-for="o in saveItems"
+          :key="o.value"
+          type="button"
+          role="checkbox"
+          class="upl-tile"
+          :class="{ 'is-on': isOn(o.value), 'is-off': !avail(o.value).ok }"
+          :style="{ '--c': hex(o.value) }"
+          :aria-checked="isOn(o.value) ? 'true' : 'false'"
+          :disabled="disabled || saveItems.length < 2"
+          :data-test="'dest-' + o.value"
+          @click="toggle(o.value)"
+        >
+          <span class="upl-tile__check"><v-icon x-small color="white">mdi-check</v-icon></span>
+          <span class="upl-tile__ico"><v-icon :color="hex(o.value)">{{ icon(o.value).icon }}</v-icon></span>
+          <span class="upl-tile__name">{{ o.label }}</span>
+          <span class="upl-tile__state"><i class="upl-dot"></i>{{ avail(o.value).text }}</span>
+        </button>
+      </div>
+      <div class="upl-dest__hint">{{ saveHint }}</div>
 
-      <v-select
-        v-if="dest.clinic"
-        v-model="dest.copyTo"
-        :items="copyItems"
-        item-text="label"
-        item-value="value"
-        label="Then copy to the cloud when the internet is back"
-        dense
-        outlined
-        hide-details="auto"
-        :disabled="disabled"
-        :hint="copyHint"
-        persistent-hint
-        class="mb-3"
-        prepend-inner-icon="mdi-cloud-upload-outline"
-        data-test="copy-to"
-        @change="remember"
-      >
-        <template v-slot:selection="{ item }">
-          <v-icon small left :color="icon(item.value).color">{{ icon(item.value).icon }}</v-icon>{{ item.label }}
-        </template>
-        <template v-slot:item="{ item }">
-          <v-list-item-icon class="mr-3 my-2"><v-icon :color="icon(item.value).color">{{ icon(item.value).icon }}</v-icon></v-list-item-icon>
-          <v-list-item-content>
-            <v-list-item-title>{{ item.label }}</v-list-item-title>
-            <v-list-item-subtitle v-if="item.hint" class="text-wrap">{{ item.hint }}</v-list-item-subtitle>
-          </v-list-item-content>
-        </template>
-      </v-select>
+      <template v-if="dest.clinic">
+        <div class="upl-dest__label mt-3">
+          <v-icon small class="mr-1">mdi-cloud-upload-outline</v-icon>Then copy to the cloud when the internet is back
+        </div>
+        <div class="upl-tiles" role="radiogroup" aria-label="Copy to the cloud" data-test="copy-to">
+          <button
+            v-for="o in copyItems"
+            :key="o.value"
+            type="button"
+            role="radio"
+            class="upl-tile"
+            :class="{ 'is-on': dest.copyTo === o.value }"
+            :style="{ '--c': hex(o.value) }"
+            :aria-checked="dest.copyTo === o.value ? 'true' : 'false'"
+            :disabled="disabled"
+            :data-test="'copy-' + o.value"
+            @click="pickCopy(o.value)"
+          >
+            <span class="upl-tile__check"><v-icon x-small color="white">mdi-check</v-icon></span>
+            <span class="upl-tile__ico"><v-icon :color="hex(o.value)">{{ icon(o.value).icon }}</v-icon></span>
+            <span class="upl-tile__name">{{ o.label }}</span>
+          </button>
+        </div>
+        <div class="upl-dest__hint">{{ copyHint }}</div>
+      </template>
     </template>
 
     <v-alert v-if="note" :type="note.type" text dense border="left" class="mb-3 caption" data-test="net-note">{{ note.text }}</v-alert>
@@ -89,6 +69,8 @@
 <script>
 import { dest, DESTINATIONS, loadDestinations, availability, syncPrimary } from "@/services/uploads";
 import ServicesConst from "@/services/ServicesConst";
+
+const HEX = { clinic: "#00796B", gdrive: "#2E7D32", s3: "#E65100", server: "#1565C0", onprem: "#00695C", cloud: "#455A64", none: "#757575" };
 
 // "Save to" (where the browser sends the file) and, on a branch PC, "Then copy to the cloud" (where the clinic server
 // sends a copy later). The offline notes are honest: a page opened from the online address cannot reach the branch PC.
@@ -109,7 +91,7 @@ export default {
     // what will happen to the files, in plain words
     saveHint() {
       const many = this.dest.saveMany;
-      if (!many.length) return "Tick at least one place to send the files to.";
+      if (!many.length) return "Tap at least one place to send the files to.";
       const label = (v) => (this.dest.saveOptions.find((o) => o.value === v) || {}).label || v;
       const now = many.filter((v) => this.avail(v).ok).map(label);
       const later = many.filter((v) => !this.avail(v).ok).map(label);
@@ -146,6 +128,22 @@ export default {
     icon(v) {
       return DESTINATIONS[v] || { icon: "mdi-cloud", color: "grey" };
     },
+    // one fixed colour per destination, so a place always looks the same wherever it appears
+    hex(v) {
+      return HEX[v] || "#607D8B";
+    },
+    isOn(v) {
+      return this.dest.saveMany.indexOf(v) !== -1;
+    },
+    toggle(v) {
+      const on = this.isOn(v);
+      this.dest.saveMany = on ? this.dest.saveMany.filter((x) => x !== v) : this.dest.saveMany.concat([v]);
+      this.picked();
+    },
+    pickCopy(v) {
+      this.dest.copyTo = v;
+      this.remember(v);
+    },
     reload() {
       loadDestinations(true);
     },
@@ -165,3 +163,27 @@ export default {
   },
 };
 </script>
+
+<style scoped>
+.upl-dest__label { font-size: 13px; font-weight: 600; margin-bottom: 6px; display: flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+.upl-dest__hint { font-size: 12px; color: rgba(0, 0, 0, 0.6); margin: 6px 0 4px; line-height: 1.4; }
+.upl-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.upl-tile {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
+  padding: 12px 8px 10px; border-radius: 12px; cursor: pointer; font: inherit; color: inherit;
+  background: #fff; border: 2px solid rgba(0, 0, 0, 0.12); transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+}
+.upl-tile:hover:not(:disabled) { border-color: var(--c); }
+.upl-tile:focus-visible { outline: 3px solid var(--c); outline-offset: 2px; }
+.upl-tile:disabled { cursor: default; }
+.upl-tile.is-on { border-color: var(--c); background: #f3f8f5; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.18); background: color-mix(in srgb, var(--c) 9%, #fff); box-shadow: 0 1px 6px color-mix(in srgb, var(--c) 28%, transparent); }
+.upl-tile__ico { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: #eef2f1; background: color-mix(in srgb, var(--c) 12%, #fff); }
+.upl-tile.is-on .upl-tile__ico { background: #e3ece8; background: color-mix(in srgb, var(--c) 20%, #fff); }
+.upl-tile__name { font-size: 13px; font-weight: 600; line-height: 1.2; }
+.upl-tile__state { font-size: 11px; display: flex; align-items: center; gap: 4px; color: #2e7d32; }
+.upl-tile.is-off .upl-tile__state { color: #e65100; }
+.upl-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; }
+.upl-tile__check { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; border-radius: 50%; background: var(--c); display: none; align-items: center; justify-content: center; }
+.upl-tile.is-on .upl-tile__check { display: flex; }
+@media (max-width: 480px) { .upl-tiles { grid-template-columns: repeat(2, 1fr); } }
+</style>
