@@ -463,11 +463,50 @@ SYNC_GDRIVE_FOLDER=<folder id>" />
         </div>
 
         <div class="gds-card pa-4 mb-3">
+          <div class="gds-h2 mb-2">Where files are stored: one folder per request</div>
+          <p>
+            Every storage uses the same layout, so a file is easy to find whichever place it went to:
+          </p>
+          <gc label="Folder layout (same on every storage)" code="Gamma-Dental/
+  RQ-20261214-000001/
+    scan.jpg
+    scan-2.jpg      (same name again gets -2, -3 ...)
+    DICOM/          (DICOM studies of that request)" />
+          <ul>
+            <li>The top folder is <code>Gamma-Dental</code>. It is set by <code>SCAN_FILES_FOLDER</code> in the online server's <code>.env</code> (Google Drive's screen still says "Gamma-Dental" whatever you set).</li>
+            <li>A file keeps its own name. Nothing is ever overwritten.</li>
+            <li>Files uploaded before this layout sit in <code>scan-results/&lt;number&gt;</code> and still open, download and delete normally.</li>
+          </ul>
+          <div class="gds-h2 mt-3 mb-2">File storage &rarr; File manager</div>
+          <ul>
+            <li>Under <strong>Results &amp; storage &rarr; File storage &rarr; File manager</strong>: pick the storage (Hosting server, Amazon S3, clinic file server or Google Drive), then use the folder tree on the left and the contents on the right, like Windows.</li>
+            <li><strong>Search</strong> finds a request folder by its number or a file by its name, across the whole storage.</li>
+            <li>Each file has <strong>Open</strong>, <strong>Download</strong> and <strong>Delete for good</strong> (two-step confirmation, logged).</li>
+            <li>Branch admins see only their own branch's folders. The on-premises file server is shown from the system's records because it cannot be listed directly.</li>
+          </ul>
+          <div class="gds-h2 mt-3 mb-2">Moving older files into request folders (owners only)</div>
+          <ol>
+            <li>Open <strong>File manager</strong> on <em>Hosting server</em> (or <em>Amazon S3</em>). If older files exist, a banner offers <strong>Move older files</strong>.</li>
+            <li>Press it. It first shows a <strong>dry run</strong>: what would move, nothing changes yet.</li>
+            <li>Read the list. Confirm only if it looks right. Files that are being uploaded are skipped.</li>
+            <li>Every move is written to the Activity log (<code>file_moved</code>). A file that cannot be moved stays where it was (<code>file_move_failed</code>).</li>
+          </ol>
+          <div class="gds-h2 mt-3 mb-2">Google Drive uploads</div>
+          <p>
+            They now run in the same background engine as the other places. They carry on while you move to other pages, wait and resume when the connection drops,
+            and show in the Upload monitor. Retry in the monitor continues from where it stopped when you choose the same file on the same computer
+            (Google keeps the upload session for about 6 days). A closed tab or a frozen phone browser still pauses a browser upload until the app is opened again on that device.
+          </p>
+        </div>
+
+        <div class="gds-card pa-4 mb-3">
           <div class="gds-h2 mb-2">Upload destinations &amp; the Upload monitor</div>
           <p>
-            The upload box on a request has a <strong>Save to</strong> list: where the file goes <em>now</em>. On a branch PC there is a second list,
-            <strong>Then copy to the cloud when the internet is back</strong>: where the clinic sends a copy <em>later</em>. Both lists only show what that
-            server can really do. The second list's last choice is remembered.
+            The upload box on a request shows <strong>Save to</strong> as coloured tiles: tap one or more to choose where the file goes <em>now</em>
+            (a ticked tile has a tick and a coloured border; the dot says whether that place can be reached). On a branch PC there is a second row of tiles,
+            <strong>Then copy to the cloud when the internet is back</strong>, where you pick one place for the clinic to send a copy <em>later</em>. The tiles only
+            show what that server can really do. The second row's last choice is remembered. A tile that cannot be reached right now still works: its upload waits and
+            starts by itself, and you get a message.
           </p>
           <v-simple-table dense class="guide-table">
             <thead><tr><th>You open the system at</th><th>Save to offers</th><th>Copy to the cloud</th><th>Without internet</th></tr></thead>
@@ -492,7 +531,7 @@ SYNC_GDRIVE_FOLDER=<folder id>" />
         </div>
 
         <div class="gds-card pa-4 mb-3">
-          <div class="gds-h2 mb-2">Where files are stored</div>
+          <div class="gds-h2 mb-2">Result file badges and Copy to Google Drive</div>
           <ul>
             <li>Every file on a request has a coloured badge that says where it is kept: <strong>Google Drive</strong> (green), <strong>Hosting server</strong> (blue), <strong>Amazon S3</strong> (orange), <strong>Clinic file server</strong> (teal) or <strong>On-premises server</strong>. Hover over it to see the folder, <code>Gamma-Dental/&lt;request number&gt;</code>. A second badge, <em>Also on Google Drive</em>, means a copy was made.</li>
             <li><strong>Copy to Google Drive</strong> (button under the badges, for managers) sends a copy of a file that is not on Drive yet. Your browser does the work with your own Google sign-in, so that computer must be signed in to Google; if it is not, you are asked. The original is kept. It continues if you open another page, and shows in the Upload monitor.</li>
@@ -553,6 +592,8 @@ cd C:\gamma\app\deploy\clinic-pc
           <v-simple-table dense class="guide-table">
             <thead><tr><th>You see</th><th>Likely cause</th><th>Fix</th></tr></thead>
             <tbody>
+              <tr><td>A Drive upload shows "interrupted" after closing the page</td><td>An old upload (before the background engine) or the page was closed on another device.</td><td>Open <em>Upload monitor</em> and press Retry with the same file on the same computer. Otherwise upload the file again from the request.</td></tr>
+              <tr><td>File manager shows <code>scan-results</code> folders with numbers</td><td>Those files were uploaded before the request-folder layout.</td><td>An owner can press <em>Move older files</em> in the File manager (dry run first).</td></tr>
               <tr><td>"The online server is not reachable. Changes stay queued."</td><td>No internet, or the online site is down.</td><td>Nothing is lost. Open the online site from the PC's browser; if it opens, check <code>SYNC_REMOTE_URL</code> in <code>.env</code>.</td></tr>
               <tr><td>"…rejected the signature: SYNC_SECRET differs"</td><td>The secret on this PC and on the server are different.</td><td>Copy the server's value into the PC's <code>.env</code>, then <code>php artisan config:clear</code>.</td></tr>
               <tr><td>"Unknown branch code"</td><td>Wrong <code>SYNC_BRANCH</code> or branch code.</td><td>Use NSR, HEL or MOH exactly as on the Branches page.</td></tr>
