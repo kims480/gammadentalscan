@@ -89,6 +89,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/storage-settings', 'Api\StorageSettingsController@show');
     Route::put('/storage-settings', 'Api\StorageSettingsController@update');
     Route::post('/storage-settings/test', 'Api\StorageSettingsController@test');
+    // Amazon S3 keys typed in the dashboard (owners only)
+    Route::get('/storage-settings/s3', 'Api\S3SettingsController@show');
+    Route::put('/storage-settings/s3', 'Api\S3SettingsController@update');
+    Route::delete('/storage-settings/s3', 'Api\S3SettingsController@destroy');
+    Route::post('/storage-settings/s3/test', 'Api\S3SettingsController@test');
     Route::get('/sync/status', 'Api\\SyncStatusController@status');
     Route::post('/sync/run-now', 'Api\\SyncStatusController@run');
     Route::get('/clinic-files/mode', 'Api\\ClinicFilesController@mode');

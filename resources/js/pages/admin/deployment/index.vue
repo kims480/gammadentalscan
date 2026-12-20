@@ -542,6 +542,17 @@ SYNC_GDRIVE_FOLDER=<folder id>" />
         </div>
 
         <div class="gds-card pa-4 mb-3">
+          <div class="gds-h2 mb-2">Amazon S3 settings (owners only)</div>
+          <ul>
+            <li>Open <strong>Storage &gt; Settings</strong> and scroll to the <strong>Amazon S3 connection</strong> card. Type the bucket name, the region and the access key of the IAM user, then press <strong>Save</strong>. No change to the server file (<code>.env</code>) is needed.</li>
+            <li>Press <strong>Test connection</strong> to confirm. It writes, reads and deletes a tiny test file and checks the bucket's CORS rule, and tells you in plain words what is missing. You can test before saving.</li>
+            <li>The card shows the <strong>IAM policy</strong> and the <strong>CORS rule</strong> for your bucket, each with a copy button, ready to paste into AWS. Keep <em>Block all public access</em> ON: files open through short-lived signed links.</li>
+            <li>The access key and secret are kept <strong>encrypted in the database</strong> and are never shown again. If the server's <code>APP_KEY</code> ever changes they cannot be read and must be typed again, so keep <code>APP_KEY</code> stable.</li>
+            <li>These settings belong to <strong>one server</strong>. A branch PC has its own database, so type the S3 settings on each branch PC too if it should copy files to S3.</li>
+          </ul>
+        </div>
+
+        <div class="gds-card pa-4 mb-3">
           <div class="gds-h2 mb-2">Who does what</div>
           <v-simple-table dense class="guide-table">
             <thead><tr><th>Who</th><th>Job</th></tr></thead>

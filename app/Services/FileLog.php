@@ -43,6 +43,8 @@ class FileLog
         'file_copy_failed' => 'Copy to another storage failed',
         'storage_checked' => 'Storage checked',
         'partials_removed' => 'Unfinished uploads cleaned up',
+        'storage_settings_changed' => 'Amazon S3 settings changed',
+        'storage_settings_tested' => 'Amazon S3 settings tested',
     ];
 
     private static $ready;

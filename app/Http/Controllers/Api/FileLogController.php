@@ -49,7 +49,7 @@ class FileLogController extends Controller
                 'uploads' => 'upload_%',
                 'cloud' => 'cloud_copy_%',
                 'files' => 'file_%',
-                'storage' => ['storage_checked', 'partials_removed'],
+                'storage' => ['storage_checked', 'partials_removed', 'storage_settings_changed', 'storage_settings_tested'],
             ];
             if (isset($groups[$g])) {
                 is_array($groups[$g]) ? $q->whereIn('event', $groups[$g]) : $q->where('event', 'like', $groups[$g]);

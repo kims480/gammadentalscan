@@ -333,7 +333,7 @@ class ScanFileStorage
         if ($driver === 'gdrive') return [true, 'Google Drive is checked when you sign in on the upload screen.'];
         if (!self::configured($driver)) {
             return [false, $driver === 's3'
-                ? 'AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION and AWS_BUCKET must be set in the server .env.'
+                ? 'Amazon S3 is not set up yet: enter the bucket, region and access key under Storage settings > Amazon S3 (owners only), or set AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION and AWS_BUCKET in the server .env.'
                 : 'ONPREM_URL and ONPREM_SECRET (32 characters or more) must be set in the server .env.'];
         }
         $key = 'connection-test/' . Str::uuid() . '.txt';
