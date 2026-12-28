@@ -52,7 +52,7 @@ class PatientName
     {
         return DB::table('scan_requests')->join('patients', 'patients.id', '=', 'scan_requests.patient_id')
             ->where(function ($w) use ($like) {
-                $w->where('patients.name_ar', 'like', $like)->orWhere('patients.name_en', 'like', $like)->orWhere('patients.code', 'like', $like);
+                $w->where('patients.name_ar', 'like', $like)->orWhere('patients.name_en', 'like', $like)->orWhere('patients.id', 'like', $like);
             })->select('scan_requests.id');
     }
 }

@@ -7,7 +7,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Numbers for PNT-00000001 (patients) and DCTR-00000001 (doctors).
+ * PNT-00000001 (patients) and DCTR-00000001 (doctors): the primary keys of those two tables.
  *
  * Every database hands out numbers from its own block, so two branches that are offline at the same time cannot
  * give the same number to two people: the online server uses 00000001 and up, a clinic PC uses its branch's block
@@ -38,17 +38,29 @@ class PublicCode
         return strtoupper($m[1]) === 'PNT' ? 'patients' : 'doctors';
     }
 
-    /** The numeric id behind a code, or null. For a doctor, $asUser gives users.id (what requests point at). */
-    public static function resolve(string $value, bool $asUser = false): ?int
+    /** The row's key when that ID exists, else null. For a doctor, $asUser gives users.id, the login requests point at. */
+    public static function resolve(string $value, bool $asUser = false)
     {
         $table = self::tableOf($value);
         if (!$table) return null;
-        $id = DB::table($table)->where('code', strtoupper(trim($value)))->value($table === 'doctors' && $asUser ? 'user_id' : 'id');
-        return $id ? (int) $id : null;
+        $id = DB::table($table)->where('id', strtoupper(trim($value)))->value($table === 'doctors' && $asUser ? 'user_id' : 'id');
+        return $id ?: null;
+    }
+
+    /** table => column, for every column holding one of these IDs (the sync config lists the synced ones). */
+    public static function children(string $table): array
+    {
+        $out = $table === 'doctors' ? ['doctor_profiles' => 'doctor_id'] : [];
+        foreach (config('sync.tables') as $child => $def) {
+            foreach ($def['fks'] as $col => $parent) {
+                if ($parent === $table) $out[$child] = $col;
+            }
+        }
+        return $out;
     }
 
     /** [first, last] number this database may hand out. */
-    private static function range(?string $connection = null): array
+    public static function range(?string $connection = null): array
     {
         if (!config('sync.enabled') || config('sync.role') !== 'clinic') {
             return [1, self::FIRST_CLINIC * self::BLOCK - 1];
@@ -69,8 +81,8 @@ class PublicCode
             $key = $table . ':' . $from;
             $db->table('id_counters')->insertOrIgnore(['k' => $key, 'last' => 0]);
             $last = (int) $db->table('id_counters')->where('k', $key)->lockForUpdate()->value('last');
-            // codes that arrived by sync or a restored backup count too; the fixed width makes text order = number order
-            $max = $db->table($table)->whereBetween('code', [self::format($table, $from), self::format($table, $to)])->max('code');
+            // IDs that arrived by sync or a restored backup count too; the fixed width makes text order = number order
+            $max = $db->table($table)->whereBetween('id', [self::format($table, $from), self::format($table, $to)])->max('id');
             $n = max($last, $from - 1, $max ? self::number($max) : 0) + 1;
             if ($n > $to) throw new \RuntimeException("No free $table numbers are left in this block.");
             $db->table('id_counters')->where('k', $key)->update(['last' => $n]);
@@ -91,7 +103,7 @@ class PublicCode
     {
         $ids = collect($userIds)->filter()->unique()->values()->all();
         if (!$ids) return [];
-        return DB::table('doctors')->whereIn('user_id', $ids)->orderByDesc('id')->pluck('code', 'user_id')->all();
+        return DB::table('doctors')->whereIn('user_id', $ids)->orderByDesc('id')->pluck('id', 'user_id')->all();
     }
 
     /** Every person with the DOCTOR role has a doctors row, and so an ID. */
@@ -100,16 +112,5 @@ class PublicCode
         if (!$user->hasRole('DOCTOR')) return null;
         $row = Doctors::withoutGlobalScope('active')->where('user_id', $user->id)->first();
         return $row ?: Doctors::withoutGlobalScope('active')->create(['user_id' => $user->id, 'name' => $user->name, 'active' => 1]);
-    }
-
-    /** Gives an ID to every row that has none, oldest first. */
-    public static function fillMissing(string $table): int
-    {
-        $n = 0;
-        foreach (DB::table($table)->whereNull('code')->orderBy('id')->pluck('id') as $id) {
-            DB::table($table)->where('id', $id)->update(['code' => self::next($table)]);
-            $n++;
-        }
-        return $n;
     }
 }

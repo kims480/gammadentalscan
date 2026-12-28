@@ -339,7 +339,7 @@
 
 <script>
 import PatientServices from "@/services/PatientServices";
-import { isArabic, patientName, patientOtherName, settleProfileUrl } from "@/utils/people";
+import { isArabic, patientName, patientOtherName, nameProfileTab } from "@/utils/people";
 import PatientForm from "@/pages/admin/patients/add.vue";
 
 const TYPES = [
@@ -466,7 +466,7 @@ export default {
           this.patient = d.patient;
           this.documents = d.documents || [];
           this.requests = d.requests || [];
-          settleProfileUrl(this, d.patient, patientName(d.patient));
+          nameProfileTab(this, d.patient, patientName(d.patient));
           this.loadBlobs();
         })
         .catch((err) => {

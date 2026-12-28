@@ -46,7 +46,7 @@ class Loyalty
         try {
             $rules = self::rules();
             $doctor = (int) $scan->getRawOriginal('refered_by');
-            $patient = (int) $scan->getRawOriginal('patient_id');
+            $patient = $scan->getRawOriginal('patient_id');
             if ($doctor) self::award(['user_id' => $doctor], $scan->id, 'request', $rules['doctor_request'], 'Completed request ' . \App\Support\PatientName::withRequest($scan->rq_num, optional($scan->patient)->display_name));
             if ($patient) self::award(['patient_id' => $patient], $scan->id, 'request', $rules['patient_request'], 'Scan ' . $scan->rq_num);
         } catch (\Throwable $e) {

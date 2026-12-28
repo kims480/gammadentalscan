@@ -110,7 +110,7 @@ class ResultShareController extends Controller
     {
         $scan = ScanRequests::findOrFail((int) $requestId);
         $data = $request->validate(['stars' => 'required|integer|min:1|max:5', 'comment' => 'nullable|string|max:500']);
-        $patient = (int) $scan->getRawOriginal('patient_id');
+        $patient = $scan->getRawOriginal('patient_id');
         Rating::updateOrCreate(['request_id' => $scan->id, 'source' => 'patient'], $data + ['patient_id' => $patient, 'published' => false]);
         if ($patient) Loyalty::award(['patient_id' => $patient], $scan->id, 'rating', Loyalty::rules()['patient_rating'], 'Rated ' . $scan->rq_num);
         return redirect(URL::temporarySignedRoute('results.shared', now()->addDays(self::DAYS), ['requestId' => $scan->id, 'f' => $request->query('f'), 'thanks' => 1]));

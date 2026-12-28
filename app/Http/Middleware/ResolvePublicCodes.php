@@ -7,8 +7,8 @@ use Closure;
 use Illuminate\Http\Request;
 
 /**
- * Lets every API route and form take the official IDs (PNT-00000001, DCTR-00000001) where it used to take a number.
- * The old numbers keep working: mobile apps already installed and saved links still send them.
+ * Checks the IDs in links and forms (PNT-00000001, DCTR-00000001) before a controller sees them: unknown ones stop here,
+ * and where a request needs the login behind a doctor, the doctor's ID is turned into it. Only the login has a number.
  */
 class ResolvePublicCodes
 {
@@ -57,7 +57,7 @@ class ResolvePublicCodes
         return $next($request);
     }
 
-    private function of(string $field, string $code): ?int
+    private function of(string $field, string $code)
     {
         $table = strpos($field, 'patient') === 0 ? 'patients' : 'doctors';
         return PublicCode::tableOf($code) === $table ? PublicCode::resolve($code, true) : null;

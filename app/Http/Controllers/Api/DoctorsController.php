@@ -700,7 +700,7 @@ class DoctorsController extends Controller
             $reqCounts = $reqBase()->selectRaw('patient_id, COUNT(*) as c')->groupBy('patient_id')->pluck('c', 'patient_id');
             $patientsOut = DB::table('patients')->where('refered_by', $uid)->whereNull('deleted_at')
                 ->orderByDesc('created_at')->limit(50)
-                ->get(['id', 'code', 'name_en', 'name_ar', 'telephone', 'email', 'gender', 'created_at'])
+                ->get(['id', 'name_en', 'name_ar', 'telephone', 'email', 'gender', 'created_at'])
                 ->map(function ($p) use ($reqCounts) {
                     $p->display_name = PatientName::display($p->name_ar, $p->name_en);
                     $p->requests_count = (int) ($reqCounts[$p->id] ?? 0);
@@ -711,7 +711,7 @@ class DoctorsController extends Controller
                 ->leftJoin('patients as p', 'p.id', '=', 'r.patient_id')
                 ->where('r.refered_by', $uid)->whereNull('r.deleted_at')
                 ->orderByDesc('r.created_at')->limit(25)
-                ->get(['r.id', 'r.rq_num', 'r.patient_id', 'p.code as patient_code', 'p.name_ar', 'p.name_en', 'r.status', 'r.created_at']);
+                ->get(['r.id', 'r.rq_num', 'r.patient_id', 'p.id as patient_code', 'p.name_ar', 'p.name_en', 'r.status', 'r.created_at']);
             $requestsOut = $rows->map(function ($r) use ($names) {
                 return [
                     'id' => $r->id,

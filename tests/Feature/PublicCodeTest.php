@@ -45,8 +45,7 @@ class PublicCodeTest extends TestCase
             $t->timestamps();
         });
         Schema::create('patients', function ($t) {
-            $t->bigIncrements('id');
-            $t->string('code', 16)->nullable()->unique();
+            $t->string('id', 16)->primary();
             foreach (['name_ar', 'name_en', 'telephone', 'whatsapp', 'email', 'dob', 'age', 'gender', 'address', 'others', 'points', 'photo'] as $c) $t->string($c)->nullable();
             $t->unsignedBigInteger('refered_by')->nullable();
             $t->unsignedBigInteger('branch_id')->nullable();
@@ -54,8 +53,7 @@ class PublicCodeTest extends TestCase
             $t->softDeletes();
         });
         Schema::create('doctors', function ($t) {
-            $t->bigIncrements('id');
-            $t->string('code', 16)->nullable()->unique();
+            $t->string('id', 16)->primary();
             $t->unsignedBigInteger('user_id')->nullable();
             $t->string('name')->nullable();
             $t->boolean('active')->default(1);
@@ -85,15 +83,15 @@ class PublicCodeTest extends TestCase
     {
         $a = Patient::create(['name_ar' => 'محمد']);
         $b = Patient::create(['name_ar' => 'منى']);
-        $this->assertSame(['PNT-00000001', 'PNT-00000002'], [$a->code, $b->code]);
-        $this->assertSame('DCTR-00000001', Doctors::create(['name' => 'Ali', 'active' => 1])->code);
+        $this->assertSame(['PNT-00000001', 'PNT-00000002'], [$a->id, $b->id]);
+        $this->assertSame('DCTR-00000001', Doctors::create(['name' => 'Ali', 'active' => 1])->fresh()->id);
 
         $b->forceDelete();
-        $this->assertSame('PNT-00000003', Patient::create(['name_ar' => 'سعاد'])->code);
+        $this->assertSame('PNT-00000003', Patient::create(['name_ar' => 'سعاد'])->id);
 
-        $a->forceFill(['code' => 'PNT-99999999', 'name_ar' => 'محمد علي'])->save();
-        $this->assertSame('PNT-00000001', $a->fresh()->code);
-        $this->assertSame('محمد علي', $a->fresh()->name_ar);
+        $a->forceFill(['id' => 'PNT-99999999', 'name_ar' => 'محمد علي'])->save();
+        $this->assertSame(['PNT-00000001'], Patient::where('name_ar', 'محمد علي')->pluck('id')->all());
+        $this->assertSame('PNT-00000001', Patient::find('PNT-00000001')->toArray()['code']); // same ID under the name the apps read
     }
 
     public function test_an_offline_clinic_numbers_from_its_own_block()
@@ -108,25 +106,24 @@ class PublicCodeTest extends TestCase
         $this->assertSame(12, PublicCode::nextBlock());
     }
 
-    public function test_links_and_forms_take_the_id_or_the_old_number()
+    public function test_links_and_forms_take_the_id_and_numbers_are_nobody()
     {
         $p = Patient::create(['name_ar' => 'محمد']);
-        DB::table('doctors')->insert(['user_id' => 77, 'code' => 'DCTR-00000005', 'name' => 'Ali']);
-        $row = DB::table('doctors')->value('id');
+        DB::table('doctors')->insert(['user_id' => 77, 'id' => 'DCTR-00000005', 'name' => 'Ali']);
         Route::middleware('api')->group(function () {
             Route::any('t/patient/{patient}', fn ($patient) => ['id' => $patient]);
             Route::any('t/doctors/{doctor}', fn ($doctor) => ['id' => $doctor]);
             Route::any('t/form', fn (Request $r) => $r->only('patient', 'doctor', 'patient_ids'));
         });
-        $this->getJson("t/patient/{$p->code}")->assertOk()->assertJson(['id' => (string) $p->id]);
-        $this->getJson('t/patient/pnt-00000001')->assertOk();
-        $this->getJson("t/patient/{$p->id}")->assertOk()->assertJson(['id' => (string) $p->id]);
+        $this->getJson('t/patient/PNT-00000001')->assertOk()->assertJson(['id' => $p->id]);
+        $this->getJson('t/patient/pnt-00000001')->assertOk()->assertJson(['id' => 'PNT-00000001']);
+        $this->assertNull(Patient::find('1'));
         $this->getJson('t/patient/PNT-00000999')->assertStatus(404);
         $this->getJson('t/patient/DCTR-00000005')->assertStatus(404);
-        $this->getJson('t/doctors/DCTR-00000005')->assertOk()->assertJson(['id' => (string) $row]);
+        $this->getJson('t/doctors/DCTR-00000005')->assertOk()->assertJson(['id' => 'DCTR-00000005']);
         // in forms a doctor is the user behind it
-        $this->postJson('t/form', ['patient' => ['id' => $p->code, 'name' => 'x'], 'doctor' => 'DCTR-00000005', 'patient_ids' => [$p->code, 9]])
-            ->assertOk()->assertJson(['patient' => ['id' => $p->id, 'name' => 'x'], 'doctor' => 77, 'patient_ids' => [$p->id, 9]]);
+        $this->postJson('t/form', ['patient' => ['id' => $p->id, 'name' => 'x'], 'doctor' => 'DCTR-00000005', 'patient_ids' => [$p->id]])
+            ->assertOk()->assertJson(['patient' => ['id' => $p->id, 'name' => 'x'], 'doctor' => 77, 'patient_ids' => [$p->id]]);
         $this->postJson('t/form', ['patient' => 'DCTR-00000005'])->assertStatus(422);
     }
 
@@ -137,8 +134,8 @@ class PublicCodeTest extends TestCase
         $this->postJson('/api/patient', $base + ['name_en' => 'Mohamed'])->assertStatus(406)->assertJsonStructure(['errors' => ['name_ar']]);
         $this->postJson('/api/patient', $base + ['name_ar' => 'Mohamed'])->assertStatus(406);
         $this->assertSame(0, Patient::count());
-        $this->postJson('/api/patient', $base + ['name_ar' => 'محمد', 'code' => 'PNT-00000500'])
-            ->assertStatus(201)->assertJsonPath('patient.code', 'PNT-00000001')->assertJsonPath('patient.display_name', 'محمد');
+        $this->postJson('/api/patient', $base + ['name_ar' => 'محمد', 'id' => 'PNT-00000500'])
+            ->assertStatus(201)->assertJsonPath('patient.id', 'PNT-00000001')->assertJsonPath('patient.display_name', 'محمد');
         $this->putJson('/api/patient/PNT-00000001', ['name_ar' => ''])->assertStatus(406);
         $this->putJson('/api/patient/PNT-00000001', ['name_ar' => 'محمد علي'])->assertSuccessful();
         $this->assertSame('محمد علي', Patient::first()->name_ar);

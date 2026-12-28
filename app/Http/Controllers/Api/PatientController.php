@@ -28,7 +28,7 @@ class PatientController extends Controller
     {
         //
         $query = Patient::with(['user' => function ($q) {
-            $q->select('id', 'name')->with('doctorProfile:id,user_id,code');
+            $q->select('id', 'name')->with('doctorProfile:id,user_id');
         }])->orderBy('created_at', 'desc');
         if (! request()->user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN'])) {
             $query->where('refered_by', request()->user()->id); // doctors only see their own patients
@@ -44,7 +44,7 @@ class PatientController extends Controller
     public function getPatientList()
     {
         //
-        $query = Patient::select('id', 'code', 'name_en', 'name_ar')->orderBy('created_at', 'desc');
+        $query = Patient::select('id', 'name_en', 'name_ar')->orderBy('created_at', 'desc');
         if (! request()->user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN'])) {
             $query->where('refered_by', request()->user()->id); // doctors only see their own patients
         }
@@ -97,7 +97,7 @@ class PatientController extends Controller
         if (! request()->user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN'])) {
             $doctorId = null; // doctors can only list their own patients
         }
-        $patient = Patient::select('id', 'code', 'name_en', 'name_ar', 'gender', 'created_at', 'telephone', 'dob', 'email')->where('refered_by', $doctorId != null ? $doctorId : Auth::user()->id)->orderBy('created_at', 'desc')->get();
+        $patient = Patient::select('id', 'name_en', 'name_ar', 'gender', 'created_at', 'telephone', 'dob', 'email')->where('refered_by', $doctorId != null ? $doctorId : Auth::user()->id)->orderBy('created_at', 'desc')->get();
         //with(['user' => function ($q) {  $q->select('id', 'name');  }])->
         $patient->makeVisible('created_at');
         $patient = $patient->keyBy('id');
@@ -167,7 +167,7 @@ class PatientController extends Controller
         //
         // return response()->json(['message'=>'User Not valid'],HttpFoundationResponse::HTTP_NOT_ACCEPTABLE);
         $myPatient = Patient::with(['user' => function ($q) {
-            $q->select('id', 'name')->with('doctorProfile:id,user_id,code');
+            $q->select('id', 'name')->with('doctorProfile:id,user_id');
         }])->find($id);
         // $doctors = $myUser->doctors;
         // $user=User::find($id);

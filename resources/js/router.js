@@ -7,12 +7,9 @@ import Signin from "@/pages/auth/signin";
 // import Example2Component from "./components/Example2Component.vue";
 // import Default from "./layouts/default.vue";
 // Vue.use(VueRouter);
-// Patients and doctors are addressed by their permanent ID. The plain number still opens the page (links saved
-// before the IDs existed); the page then puts the ID in the address.
-const PATIENT_ID = "PNT-\\d+|\\d+";
-const DOCTOR_ID = "DCTR-\\d+|\\d+";
-// old links carried the name too: /admin/patients/Some-Name/12
-const withoutName = name => to => ({ name, params: { id: to.params.id }, query: to.query });
+// Patients and doctors are addressed by their permanent ID.
+const PATIENT_ID = "PNT-\\d+";
+const DOCTOR_ID = "DCTR-\\d+";
 
 const routes = [
     // { path: "/", component: Default },
@@ -220,7 +217,6 @@ const routes = [
         meta: { guard: ["SUPER_ADMIN", "DEVELOPER"] },
         name: "admin-doctors-name"
     },
-    { path: "/admin/doctors/:name/:id", redirect: withoutName("admin-doctors-name") },
     //////////////////////Patients Routes///////////////////////////
     {
         path: "/admin/patients",
@@ -250,8 +246,6 @@ const routes = [
         name: "admin-patients",
         props: true
     },
-    { path: "/admin/patients/:name/:id", redirect: withoutName("admin-patients") },
-    { path: "/admin/patient/:name/:id", redirect: withoutName("admin-patients") },
 
     /* Requests Routes */
     {
@@ -555,7 +549,6 @@ const routes = [
                 meta: { guard: ["SUPER_ADMIN", "DOCTOR", "DEVELOPER"] },
                 props: true
             },
-            { path: "patient/:name/:id", redirect: withoutName("doctor-edit-patient") }
         ]
     },
 

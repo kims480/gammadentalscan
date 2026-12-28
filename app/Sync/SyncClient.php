@@ -52,34 +52,6 @@ class SyncClient
         }
     }
 
-    /**
-     * People saved here before this PC had PNT-/DCTR- IDs: ask the online server which ID each one has.
-     * An online server that is not updated yet answers 404; they are asked for again on the next sync.
-     */
-    public function fetchCodes(): int
-    {
-        $n = 0;
-        foreach (['patients', 'doctors'] as $table) {
-            foreach (DB::table($table)->whereNull('code')->whereNotNull('uuid')->pluck('uuid')->chunk(500) as $uuids) {
-                $body = json_encode(['table' => $table, 'uuids' => $uuids->values()->all()]);
-                $res = Http::timeout(60)->withHeaders($this->headers($body) + ['Content-Type' => 'application/json', 'Accept' => 'application/json'])
-                    ->withBody($body, 'application/json')->post($this->url('codes'));
-                if ($res->status() === 404) return $n;
-                $res->throw();
-                DB::statement('SET @sync_apply = 1'); // the online server already knows them
-                try {
-                    foreach ((array) $res->json('codes') as $uuid => $code) {
-                        if (DB::table($table)->where('code', $code)->where('uuid', '!=', $uuid)->exists()) continue;
-                        $n += DB::table($table)->where('uuid', $uuid)->whereNull('code')->update(['code' => $code]);
-                    }
-                } finally {
-                    DB::statement('SET @sync_apply = NULL');
-                }
-            }
-        }
-        return $n;
-    }
-
     /** @return array{pushed:int,pulled:int,conflicts:int,skipped:int} */
     public function run(): array
     {
@@ -122,8 +94,6 @@ class SyncClient
             }
             $this->setState('pull_cursor', $page['cursor']);
         } while (!empty($page['more']));
-
-        $this->fetchCodes();
 
         $this->setState('last_sync_at', now()->toIso8601String());
         return $out;

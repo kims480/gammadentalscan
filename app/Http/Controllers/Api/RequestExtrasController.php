@@ -33,7 +33,7 @@ class RequestExtrasController extends Controller
     private function find(Request $request, $id)
     {
         $q = ScanRequests::with(['patient' => function ($q) {
-            $q->select('id', 'code', 'name_en', 'name_ar', 'dob', 'age');
+            $q->select('id', 'name_en', 'name_ar', 'dob', 'age');
         }])->where(function ($q) use ($id) {
             $q->where('rq_num', $id);
             if (ctype_digit((string) $id)) {

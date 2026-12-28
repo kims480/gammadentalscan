@@ -45,9 +45,9 @@ return [
     'tables' => [
         'branches' => ['fks' => []],
         'users' => ['fks' => ['branch_id' => 'branches']],
-        // code (PNT-/DCTR-): once the online server knows a person, a clinic's copy cannot change their ID
-        'patients' => ['fks' => ['refered_by' => 'users'], 'cloud_owned' => ['code']],
-        'doctors' => ['fks' => ['user_id' => 'users'], 'cloud_owned' => ['code']],
+        // their id is the PNT-/DCTR- ID itself and travels with the row; the online server settles clashes (ChangeApplier)
+        'patients' => ['fks' => ['refered_by' => 'users']],
+        'doctors' => ['fks' => ['user_id' => 'users']],
         'doctor_clinics' => ['fks' => ['doctor_id' => 'doctors']],
         'scan_categs' => ['fks' => []],
         'scans' => ['fks' => ['Categ_id' => 'scan_categs']],

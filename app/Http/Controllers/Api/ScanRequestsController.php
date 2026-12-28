@@ -36,15 +36,15 @@ class ScanRequestsController extends Controller
         // $scanRequest = ScanRequests::get();
         if ($request->user()->hasRole('SUPER_ADMIN') || $request->user()->hasRole('DEVELOPER') || $request->user()->hasRole('ADMIN')) {
             $scanRequest = ScanRequests::with(['user' => function ($q) {
-                $q->select('id', 'name')->with('doctorProfile:id,user_id,code');
+                $q->select('id', 'name')->with('doctorProfile:id,user_id');
             }, 'patient' => function ($q) {
-                $q->select('id', 'code', 'name_ar', 'name_en');
+                $q->select('id', 'name_ar', 'name_en');
             }])->orderBy('id', 'desc')->get();
         } elseif ($request->user()->hasRole('DOCTOR')) {
             $scanRequest = ScanRequests::with(['user' => function ($q) {
-                $q->select('id', 'name')->with('doctorProfile:id,user_id,code');
+                $q->select('id', 'name')->with('doctorProfile:id,user_id');
             }, 'patient' => function ($q) {
-                $q->select('id', 'code', 'name_ar', 'name_en');
+                $q->select('id', 'name_ar', 'name_en');
             }])->where('refered_by', Auth::user()->id)->orderBy('id', 'desc')->get();
         } else {
             return response()->json([
@@ -100,10 +100,10 @@ class ScanRequestsController extends Controller
         ];
         $relations = [
             'user' => function ($q) {
-                $q->select('id', 'name', 'email', 'phone')->with('doctorProfile:id,user_id,code');
+                $q->select('id', 'name', 'email', 'phone')->with('doctorProfile:id,user_id');
             },
             'patient' => function ($q) {
-                $q->select('id', 'code', 'name_en', 'name_ar', 'telephone', 'whatsapp', 'email');
+                $q->select('id', 'name_en', 'name_ar', 'telephone', 'whatsapp', 'email');
             }
         ];
         if ($request->user()->hasRole('SUPER_ADMIN') || $request->user()->hasRole('DEVELOPER') || $request->user()->hasRole('ADMIN')) {
@@ -477,17 +477,17 @@ class ScanRequestsController extends Controller
         if ($request->user()->hasRole('SUPER_ADMIN') || $request->user()->hasRole('DEVELOPER') || $request->user()->hasRole('ADMIN')) {
             $scanRequest = ScanRequests::whereId($id)->with([
                 'user' => function ($q) {
-                    $q->select('id', 'name')->with('doctorProfile:id,user_id,code');
+                    $q->select('id', 'name')->with('doctorProfile:id,user_id');
                 },
                 'patient' => function ($q) {
-                    $q->select('id', 'code', 'name_en', 'name_ar');
+                    $q->select('id', 'name_en', 'name_ar');
                 }
             ])->orderBy('id', 'desc')->get();
         } elseif ($request->user()->hasRole('DOCTOR')) {
 
             $scanRequest = ScanRequests::where('id', $id)->where('refered_by', Auth::user()->id)->with([
                 'patient' => function ($q) {
-                    $q->select('id', 'code', 'name_en', 'name_ar');
+                    $q->select('id', 'name_en', 'name_ar');
                 }
             ])->orderBy('id', 'desc')->get();
         } else {
@@ -597,9 +597,9 @@ class ScanRequestsController extends Controller
         //
         $patient = '';
         if ($request->user()->hasRole('SUPER_ADMIN') || $request->user()->hasRole('DEVELOPER') || $request->user()->hasRole('ADMIN')) {
-            $patient = Patient::select('id', 'code', 'name_en', 'name_ar')->get();
+            $patient = Patient::select('id', 'name_en', 'name_ar')->get();
         } elseif ($request->user()->hasRole('DOCTOR')) {
-            $patient = Patient::select('id', 'code', 'name_en', 'name_ar')->where('refered_by', Auth::user()->id)->get();
+            $patient = Patient::select('id', 'name_en', 'name_ar')->where('refered_by', Auth::user()->id)->get();
         } else {
             return response()->json([
                 'success' => false,
@@ -633,7 +633,7 @@ class ScanRequestsController extends Controller
         $doctorList = '';
         $patientList = '';
         if ($request->user()->hasRole('SUPER_ADMIN') || $request->user()->hasRole('DEVELOPER') || $request->user()->hasRole('ADMIN')) {
-            $patient = Patient::select('id', 'code', 'name_en', 'name_ar')->get();
+            $patient = Patient::select('id', 'name_en', 'name_ar')->get();
             $doctor = User::role('DOCTOR')->select('users.id', 'users.name', 'users.phone')->orderBy('users.name')->get();
             $doctor->load('doctorProfile');
             $doctorList = $doctor->toBase()->map(function ($value) {
@@ -642,7 +642,7 @@ class ScanRequestsController extends Controller
                 return ['id' => $value['id'], 'code' => $profile->code, 'name' => $value['name'], 'name_ar' => $profile->name_ar, 'phone' => $value['phone'], 'notes' => $profile->notes];
             });
         } elseif ($request->user()->hasRole('DOCTOR')) {
-            $patient = Patient::select('id', 'code', 'name_en', 'name_ar')->where('refered_by', Auth::user()->id)->get();
+            $patient = Patient::select('id', 'name_en', 'name_ar')->where('refered_by', Auth::user()->id)->get();
         } else {
             return response()->json([
                 'success' => false,
@@ -674,6 +674,11 @@ class ScanRequestsController extends Controller
             ], HttpFoundationResponse::HTTP_UNPROCESSABLE_ENTITY);
         }
 
+        // the ID itself (PNT-...); a number from before the change is nobody
+        if (!is_string($patientId) || !Patient::whereKey($patientId)->exists()) {
+            return response()->json(['success' => false, 'message' => 'That patient was not found. Please choose the patient again.'], HttpFoundationResponse::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
         // The branch that will do the scan: chosen on the form, else the staff member's own, else the main branch.
         $branchId = (int) $request->input('branch_id') ?: null;
         if ($branchId && !\App\Models\Branch::where('active', true)->whereKey($branchId)->exists()) {
@@ -686,7 +691,7 @@ class ScanRequestsController extends Controller
         $scanRequest = new ScanRequests([
             // return    response()->json([
             'refered_by' => $request->doctor ? intval($request->doctor['id']) : Auth::user()->id,
-            'patient_id' => intval($patientId),
+            'patient_id' => $patientId,
             'purpose' => $request->purposesFinal,
             'two_d_imaging' => $request->twoDImaging,
             'three_d_printing' => $request->ThreeDPrinting,

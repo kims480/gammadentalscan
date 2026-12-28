@@ -433,7 +433,7 @@
 <script>
 import DoctorServices from "@/services/DoctorServices";
 import ServicesConst from "@/services/ServicesConst";
-import { patientName, patientOtherName, personKey, settleProfileUrl } from "@/utils/people";
+import { patientName, patientOtherName, personKey, nameProfileTab } from "@/utils/people";
 import Edit from "@/pages/admin/doctors/edit";
 
 const STATUS_COLORS = {
@@ -608,7 +608,7 @@ export default {
           this.profile = res.data;
           this.photoFailed = false;
           const doc = this.profile.doctor;
-          settleProfileUrl(this, doc, doc.name);
+          nameProfileTab(this, doc, doc.name);
         })
         .catch(err => {
           const r = err && err.response;

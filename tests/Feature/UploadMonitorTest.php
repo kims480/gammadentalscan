@@ -88,14 +88,13 @@ class UploadMonitorTest extends TestCase
             $t->timestamps();
         });
         Schema::create('patients', function ($t) {
-            $t->bigIncrements('id');
-            $t->string('code', 16)->nullable();
+            $t->string('id', 16)->primary();
             $t->string('name_ar')->nullable();
             $t->string('name_en')->nullable();
         });
         Schema::create('scan_requests', function ($t) {
             $t->bigIncrements('id');
-            $t->unsignedBigInteger('patient_id')->nullable();
+            $t->string('patient_id', 16)->nullable();
             $t->unsignedBigInteger('refered_by')->nullable();
             $t->unsignedBigInteger('branch_id')->nullable();
             $t->string('rq_num')->default('RQ-0');

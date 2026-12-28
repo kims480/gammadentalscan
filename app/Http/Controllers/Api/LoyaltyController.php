@@ -22,16 +22,16 @@ class LoyaltyController extends Controller
         abort_unless(Auth::user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN']), 403, 'Not allowed.');
     }
 
-    private function who(string $type, int $id): array
+    private function who(string $type, $id): array
     {
-        return $type === 'patient' ? ['patient_id' => $id] : ['user_id' => $id];
+        return $type === 'patient' ? ['patient_id' => (string) $id] : ['user_id' => (int) $id];
     }
 
     private function board(string $column, $names, $codes)
     {
         return Points::whereNotNull($column)->get([$column, 'amount'])->groupBy($column)->map(function ($rows, $id) use ($names, $codes) {
             $earned = (int) $rows->where('amount', '>', 0)->sum('amount');
-            return ['id' => (int) $id, 'code' => $codes[$id] ?? null, 'name' => $names[$id] ?? ('#' . $id), 'balance' => (int) $rows->sum('amount'), 'earned' => $earned, 'tier' => Loyalty::tier($earned)];
+            return ['id' => $id, 'code' => $codes[$id] ?? null, 'name' => $names[$id] ?? ('#' . $id), 'balance' => (int) $rows->sum('amount'), 'earned' => $earned, 'tier' => Loyalty::tier($earned)];
         })->sortByDesc('earned')->values()->take(100);
     }
 
@@ -40,7 +40,7 @@ class LoyaltyController extends Controller
         $this->staffOnly();
         $doctors = User::role('DOCTOR')->pluck('name', 'users.id');
         $patients = Patient::get(['id', 'name_ar', 'name_en'])->mapWithKeys(fn ($p) => [$p->id => $p->display_name]);
-        $codes = ['patient_id' => Patient::pluck('code', 'id'), 'user_id' => \App\Models\Doctors::withoutGlobalScope('active')->pluck('code', 'user_id')];
+        $codes = ['patient_id' => Patient::pluck('id', 'id'), 'user_id' => \App\Models\Doctors::withoutGlobalScope('active')->pluck('id', 'user_id')];
         $ratings = Rating::orderByDesc('id')->limit(100)->get()->map(function ($r) use ($doctors, $patients) {
             $scan = ScanRequests::with('patient')->find($r->request_id);
             return [
@@ -81,7 +81,8 @@ class LoyaltyController extends Controller
     {
         $this->staffOnly();
         $data = $request->validate([
-            'type' => 'required|in:doctor,patient', 'id' => 'required|integer',
+            'type' => 'required|in:doctor,patient',
+            'id' => ['required', $request->input('type') === 'patient' ? 'string' : 'integer', 'exists:' . ($request->input('type') === 'patient' ? 'patients' : 'users') . ',id'],
             'amount' => 'required|integer|min:-100000|max:100000|not_in:0', 'reason' => 'required|string|max:190',
         ]);
         $who = $this->who($data['type'], $data['id']);

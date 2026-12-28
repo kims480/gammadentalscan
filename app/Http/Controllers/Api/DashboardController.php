@@ -238,7 +238,7 @@ class DashboardController extends Controller
             ->leftJoin('doctors', 'doctors.user_id', '=', 'scan_requests.refered_by')
             ->select('scan_requests.id', 'scan_requests.rq_num', 'scan_requests.patient_id', 'scan_requests.refered_by',
                 'scan_requests.status', 'scan_requests.created_at',
-                'patients.code as patient_code', 'doctors.code as doctor_code', 'patients.name_en as patient_en', 'patients.name_ar as patient_ar', 'users.name as doctor_name');
+                'patients.id as patient_code', 'doctors.id as doctor_code', 'patients.name_en as patient_en', 'patients.name_ar as patient_ar', 'users.name as doctor_name');
     }
 
     private function recentRequests($scope)
@@ -263,8 +263,8 @@ class DashboardController extends Controller
 
     private function recentPatients($scope)
     {
-        return $this->patients($scope)->select('id', 'code', 'name_en', 'name_ar', 'created_at')
-            ->orderByDesc('id')->limit(5)->get()
+        return $this->patients($scope)->select('id', 'name_en', 'name_ar', 'created_at')
+            ->orderByDesc('created_at')->orderByDesc('id')->limit(5)->get()
             ->map(function ($p) {
                 return [
                     'id' => $p->id,
