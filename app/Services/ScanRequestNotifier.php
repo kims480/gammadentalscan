@@ -81,7 +81,7 @@ class ScanRequestNotifier
 
             // in-app: doctor + admins, never the actor
             $inApp = collect();
-            if ($doctorUser && (!$doctorRow || $doctorRow->interstedToRecvNot)) $inApp->push($doctorUser);
+            if ($doctorUser && !AccountDeletion::isDeleted($doctorUser) && (!$doctorRow || $doctorRow->interstedToRecvNot)) $inApp->push($doctorUser);
             $inApp = $inApp->merge($admins)->unique('id')->reject(function ($u) use ($actorId) {
                 return $u->id == $actorId;
             });
@@ -104,7 +104,7 @@ class ScanRequestNotifier
             }
 
             // e-mail: doctor
-            if ($doctorUser && $doctorUser->email && $doctorUser->id != $actorId
+            if ($doctorUser && $doctorUser->email && !str_ends_with($doctorUser->email, '@no-login.invalid') && $doctorUser->id != $actorId
                 && (!$doctorRow || $doctorRow->interstedToRecvMails)) {
                 SendNotifyDoctorsMail::dispatch($doctorUser->email, $doctorName, $data)->afterResponse();
             }
