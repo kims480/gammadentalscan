@@ -1,6 +1,6 @@
 # Gamma Dental Scan - mobile app (iOS + Android)
 
-React Native (Expo SDK 49) app that talks to the existing Laravel API (`/api/*`, Sanctum bearer token).
+React Native (Expo SDK 54, Android 16 / API 36) app that talks to the existing Laravel API (`/api/*`, Sanctum bearer token).
 Every screen, button and tab is driven by the signed-in user's roles - see `src/permissions.js`.
 
 ## Roles and what they see
@@ -76,12 +76,12 @@ redeployed by a change that only touches `mobile/`.
 | Trigger | What runs |
 |---|---|
 | push or pull request that changes `mobile/` | `test` job: `npm ci`, `npm test` (roles, languages, share summary), and an Android bundle check |
-| tag `mobile-vX.Y.Z`, or **Run workflow** with "Also build the signed APK" ticked | the same tests, then `android` job: builds the signed release APK, checks versionName / versionCode / package with `aapt`, uploads it as an artifact (30 days) and, for a tag, attaches it to a **draft** GitHub Release |
+| tag `mobile-vX.Y.Z`, or **Run workflow** with "Also build the signed APK" ticked | the same tests, then `android` job: builds the signed Google Play bundle (AAB) and APK, runs `scripts/check-play-build.js` (target API, 16 KB pages, unwanted permissions), checks versionName / versionCode / package with `aapt`, uploads them as an artifact (30 days) and, for a tag, attaches both to a **draft** GitHub Release |
 
 ### Releasing a new version
 1. In `mobile/app.json` raise `expo.version` and `expo.android.versionCode` (always higher than the APK people have installed; never reuse a code) and `expo.ios.buildNumber`. Merge to `upgrade/laravel-12`.
 2. `git tag mobile-vX.Y.Z && git push origin mobile-vX.Y.Z` (the tag must equal `expo.version`, otherwise the build stops with a clear message).
-3. When the run is green, open the draft release under **Releases**, check the APK, press **Publish release**.
+3. When the run is green, open the draft release under **Releases**, check the APK, press **Publish release**. For Google Play, upload the `.aab` in Play Console.
 
 ### One-time setup: signing secrets
 Repository **Settings → Secrets and variables → Actions → New repository secret**:

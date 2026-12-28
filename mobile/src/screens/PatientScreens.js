@@ -81,8 +81,11 @@ export function PatientProfileScreen({ route, navigation }) {
     } catch (e) { notify(friendlyError(e)); } finally { setBusy(false); }
   };
   const pickImage = async (camera) => {
-    const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted && Platform.OS !== 'web') return notify(t('err.403'));
+    // The gallery uses the system photo picker, which needs no permission; only the camera asks.
+    if (camera && Platform.OS !== 'web') {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) return notify(t('err.403'));
+    }
     const res = await (camera ? ImagePicker.launchCameraAsync({ quality: 0.8 }) : ImagePicker.launchImageLibraryAsync({ quality: 0.8 }));
     if (!res.canceled && res.assets && res.assets[0]) {
       const a = res.assets[0];
