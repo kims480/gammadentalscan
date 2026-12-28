@@ -33,37 +33,41 @@
 <main>
     @if (session('deleted'))
         <div class="msg good" role="status">
-            <p><strong>Your account has been deleted.</strong> You have been signed out on every device.</p>
-            <p dir="rtl" lang="ar"><strong>تم حذف حسابك.</strong> تم تسجيل خروجك من جميع الأجهزة.</p>
+            <p><strong>Your account has been deleted.</strong> You have been signed out on every device. Your contact details will be erased in {{ $days }} days. Until then, the center can restore the account if you ask.</p>
+            <p dir="rtl" lang="ar"><strong>تم حذف حسابك.</strong> تم تسجيل خروجك من جميع الأجهزة. سيتم محو بيانات الاتصال الخاصة بك بعد {{ $days }} يوماً، ويمكن للمركز استعادة الحساب قبل ذلك إذا طلبت.</p>
         </div>
     @else
     <section>
         <h1>Delete your Gamma Dental Scan account</h1>
-        <p>For the Gamma Dental Scan app and website. Deletion is immediate and cannot be undone. In the app you can also use Profile, then Delete account.</p>
-        <h2>What is deleted</h2>
+        <p>For the Gamma Dental Scan app and website. You are signed out and your account stops working at once. For {{ $days }} days the center can restore it if you ask. After that, the details below are erased permanently. In the app you can also use Profile, then Delete account.</p>
+        <h2>What is erased after {{ $days }} days</h2>
         <ul>
-            <li>Your name, email, password, phone, WhatsApp number and photo</li>
+            <li>Your email, password, phone, WhatsApp number and photo</li>
             <li>Your doctor details: clinics, addresses, notes and keywords</li>
-            <li>Your notifications, roles and signed-in devices</li>
+            <li>Your notifications and roles</li>
         </ul>
-        <h2>What is kept, without your name</h2>
+        <h2>What is kept</h2>
         <ul>
-            <li>Patient records, scan requests, results, messages, billing and reward records, and the file activity log. The center keeps these as medical, financial and security records for as long as its legal obligations require. A doctor's DCTR number stays on them.</li>
+            <li>Patient records, scan requests, results, messages, billing and reward records, and the file activity log (with IP address and device)</li>
+            <li>Your name on those records and, for doctors, your DCTR number, because a medical record must show who referred the patient</li>
         </ul>
+        <p>The center keeps these as medical, financial and security records.</p>
     </section>
     <section dir="rtl" lang="ar">
         <h1>حذف حسابك في جاما دنتال سكان</h1>
-        <p>لتطبيق وموقع Gamma Dental Scan. يتم الحذف فوراً ولا يمكن التراجع عنه. يمكنك أيضاً الحذف من التطبيق: حسابي، ثم حذف الحساب.</p>
-        <h2>ما يتم حذفه</h2>
+        <p>لتطبيق وموقع Gamma Dental Scan. يتم تسجيل خروجك ويتوقف حسابك فوراً. يمكن للمركز استعادته خلال {{ $days }} يوماً إذا طلبت، وبعدها تُمحى البيانات التالية نهائياً. يمكنك أيضاً الحذف من التطبيق: حسابي، ثم حذف الحساب.</p>
+        <h2>ما يتم محوه بعد {{ $days }} يوماً</h2>
         <ul>
-            <li>الاسم والبريد الإلكتروني وكلمة المرور والهاتف ورقم واتساب والصورة</li>
+            <li>البريد الإلكتروني وكلمة المرور والهاتف ورقم واتساب والصورة</li>
             <li>بيانات الطبيب: العيادات والعناوين والملاحظات والكلمات الدالة</li>
-            <li>الإشعارات والصلاحيات والأجهزة المسجّل دخولها</li>
+            <li>الإشعارات والصلاحيات</li>
         </ul>
-        <h2>ما يتم الاحتفاظ به بدون اسمك</h2>
+        <h2>ما يتم الاحتفاظ به</h2>
         <ul>
-            <li>سجلات المرضى وطلبات الأشعة والنتائج والرسائل والفواتير والنقاط وسجل نشاط الملفات. يحتفظ بها المركز كسجلات طبية ومالية وأمنية طوال المدة التي تتطلبها التزاماته القانونية. ويبقى رقم الطبيب DCTR عليها.</li>
+            <li>سجلات المرضى وطلبات الأشعة والنتائج والرسائل والفواتير والنقاط وسجل نشاط الملفات (مع عنوان IP والجهاز)</li>
+            <li>اسمك على هذه السجلات، ورقم DCTR للأطباء، لأن السجل الطبي يجب أن يوضح الطبيب المُحيل</li>
         </ul>
+        <p>يحتفظ بها المركز كسجلات طبية ومالية وأمنية.</p>
     </section>
     @if ($errors->any())
         <div class="msg bad" role="alert">@foreach ($errors->all() as $e)<p dir="auto">{{ $e }}</p>@endforeach</div>
@@ -75,7 +79,7 @@
         <label for="password">Password / <span lang="ar">كلمة المرور</span></label>
         <input id="password" name="password" type="password" autocomplete="current-password" required>
         <label class="check"><input type="checkbox" name="confirm" value="1" required>
-            <span>I understand that my account will be permanently deleted.<br><span lang="ar" dir="rtl">أفهم أنه سيتم حذف حسابي نهائياً.</span></span></label>
+            <span>I understand that my account will be deleted.<br><span lang="ar" dir="rtl">أفهم أنه سيتم حذف حسابي.</span></span></label>
         <button type="submit">Delete my account / <span lang="ar">حذف حسابي</span></button>
         <p class="note">Forgot your password? <a href="{{ url('/dashboard/signin') }}">Reset it from the sign-in page</a>, then come back here.</p>
     </form>

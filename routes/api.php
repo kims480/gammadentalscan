@@ -157,6 +157,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/integrations', 'Api\IntegrationsController@show');
     Route::put('/integrations/{group}', 'Api\IntegrationsController@update');
     Route::post('/integrations/{group}/test', 'Api\IntegrationsController@test');
+    Route::get('/admin/deleted-users', 'Api\DeletedUsersController@index');
+    Route::post('/admin/deleted-users/{id}/restore', 'Api\DeletedUsersController@restore')->whereNumber('id');
     Route::get('/admin/roles', 'Api\RolesController@index');
     Route::put('/admin/roles/{role}/members', 'Api\RolesController@member');
 

@@ -26,7 +26,7 @@ class PatientDocument extends Model
 
     public function uploader()
     {
-        return $this->belongsTo(User::class, 'uploaded_by')->select('id', 'name');
+        return $this->belongsTo(User::class, 'uploaded_by')->withTrashed()->select('id', 'name'); // a deleted account keeps its name on records
     }
 
     public function getUrlAttribute()

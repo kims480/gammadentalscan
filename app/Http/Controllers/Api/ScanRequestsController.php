@@ -100,7 +100,7 @@ class ScanRequestsController extends Controller
         ];
         $relations = [
             'user' => function ($q) {
-                $q->select('id', 'name', 'email', 'phone')->with('doctorProfile:id,user_id');
+                $q->select('id', 'name', 'email', 'phone', 'deleted_at')->with('doctorProfile:id,user_id');
             },
             'patient' => function ($q) {
                 $q->select('id', 'name_en', 'name_ar', 'telephone', 'whatsapp', 'email');
@@ -128,6 +128,8 @@ class ScanRequestsController extends Controller
             ], HttpFoundationResponse::HTTP_FORBIDDEN);
         }
         $scanRequests = $scanRequests->makeVisible(['created_at', 'updated_at']);
+        // a deleted account: the doctor's name stays on the request, their contact details do not
+        foreach ($scanRequests as $r) if ($r->user && $r->user->trashed()) $r->user->forceFill(['email' => null, 'phone' => null]);
         $scanRequest = collect($scanRequests);
         $requestList = $scanRequest->transform(function ($value, $key) {
             return  [

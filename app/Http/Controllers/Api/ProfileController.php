@@ -123,7 +123,7 @@ class ProfileController extends Controller
         return response()->json(['success' => true, 'message' => 'Password changed']);
     }
 
-    /** Delete my own account for good (see AccountDeletion for what goes and what stays). */
+    /** Delete my own account (see AccountDeletion for what goes, when, and what stays). */
     public function destroy(Request $request, \App\Services\AccountDeletion $deletion)
     {
         $data = $request->validate(['current_password' => 'required|string']);

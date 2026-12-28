@@ -46,6 +46,7 @@
                 <v-chip value="all" filter small>Any status</v-chip>
                 <v-chip value="active" filter small>Active</v-chip>
                 <v-chip value="inactive" filter small>Inactive</v-chip>
+                <v-chip v-if="canManage" value="deleted" filter small>Deleted</v-chip>
               </v-chip-group>
             </div>
           </template>
@@ -74,7 +75,11 @@
           </template>
 
           <template #item.active="{ item }">
-            <div class="users-active" @click.stop>
+            <div v-if="item.deleted">
+              <gds-chip :variant="item.erased ? 'neutral' : 'warn'" :label="item.erased ? 'Details erased' : 'Deleted'" />
+              <div v-if="item.erase_on" class="gds-caption">Details are erased on {{ item.erase_on }}</div>
+            </div>
+            <div v-else class="users-active" @click.stop>
               <gds-chip :variant="item.active ? 'success' : 'neutral'" :label="item.active ? 'Active' : 'Inactive'" />
               <v-switch
                 v-if="canManage"
@@ -117,6 +122,7 @@ export default {
   data() {
     return {
       users: [],
+      deletedUsers: [],
       loading: true,
       error: null,
       search: "",
@@ -161,9 +167,9 @@ export default {
       return this.users.length + " users, " + this.activeCount + " active, " + this.countRole("DOCTOR") + " doctors";
     },
     rows() {
-      return this.users
+      return (this.statusFilter === "deleted" ? this.deletedUsers : this.users)
         .filter(u => !this.roleFilter || u.roleNames.indexOf(this.roleFilter) > -1)
-        .filter(u => this.statusFilter === "all" || (this.statusFilter === "active") === !!u.active);
+        .filter(u => u.deleted || this.statusFilter === "all" || (this.statusFilter === "active") === !!u.active);
     }
   },
   created() {
@@ -182,16 +188,12 @@ export default {
       this.loading = true;
       this.error = null;
       try {
-        const res = await myApiClient.get("get-users", { silent: true });
-        this.users = (res.data.users || []).map(u => {
-          const roleNames = toNames(u.roles);
-          return Object.assign({}, u, {
-            active: !!u.active,
-            roleNames,
-            roleText: roleNames.map(r => roleMeta(r).label).join(", "),
-            mainRole: ROLE_ORDER.find(r => roleNames.indexOf(r) > -1) || roleNames[0] || ""
-          });
-        });
+        const [res, gone] = await Promise.all([
+          myApiClient.get("get-users", { silent: true }),
+          this.canManage ? myApiClient.get("admin/deleted-users", { silent: true }) : { data: {} }
+        ]);
+        this.users = (res.data.users || []).map(this.toRow);
+        this.deletedUsers = (gone.data.users || []).map(u => Object.assign(this.toRow(u), { deleted: true }));
         if (!this.pickedId && this.$vuetify.breakpoint.mdAndUp && this.users.length) this.pickedId = this.users[0].id;
       } catch (e) {
         this.error = e;
@@ -199,7 +201,17 @@ export default {
         this.loading = false;
       }
     },
+    toRow(u) {
+      const roleNames = toNames(u.roles);
+      return Object.assign({}, u, {
+        active: !!u.active,
+        roleNames,
+        roleText: roleNames.map(r => roleMeta(r).label).join(", "),
+        mainRole: ROLE_ORDER.find(r => roleNames.indexOf(r) > -1) || roleNames[0] || ""
+      });
+    },
     rowActions(item) {
+      if (item.deleted) return [{ key: "restore", icon: "mdi-account-reactivate-outline", label: "Restore", show: !item.erased }];
       const mine = item.id === this.meId;
       return [
         { key: "view", icon: "mdi-eye-outline", label: "View" },
@@ -217,7 +229,7 @@ export default {
           divider: true,
           show: this.canManage && !mine,
           confirmTitle: "Delete " + item.name + "?",
-          confirmText: "The user will lose access. This cannot be undone."
+          confirmText: "The user will lose access. You can restore them later from the Deleted filter."
         }
       ];
     },
@@ -226,12 +238,14 @@ export default {
       if (key === "edit") return this.$router.push({ name: "edit-user", params: { id: item.id, name: slug(item.name) } });
       if (key === "activate" || key === "deactivate") return this.toggle(item);
       if (key === "delete") return this.remove(item);
+      if (key === "restore") return this.restore(item);
     },
     rowClass(item) {
       return item.id === this.pickedId ? "is-picked" : "";
     },
     // wide screens show the profile below; phones open the full page
     open(item) {
+      if (item.deleted) return;
       if (this.$vuetify.breakpoint.mdAndUp) {
         this.pickedId = item.id;
         return;
@@ -259,6 +273,16 @@ export default {
         await this.$store.dispatch("users/userDelete", item.id);
         this.users = this.users.filter(u => u.id !== item.id);
         this.$gds.toast("User deleted", "success");
+        await this.load();
+      } catch (e) {
+        this.$gds.error(e);
+      }
+    },
+    async restore(item) {
+      try {
+        const res = await myApiClient.post("admin/deleted-users/" + item.id + "/restore");
+        this.$gds.toast(res.data.message, "success");
+        await this.load();
       } catch (e) {
         this.$gds.error(e);
       }

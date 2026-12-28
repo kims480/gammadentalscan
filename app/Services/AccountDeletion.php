@@ -12,55 +12,80 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Deletes a person's own account (Google Play: in the app and from a public web page).
+ * A person deletes their own account (Google Play: in the app and from a public web page).
  *
- * Everything that identifies the person or lets them sign in is erased. The numbered user row itself stays, blank:
- * patients, scan requests and payments point at it, and removing it would break or cascade into medical and billing
- * records. Those records are never changed here. The DCTR ID also stays, so a request still shows one consistent
- * (nameless) referrer. The change log triggers carry the blanked rows to the clinic PCs like any other edit.
+ * 1. delete(): a soft delete. Signed out everywhere and gone from every list; a super admin can restore it.
+ * 2. eraseDue(): WAIT_DAYS later the contact and sign-in details are erased for good. Google Play does not accept an
+ *    account that is only disabled.
+ *
+ * The name and DCTR ID always stay: medical records show who referred the patient. Patients, scan requests, results,
+ * messages and billing are never touched. What is said to people about this is in resources/views/account/delete.blade.php
+ * and mobile/src/locale/v14.js. The change log triggers carry it all to the clinic PCs like any other edit.
  */
 class AccountDeletion
 {
-    const NAME = 'Deleted account';
-
-    public static function isDeleted(User $user): bool
-    {
-        return (bool) preg_match('/^deleted-[a-z0-9]{16}@no-login\.invalid$/', (string) $user->email);
-    }
+    const WAIT_DAYS = 30;
+    const ERASED_EMAIL = 'deleted-%@no-login.invalid';
 
     /** @throws ValidationException when this is the only active super admin */
     public function delete(User $user): void
     {
-        $email = $user->getRawOriginal('email');
-        $photos = [$user->getRawOriginal('photo')];
-
-        DB::transaction(function () use ($user, $email, &$photos) {
+        DB::transaction(function () use ($user) {
             $this->refuseLastSuperAdmin($user);
+            $user->tokens()->delete();
+            DB::table('password_resets')->where('email', $user->email)->delete();
+            $user->forceFill(['deletion_requested_at' => now()])->save();
+            $user->delete();
+        });
+        Log::info('Account deleted by its owner', ['user' => $user->id]);
+        $this->eraseDue(); // does not depend on the hosting's cron alone
+    }
 
+    public function isErased(User $user): bool
+    {
+        return Str::is(str_replace('%', '*', self::ERASED_EMAIL), (string) $user->email);
+    }
+
+    /** @throws ValidationException when the details are already erased */
+    public function restore(User $user): void
+    {
+        if ($this->isErased($user)) {
+            throw ValidationException::withMessages(['account' => 'The details of this account were erased, so it cannot be restored.']);
+        }
+        $user->forceFill(['deletion_requested_at' => null]);
+        $user->restore();
+    }
+
+    /** Erase the accounts whose waiting time is over. Accounts removed by an admin are left alone. */
+    public function eraseDue(): int
+    {
+        $due = User::onlyTrashed()->where('deletion_requested_at', '<=', now()->subDays(self::WAIT_DAYS))
+            ->where('email', 'not like', self::ERASED_EMAIL)->get();
+        foreach ($due as $user) $this->erase($user);
+        return $due->count();
+    }
+
+    private function erase(User $user): void
+    {
+        $photos = [$user->getRawOriginal('photo')];
+        DB::transaction(function () use ($user, &$photos) {
             $user->tokens()->delete();
             $user->roles()->detach();
             $user->permissions()->detach();
-            if (Schema::hasTable('notifications')) {
-                DB::table('notifications')->where('user_id', $user->id)->delete();
-                $this->nameOutOfStaffNotifications($user);
-            }
+            DB::table('notifications')->where('user_id', $user->id)->delete();
             if (Schema::hasTable('user_social')) DB::table('user_social')->where('user_id', $user->id)->delete();
-            if ($email && Schema::hasTable('password_resets')) DB::table('password_resets')->where('email', $email)->delete();
 
             foreach (Doctors::withoutGlobalScope('active')->where('user_id', $user->id)->get() as $doctor) {
                 $photos[] = $doctor->getRawOriginal('photo');
-                if (Schema::hasTable('doctor_clinics')) $doctor->clinics()->delete();
+                $doctor->clinics()->delete();
                 $this->blank('doctors', $doctor->id, [
-                    'name' => self::NAME, 'name_ar' => null, 'whatsapp' => null, 'phone2' => null, 'address' => null,
-                    'notes' => null, 'keywords' => null, 'photo' => null, 'active' => 0,
-                    'interstedToRecvMails' => 0, 'interstedToRecvNot' => 0,
+                    'whatsapp' => null, 'phone2' => null, 'address' => null, 'notes' => null, 'keywords' => null, 'photo' => null,
+                    'active' => 0, 'interstedToRecvMails' => 0, 'interstedToRecvNot' => 0,
                 ]);
             }
-
             $this->blank('users', $user->id, [
-                'name' => self::NAME,
                 // the column is unique and required; the dashboard already hides addresses of this kind
-                'email' => 'deleted-' . Str::lower(Str::random(16)) . '@no-login.invalid',
+                'email' => str_replace('%', Str::lower(Str::random(16)), self::ERASED_EMAIL),
                 'email_verified_at' => null,
                 'password' => bcrypt(Str::random(64)),
                 'remember_token' => null,
@@ -68,11 +93,9 @@ class AccountDeletion
                 'active' => 0, 'login_enabled' => 0,
             ]);
         });
-
-        // files go last: a rolled back deletion must not lose them
+        // files go last: a rolled back erase must not lose them
         foreach (array_unique(array_filter($photos)) as $photo) $this->deletePhoto($photo);
-        $user->forgetCachedPermissions();
-        Log::info('Account deleted by its owner', ['user' => $user->id]);
+        Log::info('Details of a deleted account erased', ['user' => $user->id]);
     }
 
     private function refuseLastSuperAdmin(User $user): void
@@ -85,23 +108,6 @@ class AccountDeletion
                 'account' => 'You are the only super admin. Make someone else a super admin first, then delete your account.',
             ]);
         }
-    }
-
-    /** "Patient: X - Doctor: Y" alerts that the center's team received about this doctor's requests (ScanRequestNotifier). */
-    private function nameOutOfStaffNotifications(User $user): void
-    {
-        $tail = ' - Doctor: ' . $user->name;
-        $mine = DB::table('scan_requests')->where('refered_by', $user->id)->pluck('id')->flip();
-        if ($mine->isEmpty()) return;
-        DB::table('notifications')->where('details', 'like', '%' . addcslashes($tail, '%_\\'))->select('id', 'details', 'more_details')
-            ->chunkById(500, function ($rows) use ($tail, $mine) {
-                foreach ($rows as $n) {
-                    $about = json_decode((string) $n->more_details, true)['request_id'] ?? null;
-                    if ($about === null || !isset($mine[$about]) || !str_ends_with($n->details, $tail)) continue;
-                    DB::table('notifications')->where('id', $n->id)
-                        ->update(['details' => substr($n->details, 0, -strlen($tail)) . ' - Doctor: ' . self::NAME]);
-                }
-            });
     }
 
     private function blank(string $table, $id, array $values): void

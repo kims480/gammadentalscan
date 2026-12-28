@@ -28,6 +28,7 @@ class AccountDeletionTest extends TestCase
             foreach (['phone', 'whatsapp', 'photo', 'remember_token'] as $c) $t->string($c)->nullable();
             $t->boolean('active')->default(0);
             $t->boolean('login_enabled')->default(1);
+            $t->timestamp('deletion_requested_at')->nullable();
             $t->timestamps();
             $t->softDeletes();
         });
@@ -57,8 +58,8 @@ class AccountDeletionTest extends TestCase
         Schema::create('notifications', function ($t) { $t->bigIncrements('id'); $t->unsignedBigInteger('user_id'); $t->string('details')->nullable(); $t->text('more_details')->nullable(); $t->timestamps(); });
         Schema::create('user_social', function ($t) { $t->bigIncrements('id'); $t->unsignedBigInteger('user_id'); });
         Schema::create('password_resets', function ($t) { $t->string('email'); $t->string('token'); });
-        Schema::create('patients', function ($t) { $t->string('id', 16)->primary(); $t->string('name_ar'); $t->unsignedBigInteger('refered_by'); });
-        Schema::create('scan_requests', function ($t) { $t->bigIncrements('id'); $t->string('patient_id', 16); $t->unsignedBigInteger('refered_by'); });
+        Schema::create('patients', function ($t) { $t->string('id', 16)->primary(); $t->string('name_ar'); $t->unsignedBigInteger('refered_by'); $t->softDeletes(); });
+        Schema::create('scan_requests', function ($t) { $t->bigIncrements('id'); $t->string('patient_id', 16); $t->unsignedBigInteger('refered_by'); $t->softDeletes(); });
         Schema::create('payments', function ($t) { $t->bigIncrements('id'); $t->unsignedBigInteger('created_by'); $t->integer('amount'); });
         app(PermissionRegistrar::class)->forgetCachedPermissions();
         foreach (['SUPER_ADMIN', 'DOCTOR'] as $r) Role::create(['name' => $r, 'guard_name' => 'web']);
@@ -80,9 +81,6 @@ class AccountDeletionTest extends TestCase
         DB::table('doctors')->insert(['id' => 'DCTR-00000001', 'user_id' => $u->id, 'name' => 'Dr Mona', 'name_ar' => 'منى', 'address' => 'Maadi', 'notes' => 'n', 'phone2' => '0102']);
         DB::table('doctor_clinics')->insert(['doctor_id' => 'DCTR-00000001', 'name' => 'Mona clinic']);
         DB::table('notifications')->insert(['user_id' => $u->id]);
-        // what the center's team was told: about this doctor's request, and about another doctor of the same name
-        DB::table('notifications')->insert(['user_id' => 99, 'details' => 'Patient: A - Doctor: Dr Mona', 'more_details' => '{"request_id":1}']);
-        DB::table('notifications')->insert(['user_id' => 99, 'details' => 'Patient: B - Doctor: Dr Mona', 'more_details' => '{"request_id":7}']);
         DB::table('user_social')->insert(['user_id' => $u->id]);
         DB::table('password_resets')->insert(['email' => 'mona@example.com', 'token' => 't']);
         DB::table('patients')->insert(['id' => 'PNT-00000001', 'name_ar' => 'أحمد', 'refered_by' => $u->id]);
@@ -96,26 +94,25 @@ class AccountDeletionTest extends TestCase
         return array_map(fn ($t) => DB::table($t)->get()->toJson(), ['patients', 'scan_requests', 'payments']);
     }
 
-    private function assertErased(User $u): void
+    private function assertSoftlyDeleted(User $u): void
     {
         $row = DB::table('users')->find($u->id);
-        $this->assertSame('Deleted account', $row->name);
-        $this->assertTrue(\App\Services\AccountDeletion::isDeleted($u->fresh()));
-        $this->assertNull($row->phone);
-        $this->assertNull($row->whatsapp);
-        $this->assertNull($row->photo);
-        $this->assertEquals(0, $row->active);
-        $this->assertEquals(0, $row->login_enabled);
-        $this->assertFalse(Hash::check('secret-pass', $row->password));
-        foreach (['personal_access_tokens', 'model_has_roles', 'doctor_clinics', 'user_social', 'password_resets'] as $t) {
-            $this->assertSame(0, DB::table($t)->count(), $t);
-        }
-        $this->assertSame(['Patient: A - Doctor: Deleted account', 'Patient: B - Doctor: Dr Mona'], DB::table('notifications')->orderBy('id')->pluck('details')->all());
-        $doc = DB::table('doctors')->first();
-        $this->assertSame('DCTR-00000001', $doc->id);
-        $this->assertSame('Deleted account', $doc->name);
-        foreach (['name_ar', 'address', 'notes', 'phone2'] as $c) $this->assertNull($doc->$c, $c);
-        Storage::disk('public')->assertMissing('uploads/users/m.jpg');
+        $this->assertNotNull($row->deleted_at);
+        $this->assertNotNull($row->deletion_requested_at);
+        $this->assertSame('mona@example.com', $row->email);
+        $this->assertSame(0, DB::table('personal_access_tokens')->count());
+        $this->assertSame(0, User::role('DOCTOR')->count()); // out of every list
+        $this->assertSame('Dr Mona', \App\Models\ScanRequests::with('user')->first()->user->name); // but still on the request
+        $this->assertSame('Dr Mona', \App\Models\Patient::with('user')->first()->user->name);
+        app('auth')->forgetGuards();
+        app('auth')->shouldUse('web');
+        $this->postJson('/api/login', ['email' => 'mona@example.com', 'password' => 'secret-pass'])->assertStatus(401);
+    }
+
+    private function signedInAs(User $u): self
+    {
+        app('auth')->forgetGuards();
+        return $this->withToken($u->createToken('t')->plainTextToken);
     }
 
     public function test_the_app_deletes_the_person_and_keeps_the_records()
@@ -129,7 +126,7 @@ class AccountDeletionTest extends TestCase
         $this->assertSame('Dr Mona', $u->fresh()->name);
 
         $this->withToken($token)->postJson('/api/profile/delete', ['current_password' => 'secret-pass'])->assertOk();
-        $this->assertErased($u);
+        $this->assertSoftlyDeleted($u);
         $this->assertSame($before, $this->records());
 
         app('auth')->forgetGuards();
@@ -155,7 +152,7 @@ class AccountDeletionTest extends TestCase
         $this->assertSame('Dr Mona', $u->fresh()->name);
 
         $this->post('/account-deletion', $form)->assertRedirect('/account-deletion')->assertSessionHas('deleted');
-        $this->assertErased($u);
+        $this->assertSoftlyDeleted($u);
         $this->assertSame($before, $this->records());
     }
 
@@ -178,6 +175,57 @@ class AccountDeletionTest extends TestCase
 
         $this->person('SUPER_ADMIN', 'second@example.com');
         $this->withToken($token)->postJson('/api/profile/delete', ['current_password' => 'secret-pass'])->assertOk();
-        $this->assertSame('Deleted account', $u->fresh()->name);
+        $this->assertSoftDeleted('users', ['id' => $u->id]);
+    }
+
+    public function test_contact_details_are_erased_after_the_wait_but_names_and_records_stay()
+    {
+        $u = $this->doctorWithRecords();
+        $removedByAdmin = $this->person('DOCTOR', 'other@example.com');
+        $removedByAdmin->delete();
+        $before = $this->records();
+        app(\App\Services\AccountDeletion::class)->delete($u);
+
+        $this->travel(29)->days();
+        $this->artisan('accounts:erase-deleted')->assertExitCode(0);
+        $this->assertSame('mona@example.com', DB::table('users')->find($u->id)->email);
+
+        $this->travel(2)->days();
+        $this->artisan('accounts:erase-deleted')->assertExitCode(0);
+        $row = DB::table('users')->find($u->id);
+        $this->assertSame('Dr Mona', $row->name);
+        $this->assertStringEndsWith('@no-login.invalid', $row->email);
+        foreach (['phone', 'whatsapp', 'photo'] as $c) $this->assertNull($row->$c, $c);
+        $this->assertFalse(Hash::check('secret-pass', $row->password));
+        foreach (['doctor_clinics', 'notifications', 'user_social', 'password_resets'] as $t) $this->assertSame(0, DB::table($t)->count(), $t);
+        $doc = DB::table('doctors')->first();
+        $this->assertSame(['DCTR-00000001', 'Dr Mona', 'منى'], [$doc->id, $doc->name, $doc->name_ar]);
+        foreach (['address', 'notes', 'phone2'] as $c) $this->assertNull($doc->$c, $c);
+        Storage::disk('public')->assertMissing('uploads/users/m.jpg');
+        $this->assertSame($before, $this->records());
+        $this->assertSame('other@example.com', DB::table('users')->find($removedByAdmin->id)->email);
+
+        // too late to bring back
+        $this->signedInAs($this->person('SUPER_ADMIN', 'boss@example.com'))
+            ->postJson("/api/admin/deleted-users/{$u->id}/restore")->assertStatus(422);
+    }
+
+    public function test_a_super_admin_can_restore_within_the_wait()
+    {
+        $u = $this->doctorWithRecords();
+        app(\App\Services\AccountDeletion::class)->delete($u);
+
+        $this->signedInAs($this->person('DOCTOR', 'doc@example.com'))->postJson("/api/admin/deleted-users/{$u->id}/restore")->assertStatus(403);
+        $boss = $this->person('SUPER_ADMIN', 'boss@example.com');
+        $this->signedInAs($boss)->getJson('/api/admin/deleted-users')->assertOk()
+            ->assertJsonPath('users.0.name', 'Dr Mona')->assertJsonPath('users.0.erase_on', now()->addDays(30)->toDateString());
+        $this->signedInAs($boss)->postJson("/api/admin/deleted-users/{$u->id}/restore")->assertOk();
+
+        $this->travel(60)->days(); // a restored account is never erased later
+        $this->artisan('accounts:erase-deleted');
+        $back = User::find($u->id);
+        $this->assertSame('mona@example.com', $back->email);
+        $this->assertTrue($back->hasRole('DOCTOR'));
+        $this->assertTrue(Hash::check('secret-pass', $back->password));
     }
 }

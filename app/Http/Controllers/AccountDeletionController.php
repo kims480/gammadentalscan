@@ -13,7 +13,7 @@ class AccountDeletionController extends Controller
 {
     public function show()
     {
-        return view('account.delete');
+        return view('account.delete', ['days' => AccountDeletion::WAIT_DAYS]);
     }
 
     public function destroy(Request $request, AccountDeletion $deletion)
