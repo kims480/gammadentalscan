@@ -30,6 +30,7 @@ Route::get('/sync/pull', ['App\\Http\\Controllers\\Api\\SyncController', 'pull']
 Route::get('/sync/ping', ['App\\Http\\Controllers\\Api\\SyncController', 'ping']);
 Route::post('/sync/files/presign', ['App\\Http\\Controllers\\Api\\SyncController', 'filePresign']);
 Route::post('/sync/files/complete', ['App\\Http\\Controllers\\Api\\SyncController', 'fileComplete']);
+Route::post('/sync/files/destinations', ['App\\Http\\Controllers\\Api\\SyncController', 'fileDestinations']);
 Route::middleware('auth:sanctum')->group(function () {
     // ---- Dashboard (begin) ----
     Route::get('/dashboard', ['App\\Http\\Controllers\\Api\\DashboardController', 'index']);
@@ -63,9 +64,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/scanresult/{id}', 'Api\\ScanRequestsController@scanResult')->name('scan.result.id');
 
     // ---- Patient documents / profile (begin) ----
-    Route::get('/patient/{id}/profile', 'Api\PatientDocumentController@profile')->whereNumber('id')->name('patient.profile');
-    Route::get('/patient/{id}/documents', 'Api\PatientDocumentController@index')->whereNumber('id')->name('patient.documents.index');
-    Route::post('/patient/{id}/documents', 'Api\PatientDocumentController@store')->whereNumber('id')->name('patient.documents.store');
+    Route::get('/patient/{id}/profile', 'Api\PatientDocumentController@profile')->where('id', '[A-Za-z]+-[0-9]+')->name('patient.profile');
+    Route::get('/patient/{id}/documents', 'Api\PatientDocumentController@index')->where('id', '[A-Za-z]+-[0-9]+')->name('patient.documents.index');
+    Route::post('/patient/{id}/documents', 'Api\PatientDocumentController@store')->where('id', '[A-Za-z]+-[0-9]+')->name('patient.documents.store');
     Route::delete('/patient-documents/{id}', 'Api\PatientDocumentController@destroy')->whereNumber('id')->name('patient.documents.destroy');
     Route::get('/patient-documents/{id}/file', 'Api\PatientDocumentController@file')->whereNumber('id')->name('patient.documents.file');
     // ---- Patient documents / profile (end) ----
@@ -81,20 +82,48 @@ Route::middleware('auth:sanctum')->group(function () {
     // ---- Profile + notifications (end) ----
 
     // ---- Doctor profile (begin) ----
-    Route::get('/doctors/{id}/profile', 'Api\\DoctorsController@profile')->where('id', '[0-9]+')->name('doctors.profile');
+    Route::get('/doctors/{id}/profile', 'Api\\DoctorsController@profile')->where('id', '[A-Za-z]+-[0-9]+')->name('doctors.profile');
     // ---- Doctor profile (end) ----
 
     // ---- Scan file storage: Google Drive / S3 / hosting server / clinic file server (begin) ----
     Route::get('/storage-settings', 'Api\StorageSettingsController@show');
     Route::put('/storage-settings', 'Api\StorageSettingsController@update');
     Route::post('/storage-settings/test', 'Api\StorageSettingsController@test');
+    // Amazon S3 keys typed in the dashboard (owners only)
+    Route::get('/storage-settings/s3', 'Api\S3SettingsController@show');
+    Route::put('/storage-settings/s3', 'Api\S3SettingsController@update');
+    Route::delete('/storage-settings/s3', 'Api\S3SettingsController@destroy');
+    Route::post('/storage-settings/s3/test', 'Api\S3SettingsController@test');
     Route::get('/sync/status', 'Api\\SyncStatusController@status');
     Route::post('/sync/run-now', 'Api\\SyncStatusController@run');
     Route::get('/clinic-files/mode', 'Api\\ClinicFilesController@mode');
     Route::put('/clinic-files/default', 'Api\\ClinicFilesController@setDefault');
     Route::put('/clinic-files/{id}/push', 'Api\\ClinicFilesController@toggle')->whereNumber('id');
+    Route::get('/results/{id}/source', 'Api\\ScanResultsController@source')->where('id', '[0-9]+');
+    Route::post('/results/{id}/copies', 'Api\\ScanResultsController@addCopy')->where('id', '[0-9]+');
+    Route::post('/results/{id}/delete', 'Api\ScanResultsController@deleteFile')->where('id', '[0-9]+');
     Route::post('/results/upload/presign', 'Api\ScanResultsController@uploadPresign');
     Route::post('/results/upload/save', 'Api\ScanResultsController@uploadSave');
+    // ---- Upload destinations + monitor ----
+    Route::get('/uploads/destinations', 'Api\UploadsController@destinations');
+    Route::get('/uploads/summary', 'Api\UploadsController@summary');
+    Route::get('/uploads', 'Api\UploadsController@index');
+    Route::post('/uploads', 'Api\UploadsController@store');
+    Route::put('/uploads/{id}', 'Api\UploadsController@update')->whereNumber('id');
+    Route::put('/uploads/{id}/progress', 'Api\UploadsController@progress')->whereNumber('id');
+    Route::post('/uploads/{id}/retry', 'Api\UploadsController@retry')->whereNumber('id');
+    Route::post('/uploads/{id}/cancel', 'Api\UploadsController@cancel')->whereNumber('id');
+    Route::post('/uploads/{id}/push-now', 'Api\UploadsController@pushNow')->whereNumber('id');
+    // file activity log and the Storage files page (what is kept where, and a check of the real storage)
+    Route::get('/file-log', 'Api\FileLogController@index');
+    Route::get('/file-log/events', 'Api\FileLogController@events');
+    Route::get('/file-manager/tree', 'Api\FileManagerController@tree');
+    Route::get('/file-manager/contents', 'Api\FileManagerController@contents');
+    Route::get('/storage-files/summary', 'Api\StorageFilesController@summary');
+    Route::get('/storage-files', 'Api\StorageFilesController@files');
+    Route::post('/storage-files/check', 'Api\StorageFilesController@check');
+    Route::post('/storage-files/clean-partials', 'Api\StorageFilesController@cleanPartials');
+    Route::post('/storage-files/reorganize', 'Api\StorageFilesController@reorganize');
     // ---- Scan file storage (end) ----
 
     Route::get('/admin/users/{id}/insights', 'Api\UserInsightsController@show')->whereNumber('id');

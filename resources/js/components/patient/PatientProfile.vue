@@ -42,10 +42,14 @@
               </div>
             </v-col>
             <v-col cols="12" sm>
-              <h2 class="profile-name">{{ patient.name_en }}</h2>
-              <div class="subtitle-1 grey--text text--darken-1" dir="auto">
-                {{ patient.name_ar }}
+              <h2 class="profile-name" dir="auto">{{ patientName(patient) }}</h2>
+              <div v-if="patientOtherName(patient)" class="subtitle-1 grey--text text--darken-1">
+                {{ patientOtherName(patient) }}
               </div>
+              <div class="body-2 font-weight-bold green--text text--darken-2" dir="ltr">{{ patient.code }}</div>
+              <v-chip v-if="!isArabic(patient.name_ar)" small label color="orange lighten-4" class="mt-1" @click="fixName">
+                <v-icon left small>mdi-alert-outline</v-icon>Arabic name missing. Add it
+              </v-chip>
               <div class="mt-2 chips">
                 <v-chip v-if="patient.telephone" small outlined class="ma-1">
                   <v-icon left small>mdi-phone</v-icon>{{ patient.telephone }}
@@ -129,7 +133,7 @@
                 </div>
                 <patient-form
                   :id="patient.id"
-                  :name="patient.name_en"
+                  :name="patientName(patient)"
                   :embedded="true"
                   @updated="onUpdated"
                 />
@@ -307,6 +311,7 @@
                   <router-link :to="requestRoute(item)">{{
                     item.rq_num
                   }}</router-link>
+                  <div class="caption" dir="auto">{{ patientName(patient) }}</div>
                 </template>
                 <template v-slot:item.status="{ item }">
                   <v-chip
@@ -334,6 +339,7 @@
 
 <script>
 import PatientServices from "@/services/PatientServices";
+import { isArabic, patientName, patientOtherName, nameProfileTab } from "@/utils/people";
 import PatientForm from "@/pages/admin/patients/add.vue";
 
 const TYPES = [
@@ -388,8 +394,9 @@ export default {
     overviewFields() {
       const p = this.patient || {};
       return [
-        { label: "Name (EN)", value: p.name_en },
-        { label: "Name (AR)", value: p.name_ar },
+        { label: "Patient ID", value: p.code },
+        { label: "Name (Arabic)", value: p.name_ar },
+        { label: "Name (English)", value: p.name_en },
         { label: "Phone", value: p.telephone },
         { label: "WhatsApp", value: p.whatsapp },
         { label: "Email", value: p.email },
@@ -415,6 +422,13 @@ export default {
     this.revokeAll();
   },
   methods: {
+    patientName,
+    patientOtherName,
+    isArabic,
+    fixName() {
+      this.tab = 0;
+      this.editing = true;
+    },
     errMessage(err) {
       const r = err && err.response;
       if (r && r.data) {
@@ -452,6 +466,7 @@ export default {
           this.patient = d.patient;
           this.documents = d.documents || [];
           this.requests = d.requests || [];
+          nameProfileTab(this, d.patient, patientName(d.patient));
           this.loadBlobs();
         })
         .catch((err) => {

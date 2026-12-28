@@ -64,7 +64,7 @@ export const MENU = [
                 icon: "mdi-account-multiple-outline",
                 label: "nav.item.allPatients",
                 to: { name: "patients" },
-                match: ["edit-patient", "admin-patients"]
+                match: ["admin-patients"]
             },
             {
                 id: "patients-add",
@@ -117,12 +117,26 @@ export const MENU = [
         id: "storage",
         icon: "mdi-database-outline",
         label: "nav.item.resultsStorage",
-        roles: ADMIN_ROLES,
+        roles: RADIOLOGIST_ROLES,
         children: [
+            {
+                id: "storage-uploads",
+                icon: "mdi-cloud-upload-outline",
+                label: "nav.item.uploads",
+                to: { name: "uploads" }
+            },
+            {
+                id: "storage-file-check",
+                icon: "mdi-database-search-outline",
+                label: "nav.item.fileStorage",
+                roles: ADMIN_ROLES,
+                to: { name: "storage-files" }
+            },
             {
                 id: "storage-files",
                 icon: "mdi-folder-multiple-outline",
                 label: "nav.item.storage",
+                roles: ADMIN_ROLES,
                 children: [
                     {
                         id: "storage-browser",

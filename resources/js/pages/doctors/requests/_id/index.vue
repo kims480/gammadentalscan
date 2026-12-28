@@ -3,6 +3,7 @@
     <request-view
       :request-id="requestKey"
       :preview="scanRequest"
+      @loaded="(item, label) => (title = label)"
       @close="goBack"
     />
   </div>
@@ -35,9 +36,10 @@ export default {
       return this.id || this.rqNum;
     },
   },
+  data: () => ({ title: "" }),
   head() {
     return {
-      title: "Case Info | " + (this.rqNum || this.id),
+      title: "Case Info | " + (this.title || this.rqNum || this.id),
     };
   },
   methods: {

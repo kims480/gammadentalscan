@@ -23,7 +23,7 @@
             <tbody>
               <tr v-for="(p, i) in data[board]" :key="p.id">
                 <td>{{ ["🥇", "🥈", "🥉"][i] || i + 1 }}</td>
-                <td>{{ p.name }}</td>
+                <td><span dir="auto">{{ p.name }}</span><div class="gds-caption" dir="ltr">{{ p.code }}</div></td>
                 <td><v-chip x-small :color="tierColor(p.tier)">{{ p.tier }}</v-chip></td>
                 <td class="text-right">{{ p.earned }}</td>
                 <td class="text-right"><b>{{ p.balance }}</b></td>
@@ -69,7 +69,7 @@
           <div v-for="r in data.ratings" :key="r.id" class="d-flex align-center py-2 rating-row">
             <span class="rating-stars">{{ "★".repeat(r.stars) }}<span class="grey--text text--lighten-1">{{ "★".repeat(5 - r.stars) }}</span></span>
             <span class="flex-grow-1">
-              <b>{{ r.name }}</b> <span class="gds-caption">{{ r.source }} &middot; {{ r.rq_num }} &middot; {{ r.created_at }}</span>
+              <b>{{ r.name }}</b> <span class="gds-caption">{{ r.source }} &middot; {{ r.rq_num }}<span v-if="r.patient" dir="auto"> &middot; {{ r.patient }}</span> &middot; {{ r.created_at }}</span>
               <div v-if="r.comment">{{ r.comment }}</div>
             </span>
             <v-switch :input-value="r.published" label="On website" dense hide-details class="mt-0" @change="publish(r, $event)"></v-switch>

@@ -10,18 +10,16 @@ import { useLoad } from '../hooks';
 import { Patients } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
 import { ORIGIN } from '../config';
+import { isArabic, matchesPerson, patientName, patientOtherName, personKey } from '../people';
 
-const pname = (p) => p.name_en || p.name_ar || p.name || '';
+const pname = patientName;
 
 export function PatientListScreen({ navigation }) {
   const { t } = useI18n();
   const { can } = useAuth();
   const { data, error, loading, refreshing, refresh, reload } = useLoad(() => (can('requests.allScope') ? Patients.list() : Patients.mine()), []);
   const [q, setQ] = useState('');
-  const rows = useMemo(() => {
-    const s = q.trim().toLowerCase();
-    return (data || []).filter((p) => !s || [p.name_en, p.name_ar, p.telephone, p.email].join(' ').toLowerCase().includes(s));
-  }, [data, q]);
+  const rows = useMemo(() => (data || []).filter((p) => matchesPerson(p, q)), [data, q]);
   if (loading && !data) return <Loading />;
   if (error && !data) return <ErrorState message={error} onRetry={reload} />;
   return (
@@ -34,13 +32,13 @@ export function PatientListScreen({ navigation }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[C.primary]} />}
         ListEmptyComponent={<Empty icon="people-outline" text={t('noResults')} action={can('patients.edit') ? <Button title={t('addPatient')} onPress={() => navigation.navigate('PatientForm')} /> : null} />}
         renderItem={({ item: p }) => (
-          <Card onPress={() => navigation.navigate('PatientProfile', { id: p.id })}>
+          <Card onPress={() => navigation.navigate('PatientProfile', { id: personKey(p) })}>
             <Row>
               <Avatar name={pname(p)} />
               <View style={{ marginStart: 12, flex: 1 }}>
                 <Text style={{ fontWeight: '800', color: C.text, fontSize: 16 }} numberOfLines={1}>{pname(p)}</Text>
-                {p.name_ar && p.name_en ? <P muted numberOfLines={1}>{p.name_ar}</P> : null}
-                <P muted style={{ fontSize: 13 }}>{p.telephone || p.email || ''}</P>
+                {patientOtherName(p) ? <P muted numberOfLines={1}>{patientOtherName(p)}</P> : null}
+                <P muted style={{ fontSize: 13 }}>{[p.code, p.telephone || p.email].filter(Boolean).join(' · ')}</P>
               </View>
               <Ionicons name="chevron-forward" size={20} color={C.muted} />
             </Row>
@@ -111,8 +109,10 @@ export function PatientProfileScreen({ route, navigation }) {
         <Row>
           <Avatar name={pname(p)} size={64} />
           <View style={{ marginStart: 14, flex: 1 }}>
-            <Text style={{ fontSize: 20, fontWeight: '800', color: C.dark }}>{p.name_en}</Text>
-            {p.name_ar ? <P muted>{p.name_ar}</P> : null}
+            <Text style={{ fontSize: 20, fontWeight: '800', color: C.dark }}>{pname(p)}</Text>
+            {patientOtherName(p) ? <P muted>{patientOtherName(p)}</P> : null}
+            {p.code ? <P style={{ color: C.primary, fontWeight: '700' }}>{p.code}</P> : null}
+            {isArabic(p.name_ar) ? null : <P style={{ color: C.danger, fontSize: 13 }}>{t('noArabicName')}</P>}
           </View>
         </Row>
         <View style={{ marginTop: 10 }}>
@@ -125,8 +125,8 @@ export function PatientProfileScreen({ route, navigation }) {
           {p.referrer ? <Line icon="medkit" v={`${t('referredBy')}: ${p.referrer.name}`} /> : null}
         </View>
         <Row style={{ gap: 10, marginTop: 14 }}>
-          {can('requests.create') && <Button style={{ flex: 1 }} icon="add-circle" title={t('more.newRequest')} onPress={() => navigation.navigate('NewRequest', { patient: { id: p.id, name: `${p.name_en} : ${p.name_ar || p.name_en}` } })} />}
-          {can('patients.edit') && <Button style={{ flex: 1 }} kind="outline" icon="create" title={t('edit')} onPress={() => navigation.navigate('PatientForm', { id: p.id })} />}
+          {can('requests.create') && <Button style={{ flex: 1 }} icon="add-circle" title={t('more.newRequest')} onPress={() => navigation.navigate('NewRequest', { patient: { id: p.id, code: p.code, name: pname(p), name_ar: p.name_ar, name_en: p.name_en } })} />}
+          {can('patients.edit') && <Button style={{ flex: 1 }} kind="outline" icon="create" title={t('edit')} onPress={() => navigation.navigate('PatientForm', { id: personKey(p) })} />}
         </Row>
       </Card>
 
@@ -191,14 +191,15 @@ export function PatientFormScreen({ route, navigation }) {
 
   const save = async () => {
     setErr('');
-    if (!form.name_en.trim() || !form.phone.trim()) return setErr(t('err.422'));
+    if (!isArabic(form.name_ar)) return setErr(t('needArabicName'));
+    if (!form.phone.trim()) return setErr(t('err.422'));
     setBusy(true);
     try {
       const clean = {};
       Object.keys(form).forEach((k) => { if (k !== 'age' && String(form[k]).trim() !== '') clean[k] = String(form[k]).trim(); });
       const typedAge = dobAge == null && /^\d{1,3}$/.test(String(form.age).trim()) ? String(form.age).trim() : '';
       if (typedAge) clean.age = typedAge;
-      clean.name_ar = clean.name_ar || clean.name_en;
+      if (id && !clean.name_en) clean.name_en = ''; // the English name may be removed
       if (id) await Patients.update(id, { ...clean, telephone: clean.phone, age: typedAge }); else await Patients.create(clean);
       notify(t('saved'));
       navigation.goBack();
@@ -212,8 +213,8 @@ export function PatientFormScreen({ route, navigation }) {
     <Screen>
       {err ? <View style={{ backgroundColor: C.soft, padding: 12, borderRadius: 10 }}><Text style={{ color: C.danger }} accessibilityRole="alert">{err}</Text></View> : null}
       <Card>
-        <Field label={t('nameEn')} value={form.name_en} onChangeText={set('name_en')} autoCapitalize="words" />
-        <Field label={t('nameAr')} value={form.name_ar} onChangeText={set('name_ar')} autoCapitalize="words" />
+        <Field label={t('nameAr') + ' *'} value={form.name_ar} onChangeText={set('name_ar')} autoCapitalize="words" />
+        <Field label={`${t('nameEn')} (${t('optional')})`} value={form.name_en} onChangeText={set('name_en')} autoCapitalize="words" />
         <Field label={t('phone')} value={form.phone} onChangeText={set('phone')} keyboardType="phone-pad" />
         <Field label={t('whatsapp')} value={form.whatsapp} onChangeText={set('whatsapp')} keyboardType="phone-pad" />
         <Field label={t('email')} value={form.email} onChangeText={set('email')} keyboardType="email-address" />

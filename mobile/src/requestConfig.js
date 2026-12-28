@@ -36,7 +36,7 @@ export const defaultState = () => {
   const threeD = {};
   ['LR', 'LL', 'UR', 'UL'].forEach((c) => { for (let n = 1; n <= 8; n++) threeD[toothKey(c, n)] = false; });
   return {
-    patient: null, doctor: null, purposes: flags(PURPOSES), otherEnabled: false, otherPurpose: '',
+    patient: null, doctor: null, purposes: flags(PURPOSES), otherEnabled: false, otherPurpose: '', notes: '',
     twoD: { ...flags(TWO_D), TMJboth: false, TMJleft: false, TMJright: false },
     threeD, photography: flags(PHOTOGRAPHY), printing: flags(PRINTING), delivery: flags(DELIVERY),
   };
@@ -53,6 +53,7 @@ export const buildPayload = (s, doctorOverride) => ({
   threeDImaging: { ...s.threeD }, twoDImaging: { ...s.twoD }, requiredPhoto: { ...s.delivery },
   ThreeDPrinting: { ...s.printing }, Photography: { ...s.photography }, purposesFinal: { ...s.purposes },
   getOtherPurpose: s.otherEnabled ? (s.otherPurpose || '').trim() : '',
+  notes: (s.notes || '').trim(),
 });
 
 // Keep in step with ScanRequests::PAYMENT_METHODS (server) and resources/js/utils/paymentMethods.js (web).

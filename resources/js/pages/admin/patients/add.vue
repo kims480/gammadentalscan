@@ -30,30 +30,32 @@
       <gds-form-section title="Patient name" icon="mdi-account-outline">
         <v-col cols="12" sm="6">
           <v-text-field
+            v-model="form.name_ar"
+            label="Name (Arabic) *"
+            placeholder="الاسم بالعربية"
+            outlined
+            dense
+            dir="rtl"
+            lang="ar"
+            autocomplete="off"
+            maxlength="255"
+            :rules="rules.nameAr"
+            :error-messages="serverErrors.name_ar"
+            prepend-inner-icon="mdi-account-outline"
+            @input="clearServer('name_ar')"
+          />
+        </v-col>
+        <v-col cols="12" sm="6">
+          <v-text-field
             v-model="form.name_en"
-            label="Name (English) *"
+            label="Name (English, optional)"
             outlined
             dense
             autocomplete="off"
             maxlength="255"
             :rules="rules.nameEn"
             :error-messages="serverErrors.name_en"
-            prepend-inner-icon="mdi-account-outline"
             @input="clearServer('name_en')"
-          />
-        </v-col>
-        <v-col cols="12" sm="6">
-          <v-text-field
-            v-model="form.name_ar"
-            label="Name (Arabic)"
-            outlined
-            dense
-            dir="rtl"
-            autocomplete="off"
-            maxlength="255"
-            :rules="rules.nameAr"
-            :error-messages="serverErrors.name_ar"
-            @input="clearServer('name_ar')"
           />
         </v-col>
       </gds-form-section>
@@ -212,6 +214,7 @@
 
 <script>
 import { tabsState } from "@/layouts/nav/tabs";
+import { isArabic, patientName } from "@/utils/people";
 import { friendlyError } from "@/utils/friendlyError";
 
 const ADMIN_ROLES = ["SUPER_ADMIN", "DEVELOPER", "ADMIN"];
@@ -261,11 +264,12 @@ export default {
       emailTimer: null,
       today: new Date().toISOString().substr(0, 10),
       rules: {
-        nameEn: [
-          (v) => !!(v || "").trim() || "Patient name is required",
+        nameAr: [
+          (v) => !!(v || "").trim() || "The Arabic name is required",
+          (v) => isArabic(v) || "Write this name in Arabic letters",
           (v) => (v || "").trim().length >= 2 || "Name is too short",
         ],
-        nameAr: [(v) => !v || v.length <= 255 || "Name is too long"],
+        nameEn: [(v) => !v || v.length <= 255 || "Name is too long"],
         phone: [
           (v) => !!(v || "").trim() || "Phone is required",
           (v) => (v || "").length >= 3 || "Phone is too short",
@@ -301,7 +305,7 @@ export default {
       return this.roles.some((r) => ADMIN_ROLES.indexOf(r) > -1);
     },
     displayName() {
-      return this.form.name_en || this.name || "";
+      return patientName(this.form) || this.name || "";
     },
     breadcrumbs() {
       return [
@@ -535,7 +539,7 @@ export default {
           data.append(k, String(v).trim());
       };
       add("name_en", f.name_en);
-      add("name_ar", f.name_ar || f.name_en);
+      add("name_ar", f.name_ar);
       add("phone", f.telephone);
       add("whatsapp", f.whatsapp);
       add("email", f.email);
@@ -548,7 +552,7 @@ export default {
       const f = this.form;
       const entries = [
         ["name_en", (f.name_en || "").trim()],
-        ["name_ar", (f.name_ar || "").trim() || (f.name_en || "").trim()],
+        ["name_ar", (f.name_ar || "").trim()],
         ["telephone", (f.telephone || "").trim()],
         ["whatsapp", f.whatsapp || ""],
         ["email", f.email || ""],
@@ -570,9 +574,7 @@ export default {
         // hosted in a dialog / the profile page: hand the patient back to the host
         this.$emit(
           "updated",
-          this.isEdit && res && res.patient
-            ? res.patient
-            : Object.assign({}, this.form, { name_en: this.form.name_en.trim() })
+          (res && res.patient) || Object.assign({}, this.form)
         );
         if (!this.isEdit) {
           this.form = blank();

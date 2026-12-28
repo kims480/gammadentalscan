@@ -80,11 +80,11 @@
                 v-for="d in doctors"
                 :key="d.id"
                 two-line
-                :to="{ name: 'admin-doctors-name', params: { id: d.id, name: slug(d.name || user.name) } }"
+                :to="{ name: 'admin-doctors-name', params: { id: d.code || d.id } }"
               >
                 <v-list-item-content>
                   <v-list-item-title>{{ d.name || user.name }}</v-list-item-title>
-                  <v-list-item-subtitle>Open doctor profile</v-list-item-subtitle>
+                  <v-list-item-subtitle>{{ d.code }} &middot; Open doctor profile</v-list-item-subtitle>
                 </v-list-item-content>
                 <v-list-item-action><v-icon>mdi-chevron-right</v-icon></v-list-item-action>
               </v-list-item>

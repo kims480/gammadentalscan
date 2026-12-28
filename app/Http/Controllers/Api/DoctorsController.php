@@ -8,6 +8,8 @@ use App\Models\Doctors;
 use App\Models\ScanRequests;
 use App\Models\User;
 use App\Support\DoctorSearch;
+use App\Support\PatientName;
+use App\Support\PublicCode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -19,7 +21,7 @@ use Illuminate\Support\Str;
  *
  * A "doctor" is a user with the DOCTOR role (requests point at users.id through
  * refered_by). The `doctors` table holds the extra profile data, and
- * `doctor_clinics` the clinics. Endpoints take the doctors.id as {doctor}; rows
+ * `doctor_clinics` the clinics. Endpoints take the DCTR code or doctors.id as {doctor}; rows
  * also carry user_id (what requests use as refered_by).
  *
  * Doctors created from New Request / Excel have no login (users.login_enabled = 0).
@@ -60,15 +62,7 @@ class DoctorsController extends Controller
     /** The profile row for a doctor user; created on first use (20 doctors, 11 profile rows at the start). */
     private function profileFor(User $user)
     {
-        $profile = Doctors::withoutGlobalScope('active')->where('user_id', $user->id)->first();
-        if (!$profile) {
-            $profile = Doctors::withoutGlobalScope('active')->create([
-                'user_id' => $user->id,
-                'name' => $user->name,
-                'active' => 1,
-            ]);
-        }
-        return $profile;
+        return PublicCode::ensureDoctor($user);
     }
 
     /** Phone as typed, but with Arabic digits converted and whitespace trimmed. */
@@ -113,6 +107,7 @@ class DoctorsController extends Controller
             $clinics = $p->clinics;
             $rows[] = [
                 'id' => $p->id,
+                'code' => $p->code,
                 'user_id' => $u->id,
                 'name' => $u->name,
                 'name_ar' => $p->name_ar,
@@ -180,7 +175,7 @@ class DoctorsController extends Controller
                 $reason = 'name';
             }
             if ($reason) {
-                $found[] = ['id' => $r['id'], 'name' => $r['name'], 'phone' => $r['phone'], 'reason' => $reason];
+                $found[] = ['id' => $r['id'], 'code' => $r['code'] ?? null, 'name' => $r['name'], 'phone' => $r['phone'], 'reason' => $reason];
             }
         }
         return $found;
@@ -611,7 +606,7 @@ class DoctorsController extends Controller
     {
         $doctor = Doctors::withoutGlobalScope('active')->find($id);
         if (is_object($doctor)) {
-            return response()->json(['doctor_id' => $doctor->id, 'doctor_name' => $doctor->name, 'patients' => $doctor->patients], 200);
+            return response()->json(['doctor_id' => $doctor->id, 'doctor_name' => $doctor->name, 'patients' => \App\Models\Patient::where('refered_by', $doctor->user_id)->get()], 200);
         }
         return response()->json(['doctor' => 'No Such doctor in our Database', 'message' => 'No Such doctor in our Database', 'patients' => []], 404);
     }
@@ -707,6 +702,7 @@ class DoctorsController extends Controller
                 ->orderByDesc('created_at')->limit(50)
                 ->get(['id', 'name_en', 'name_ar', 'telephone', 'email', 'gender', 'created_at'])
                 ->map(function ($p) use ($reqCounts) {
+                    $p->display_name = PatientName::display($p->name_ar, $p->name_en);
                     $p->requests_count = (int) ($reqCounts[$p->id] ?? 0);
                     return $p;
                 })->values();
@@ -715,13 +711,14 @@ class DoctorsController extends Controller
                 ->leftJoin('patients as p', 'p.id', '=', 'r.patient_id')
                 ->where('r.refered_by', $uid)->whereNull('r.deleted_at')
                 ->orderByDesc('r.created_at')->limit(25)
-                ->get(['r.id', 'r.rq_num', 'r.patient_id', 'p.name_en as patient_name', 'r.status', 'r.created_at']);
+                ->get(['r.id', 'r.rq_num', 'r.patient_id', 'p.id as patient_code', 'p.name_ar', 'p.name_en', 'r.status', 'r.created_at']);
             $requestsOut = $rows->map(function ($r) use ($names) {
                 return [
                     'id' => $r->id,
                     'rq_num' => $r->rq_num,
                     'patient_id' => $r->patient_id,
-                    'patient_name' => $r->patient_name,
+                    'patient_code' => $r->patient_code,
+                    'patient_name' => PatientName::display($r->name_ar, $r->name_en),
                     'status' => $names[(int) $r->status] ?? null,
                     'status_id' => (int) $r->status,
                     'created_at' => $r->created_at,
@@ -732,6 +729,7 @@ class DoctorsController extends Controller
         return response()->json([
             'doctor' => [
                 'id' => $doctor->id,
+                'code' => $doctor->code,
                 'user_id' => $doctor->user_id,
                 'name' => $doctor->name,
                 'name_ar' => $doctor->name_ar,

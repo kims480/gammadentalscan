@@ -20,6 +20,7 @@ class Integrations
             'region' => ['filesystems.disks.s3.region', false, 'nullable|string|max:60|regex:/^[a-z0-9-]+$/'],
             'bucket' => ['filesystems.disks.s3.bucket', false, 'nullable|string|max:100|regex:/^[A-Za-z0-9._-]+$/'],
             'endpoint' => ['filesystems.disks.s3.endpoint', false, 'nullable|url|max:200'],
+            'path_style' => ['filesystems.disks.s3.use_path_style_endpoint', false, 'nullable|in:0,1'],
         ],
         'gdrive' => [
             'client_id' => ['services.google_drive.client_id', false, 'nullable|string|max:200'],
@@ -55,6 +56,12 @@ class Integrations
             'secret' => ['services.scan_files.onprem_secret', true, 'nullable|string|min:32|max:200'],
         ],
     ];
+
+    /** Forget what was remembered about the .env values (a new request, or a test starting from scratch). */
+    public static function resetOriginals(): void
+    {
+        self::$original = [];
+    }
 
     /** server/.env values that a saved setting has covered, so removing the setting restores them */
     private static $original = [];
@@ -94,7 +101,8 @@ class Integrations
                 $v = self::decode($stored[self::name($group, $field)] ?? null, $secret);
                 if ($v === null) continue;
                 if (!array_key_exists($path, self::$original)) self::$original[$path] = config($path);
-                config([$path => $v]);
+                // the AWS client wants a real boolean here, the database keeps "0"/"1"
+                config([$path => $path === 'filesystems.disks.s3.use_path_style_endpoint' ? $v === '1' : $v]);
             }
         }
         if (!empty($stored[self::name('email', 'host')])) config(['mail.default' => 'smtp']);

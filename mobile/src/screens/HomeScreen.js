@@ -126,7 +126,7 @@ export default function HomeScreen({ navigation }) {
                 <H style={{ marginTop: 4 }}>{t('recentPatients')}</H>
                 {d.recent_patients.slice(0, 4).map((p) => (
                   <Card key={p.id} onPress={() => navigation.navigate('PatientProfile', { id: p.id })}>
-                    <Row><Avatar name={p.name_en || p.name} size={40} /><Text style={{ marginStart: 12, fontWeight: '700', color: C.text, flex: 1 }} numberOfLines={1}>{p.name_en || p.name}</Text><Ionicons name="chevron-forward" size={22} color={C.muted} /></Row>
+                    <Row><Avatar name={p.name} size={40} /><Text style={{ marginStart: 12, fontWeight: '700', color: C.text, flex: 1 }} numberOfLines={1}>{p.name}</Text><Ionicons name="chevron-forward" size={22} color={C.muted} /></Row>
                   </Card>
                 ))}
               </View>

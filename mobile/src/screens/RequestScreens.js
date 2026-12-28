@@ -9,6 +9,7 @@ import { Requests } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
 import { STATUS, FLOW, allowedStatusChanges } from '../permissions';
 import { PURPOSES, TWO_D, PHOTOGRAPHY, PRINTING, DELIVERY } from '../requestConfig';
+import { patientName, patientOtherName } from '../people';
 import { PriceCard, ShareCard, DicomCard, CaseDetailsCard, RateCard } from './RequestExtras';
 import TransferSheet from './TransferSheet';
 import { useBranches } from '../branch';
@@ -28,7 +29,7 @@ export function RequestListScreen({ navigation }) {
   const rows = useMemo(() => {
     const s = q.trim().toLowerCase();
     return (data || []).filter((r) => (!status || (r.status && r.status.id === status)) &&
-      (!s || [r.rqNum, r.patient && r.patient.name, r.doctor && r.doctor.name].join(' ').toLowerCase().includes(s)));
+      (!s || [r.rqNum, patientName(r.patient), patientOtherName(r.patient), r.patient && r.patient.code, r.doctor && r.doctor.name].join(' ').toLowerCase().includes(s)));
   }, [data, q, status]);
   const countOf = (id) => (data || []).filter((r) => r.status && r.status.id === id).length;
 
@@ -57,7 +58,8 @@ export function RequestListScreen({ navigation }) {
               <Text style={{ color: C.primary, fontWeight: '800', fontSize: 15 }}>{r.rqNum}</Text>
               <StatusChip id={r.status && r.status.id} />
             </Row>
-            <Text style={{ fontWeight: '700', color: C.text, marginTop: 6 }} numberOfLines={1}>{r.patient && r.patient.name}</Text>
+            <Text style={{ fontWeight: '700', color: C.text, marginTop: 6 }} numberOfLines={1}>{patientName(r.patient)}</Text>
+            {r.patient && r.patient.code ? <P muted style={{ fontSize: 12 }}>{r.patient.code}</P> : null}
             <Row style={{ justifyContent: 'space-between', marginTop: 4 }}>
               {can('requests.allScope') ? <P muted numberOfLines={1} style={{ flex: 1 }}>{r.doctor && r.doctor.name}</P> : <View />}
               <P muted style={{ fontSize: 12 }}>{fmt(r.created_at)}</P>
@@ -132,6 +134,7 @@ export function RequestDetailScreen({ route, navigation }) {
           <Text style={{ color: C.primary, fontWeight: '800', fontSize: 18 }}>{r.rqNum}</Text>
           <StatusChip id={current} />
         </Row>
+        <Text style={{ color: C.text, fontWeight: '800', fontSize: 18, marginTop: 4 }}>{patientName(r.patient_details || r.patient)}</Text>
         <P muted style={{ marginTop: 4 }}>{t('created')}: {fmt(r.created_at)}</P>
         {branches.active.length > 1 && branchName ? <Row style={{ marginTop: 4 }}><Ionicons name="source-branch" size={16} color={C.muted} /><P muted style={{ marginStart: 6 }}>{t('branch.scan')}: {branchName}</P></Row> : null}
         <Row style={{ gap: 8, marginTop: 10, flexWrap: 'wrap' }}>
@@ -168,7 +171,9 @@ export function RequestDetailScreen({ route, navigation }) {
 
       <Card>
         <H>{t('patient')}</H>
-        <P style={{ marginTop: 6, fontWeight: '700' }}>{(r.patient_details && (r.patient_details.name_en || r.patient_details.name_ar)) || (r.patient && r.patient.name)}</P>
+        <P style={{ marginTop: 6, fontWeight: '700' }}>{patientName(r.patient_details || r.patient)}</P>
+        {patientOtherName(r.patient_details) ? <P muted>{patientOtherName(r.patient_details)}</P> : null}
+        {r.patient_details && r.patient_details.code ? <P muted>{r.patient_details.code}</P> : null}
         {r.patient_details && r.patient_details.phone ? <P muted>{r.patient_details.phone}</P> : null}
         {r.patient_details && r.patient_details.email ? <P muted>{r.patient_details.email}</P> : null}
       </Card>
@@ -176,6 +181,7 @@ export function RequestDetailScreen({ route, navigation }) {
         <Card>
           <H>{t('doctor')}</H>
           <P style={{ marginTop: 6, fontWeight: '700' }}>{r.doctor_details.name}</P>
+          {r.doctor_details.code ? <P muted>{r.doctor_details.code}</P> : null}
           {r.doctor_details.phone ? <P muted>{r.doctor_details.phone}</P> : null}
           {r.doctor_details.email && !/@no-login\.invalid$/i.test(r.doctor_details.email) ? <P muted>{r.doctor_details.email}</P> : null}
         </Card>

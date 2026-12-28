@@ -24,7 +24,7 @@ class ScanResults extends Model
 
         'request_id',  'file_categ', 'folder_id', 'file_id', 'storage', 's3_key', 'size', 'file_name',
         'file_downloadLink', 'file_ext', 'downloadtimes', 'delivered',    'uploaded_by', 'comment',
-        'clinic_key', 'push_to_cloud', 'pushed_at', 'push_error'
+        'clinic_key', 'push_to_cloud', 'pushed_at', 'push_error', 'push_target'
     ];
 
     /**
@@ -49,6 +49,24 @@ class ScanResults extends Model
      * @var array
      */
     protected $appends = ['download_link', 'view_link'];
+
+    protected static function booted()
+    {
+        // a file deleted for good takes its extra copy records with it (the copies on other storages are not touched)
+        static::forceDeleting(function (self $m) {
+            try {
+                if (\Illuminate\Support\Facades\Schema::hasTable('file_copies')) FileCopy::where('scan_result_id', $m->id)->delete();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
+    }
+
+    public function copies()
+    {
+        return $this->hasMany(FileCopy::class, 'scan_result_id');
+    }
+
     /**
      * Get Download Link
      *

@@ -72,6 +72,7 @@ class RolesController extends Controller
             abort_if(User::role('SUPER_ADMIN')->count() <= 1, 422, 'There must always be one super admin.');
         }
         $data['member'] ? $user->assignRole($roleModel) : $user->removeRole($roleModel);
+        \App\Support\PublicCode::ensureDoctor($user);
         Log::info('Role changed', ['user' => $user->id, 'role' => $role, 'member' => (bool) $data['member'], 'by' => $me->id]);
         return response()->json(['success' => true, 'message' => $user->name . ($data['member'] ? ' is now ' : ' is no longer ') . str_replace('_', ' ', $role) . '.']);
     }

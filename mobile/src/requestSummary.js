@@ -27,7 +27,7 @@ export function buildSummary(r, opts) {
   const { t } = opts;
   const g = servicesOf(r);
   const line = (k, v) => (v ? `${t(k)}: ${v}` : null);
-  const patient = (r.patient_details && (r.patient_details.name_en || r.patient_details.name_ar)) || r.patient || '';
+  const patient = (r.patient_details && (r.patient_details.name_ar || r.patient_details.name_en)) || r.patient || '';
   const out = [
     `${t('appName')} - ${r.rqNum}`,
     line('status', opts.statusText),

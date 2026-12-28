@@ -55,7 +55,7 @@
               </v-chip>
               <v-chip v-else small label color="orange lighten-5" text-color="orange darken-3">
                 <v-icon left x-small>mdi-alert-outline</v-icon>
-                Not configured on the server yet
+                {{ o.id === 's3' && isOwner ? "Not configured yet - use the Amazon S3 connection below" : "Not configured on the server yet" }}
               </v-chip>
             </div>
           </div>
@@ -75,15 +75,20 @@
       <v-alert v-if="result" :type="result.ok ? 'success' : 'error'" text dense class="mt-4 mb-0">
         {{ result.message }}
       </v-alert>
+
+      <s3-card v-if="isOwner" @changed="refresh" />
     </template>
   </div>
 </template>
 
 <script>
+import { mapGetters } from "vuex";
 import ServicesConst from "@/services/ServicesConst";
+import S3Card from "./S3Card.vue";
 
 export default {
   name: "AdminStorageSettings",
+  components: { S3Card },
   data() {
     return {
       loading: true,
@@ -152,10 +157,24 @@ export default {
       ],
     };
   },
+  computed: {
+    ...mapGetters(["userPermissions"]),
+    isOwner() {
+      const r = this.userPermissions || [];
+      const names = (Array.isArray(r) ? r : [r]).map((x) => String((x && x.name) || x).toUpperCase());
+      return names.some((n) => ["SUPER_ADMIN", "DEVELOPER"].includes(n));
+    },
+  },
   created() {
     this.load();
   },
   methods: {
+    // the S3 card saved or removed settings: refresh the tile text without a loading flash
+    refresh() {
+      ServicesConst.myApiClient.get("storage-settings").then((res) => {
+        this.s3 = res.data.s3 || this.s3;
+      });
+    },
     apply(d) {
       this.saved = d.driver;
       this.driver = d.driver;

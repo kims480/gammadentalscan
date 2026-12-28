@@ -57,7 +57,7 @@ export function BillingListScreen({ navigation }) {
     if (!data) return [];
     const needle = q.trim().toLowerCase();
     const source = filter === 'unbilled' ? data.unbilled || [] : (data.bills || []).filter((b) => filter === 'all' || b.status === filter);
-    return source.filter((b) => !needle || [b.patient, b.invoice_no, b.rq_num, b.doctor, b.phone].join(' ').toLowerCase().includes(needle));
+    return source.filter((b) => !needle || [b.patient, b.patient_code, b.invoice_no, b.rq_num, b.doctor, b.phone].join(' ').toLowerCase().includes(needle));
   }, [data, q, filter]);
 
   if (loading && !data) return <Loading />;
@@ -282,7 +282,7 @@ export function BillingDetailScreen({ route }) {
         <View style={{ marginTop: 8 }}>
           {b.doctor ? <Line label={t('billing.doctor')} value={b.doctor} /> : null}
           <Line label={t('billing.date')} value={b.date || '—'} />
-          <Line label={t('billing.request')} value={b.rq_num || '—'} />
+          <Line label={t('billing.request')} value={[b.rq_num, b.patient].filter(Boolean).join(' · ') || '—'} />
           <Line label={t('billing.mode')} value={insured ? (b.insurer || t('billing.insurance')) : t('billing.cash')} />
           {locked ? <Text style={{ color: C.info, fontWeight: '700', marginTop: 4 }}>{t('billing.claimed')}</Text> : null}
         </View>

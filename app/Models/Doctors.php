@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 class Doctors extends Model
 {
+    use Concerns\HasPublicCode;
+
     /**
      * The attributes that should be hidden for arrays.
      *

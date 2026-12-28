@@ -54,6 +54,7 @@ export function DoctorListScreen({ navigation }) {
                 <View style={{ marginStart: 12, flex: 1 }}>
                   <Text style={{ fontWeight: '800', color: C.text, fontSize: 16 }} numberOfLines={1}>{d.name}</Text>
                   {d.name_ar ? <P muted numberOfLines={1}>{d.name_ar}</P> : null}
+                  {d.code ? <P muted style={{ fontSize: 12 }}>{d.code}</P> : null}
                   {d.phone ? <P muted numberOfLines={1} style={{ fontSize: 13 }}>{d.phone}</P> : null}
                   {c && c.name ? <P muted numberOfLines={1} style={{ fontSize: 13 }}>{c.name}</P> : null}
                 </View>
@@ -109,6 +110,7 @@ export function DoctorDetailScreen({ route, navigation }) {
           <View style={{ marginStart: 14, flex: 1 }}>
             <Text style={{ fontSize: 20, fontWeight: '800', color: C.dark }}>{d.name || u.name}</Text>
             {d.name_ar ? <P muted>{d.name_ar}</P> : null}
+            {d.code ? <P style={{ color: C.primary, fontWeight: '700' }}>{d.code}</P> : null}
             <View style={{ marginTop: 6, alignSelf: 'flex-start' }}><ActivePill on={!!d.active && u.active !== 0} /></View>
           </View>
         </Row>
@@ -120,7 +122,7 @@ export function DoctorDetailScreen({ route, navigation }) {
         {det.has_login ? <InfoLine icon="account-key-outline" value={t('doc.hasLogin')} /> : null}
         <Row style={{ gap: 10, marginTop: 14 }}>
           {can('doctors.manage') && <Button style={{ flex: 1 }} kind="outline" icon="create" title={t('edit')} onPress={() => navigation.navigate('DoctorForm', { id })} />}
-          {can('requests.create') && u.id ? <Button style={{ flex: 1 }} icon="add-circle" title={t('more.newRequest')} onPress={() => navigation.navigate('NewRequest', { doctor: { id: u.id, name: d.name || u.name, phone: u.phone } })} /> : null}
+          {can('requests.create') && u.id ? <Button style={{ flex: 1 }} icon="add-circle" title={t('more.newRequest')} onPress={() => navigation.navigate('NewRequest', { doctor: { id: u.id, code: d.code, name: d.name || u.name, phone: u.phone, notes: det.notes } })} /> : null}
         </Row>
       </Card>
 

@@ -72,7 +72,8 @@ class ChangeExporter
     private function payload(string $tbl, array $row): array
     {
         $id = $row['id'];
-        unset($row['id'], $row['uuid']);
+        unset($row['uuid']);
+        if (!isset(\App\Support\PublicCode::PREFIX[$tbl])) unset($row['id']); // a PNT-/DCTR- ID is the same on every side
         foreach ($this->tables[$tbl]['local'] ?? [] as $col) {
             unset($row[$col]);
         }

@@ -81,7 +81,7 @@
                             </div>
                         </template>
                         <template v-slot:item.related="{ item }">
-                            <a v-if="item.request_id" href="#" @click.prevent="open(item)">{{ item.rq_num || "#" + item.request_id }}</a>
+                            <a v-if="item.request_id" href="#" @click.prevent="open(item)">{{ item.rq_num || "#" + item.request_id }}</a><div v-if="item.patient" class="caption"><bdi>{{ item.patient }}</bdi></div>
                             <span v-else class="grey--text">-</span>
                         </template>
                         <template v-slot:item.created_at="{ item }">{{ fmt(item.created_at) }}</template>

@@ -199,7 +199,7 @@ export default {
       { text: "To claim", value: "unclaimed", align: "end", sortable: false, mobile: "meta" }, { text: "Owes us", value: "outstanding", align: "end", sortable: false, mobile: "chip" },
     ],
     billHeaders: [
-      { text: "Invoice", value: "invoice_no" }, { text: "Date", value: "date" }, { text: "Patient", value: "patient" }, { text: "Policy", value: "policy_no" },
+      { text: "Invoice", value: "invoice_no" }, { text: "Request", value: "rq_num" }, { text: "Date", value: "date" }, { text: "Patient", value: "patient" }, { text: "Policy", value: "policy_no" },
       { text: "Gross", value: "gross", align: "end" }, { text: "Patient share", value: "patient_share", align: "end" }, { text: "Claim", value: "amount", align: "end" },
     ],
     claimHeaders: [

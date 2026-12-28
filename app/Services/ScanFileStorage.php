@@ -56,12 +56,68 @@ class ScanFileStorage
         return true;
     }
 
-    public static function newKey(int $requestId, string $filename, string $folder = 'scan-results'): string
+    /** The top folder all request folders live in, the same name on every storage (Google Drive uses it too). */
+    public static function rootFolder(): string
     {
-        $safe = preg_replace('/[^A-Za-z0-9._-]+/', '_', basename($filename));
-        $safe = trim(substr($safe, -120), '._') ?: 'file';
+        $f = trim(preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) config('services.scan_files.folder', 'Gamma-Dental')), '.-_');
+        return $f !== '' ? $f : 'Gamma-Dental';
+    }
+
+    /** "<root>/<request number>": the one folder holding every file of a request, on every storage. */
+    public static function requestFolder(int $requestId): string
+    {
+        $num = \App\Models\ScanRequests::withoutGlobalScopes()->whereKey($requestId)->value('rq_num');
+        $num = trim(preg_replace('/[^A-Za-z0-9._-]+/', '-', (string) $num), '.-_');
+        return self::rootFolder() . '/' . ($num !== '' ? $num : 'request-' . $requestId);
+    }
+
+    /** Folders of the older layouts, still valid for files stored before the shared layout existed. */
+    public static function legacyFolders(int $requestId): array
+    {
+        return ['scan-results/' . $requestId . '/', 'dicom/' . $requestId . '/'];
+    }
+
+    /** True when a stored key sits in this request's own folder (current layout) or in an older layout's folder. */
+    public static function keyBelongsToRequest(int $requestId, string $key): bool
+    {
+        if (strpos($key, '..') !== false || $key === '') return false;
+        foreach (array_merge([self::requestFolder($requestId) . '/'], self::legacyFolders($requestId)) as $p) {
+            if (strpos($key, $p) === 0) return true;
+        }
+        return false;
+    }
+
+    private static function safeName(string $filename): string
+    {
+        $safe = preg_replace('/[^A-Za-z0-9._ -]+/', '_', basename(str_replace('\\', '/', $filename)));
+        $safe = trim(preg_replace('/ +/', ' ', $safe));
+        $safe = trim(mb_substr($safe, -120), '._ ') ?: 'file';
+        $safe = str_replace(' ', '_', $safe);
         if (preg_match(FileGateway::BLOCKED, $safe)) $safe .= '.txt';
-        return $folder . '/' . $requestId . '/' . Str::uuid() . '-' . $safe;
+        return $safe;
+    }
+
+    /**
+     * A new storage key: <root>/<request number>/<file name>, optionally in a sub folder (DICOM studies).
+     * The name is kept as the person knows it; a file with the same name gets "-2", "-3" ... so nothing is overwritten.
+     * $taken lists keys already handed out in the same batch (not stored yet).
+     */
+    public static function newKey(int $requestId, string $filename, string $sub = '', ?string $driver = null, array $taken = []): string
+    {
+        $dir = self::requestFolder($requestId) . ($sub !== '' ? '/' . trim($sub, '/') : '');
+        $safe = self::safeName($filename);
+        $dot = strrpos($safe, '.');
+        $stem = $dot > 0 ? substr($safe, 0, $dot) : $safe;
+        $ext = $dot > 0 ? substr($safe, $dot) : '';
+        for ($n = 1; $n < 500; $n++) {
+            $key = $dir . '/' . ($n === 1 ? $stem : $stem . '-' . $n) . $ext;
+            if (in_array($key, $taken, true)) continue;
+            if ($driver && (self::exists($driver, $key) || self::exists($driver, $key . '.part'))) continue;
+            // an upload still running owns its name even before the first byte is stored
+            if (\App\Models\UploadJob::withoutGlobalScopes()->where('remote_ref', $key)->whereIn('status', \App\Models\UploadJob::ACTIVE)->exists()) continue;
+            return $key;
+        }
+        return $dir . '/' . Str::uuid() . '-' . $safe;
     }
 
     /** The folder behind the "hosting server" storage (outside the web root). */
@@ -144,6 +200,61 @@ class ScanFileStorage
         return self::size($driver, $key) !== null;
     }
 
+    /**
+     * Erase a stored file from the storage device itself. Already gone counts as done.
+     * @return array ['ok' => bool, 'message' => string]  ok is true only when the file is really not there any more
+     */
+    /** Move a stored file to another key on the same storage (hosting/clinic server or S3). */
+    public static function move(string $driver, string $from, string $to): array
+    {
+        if (!FileGateway::validKey($from) || !FileGateway::validKey($to)) return ['ok' => false, 'message' => 'The stored file name is not valid.'];
+        try {
+            if ($driver === 'server') {
+                $src = self::gateway()->path($from);
+                $dst = self::gateway()->path($to);
+                if (!is_file($src)) return ['ok' => false, 'message' => 'The file is not on the storage.'];
+                if (file_exists($dst)) return ['ok' => false, 'message' => 'A file with the new name already exists.'];
+                if (!is_dir(dirname($dst)) && !@mkdir(dirname($dst), 0775, true) && !is_dir(dirname($dst))) return ['ok' => false, 'message' => 'The folder could not be created (permission problem?).'];
+                if (!@rename($src, $dst)) return ['ok' => false, 'message' => 'The file could not be moved (permission problem?).'];
+                return ['ok' => true, 'message' => 'Moved.'];
+            }
+            if ($driver === 's3') {
+                $disk = Storage::disk('s3');
+                if (!$disk->exists($from)) return ['ok' => false, 'message' => 'The file is not on the storage.'];
+                if ($disk->exists($to)) return ['ok' => false, 'message' => 'A file with the new name already exists.'];
+                $disk->copy($from, $to);
+                if (!$disk->exists($to)) return ['ok' => false, 'message' => 'The copy did not arrive.'];
+                $disk->delete($from);
+                return ['ok' => true, 'message' => 'Moved.'];
+            }
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'message' => 'The storage refused the move: ' . $e->getMessage()];
+        }
+        return ['ok' => false, 'message' => 'Moving is not possible on this storage.'];
+    }
+
+    public static function delete(string $driver, string $key): array
+    {
+        if (!in_array($driver, self::OBJECT_DRIVERS, true)) return ['ok' => false, 'message' => 'This storage cannot be deleted from here.'];
+        if (!FileGateway::validKey($key)) return ['ok' => false, 'message' => 'The stored file name is not valid.'];
+        try {
+            if ($driver === 's3') {
+                Storage::disk('s3')->delete($key);
+            } elseif ($driver === 'server') {
+                $path = self::gateway()->path($key);
+                if (is_file($path) && !@unlink($path)) return ['ok' => false, 'message' => 'The file could not be removed from the hosting server folder (permission problem?).'];
+                if (is_file($path . '.part')) @unlink($path . '.part'); // an unfinished copy of the same upload
+            } else {
+                $r = Http::timeout(30)->delete(self::gatewayUrl($driver, 'DELETE', $key, 5));
+                if (!$r->successful() && $r->status() !== 404) return ['ok' => false, 'message' => 'The file server answered ' . $r->status() . ' and did not delete the file.'];
+            }
+        } catch (\Throwable $e) {
+            return ['ok' => false, 'message' => 'Could not reach the storage to delete the file: ' . mb_substr($e->getMessage(), 0, 160)];
+        }
+        if (self::exists($driver, $key)) return ['ok' => false, 'message' => 'The storage still has the file after the delete.'];
+        return ['ok' => true, 'message' => 'Deleted.'];
+    }
+
     /** The first $bytes of a stored file. */
     public static function readHead(string $driver, string $key, int $bytes): string
     {
@@ -160,6 +271,57 @@ class ScanFileStorage
         return $r->body();
     }
 
+    /** Top-level folders result files live in: the shared one, plus the older layouts. */
+    public static function storedRoots(): array
+    {
+        return [self::rootFolder(), 'scan-results', 'dicom'];
+    }
+
+    /**
+     * Every stored result file: [['key', 'size', 'mtime'], ...]. Unfinished uploads show as keys ending in ".part".
+     * Null when this storage cannot be listed (the remote clinic file server only answers for a key it is given).
+     */
+    public static function listObjects(string $driver, int $max = 200000): ?array
+    {
+        $out = [];
+        if ($driver === 'server') {
+            $root = rtrim(str_replace('\\', '/', (string) config('services.scan_files.root')), '/');
+            foreach (self::storedRoots() as $top) {
+                $base = $root . '/' . $top;
+                if (!is_dir($base)) continue;
+                $it = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($base, \FilesystemIterator::SKIP_DOTS));
+                foreach ($it as $f) {
+                    if (!$f->isFile()) continue;
+                    $out[] = ['key' => ltrim(substr(str_replace('\\', '/', $f->getPathname()), strlen($root)), '/'), 'size' => $f->getSize(), 'mtime' => $f->getMTime()];
+                    if (count($out) >= $max) return $out;
+                }
+            }
+            return $out;
+        }
+        if ($driver === 's3') {
+            foreach (self::storedRoots() as $top) {
+                foreach (self::client()->getPaginator('ListObjectsV2', ['Bucket' => self::bucket(), 'Prefix' => $top . '/']) as $page) {
+                    foreach (($page['Contents'] ?? []) as $o) {
+                        $out[] = ['key' => $o['Key'], 'size' => (int) $o['Size'], 'mtime' => $o['LastModified']->getTimestamp()];
+                        if (count($out) >= $max) return $out;
+                    }
+                }
+            }
+            return $out;
+        }
+        return null;
+    }
+
+    /** Free and total bytes of the disk behind the hosting/clinic server folder, or null when unknown. */
+    public static function diskSpace(): ?array
+    {
+        $root = (string) config('services.scan_files.root');
+        $dir = is_dir($root) ? $root : dirname($root);
+        $free = @disk_free_space($dir);
+        $total = @disk_total_space($dir);
+        return $free !== false && $total !== false ? ['free' => (int) $free, 'total' => (int) $total] : null;
+    }
+
     private static function human(float $bytes): string
     {
         return $bytes >= 1073741824 ? round($bytes / 1073741824, 1) . ' GB' : round($bytes / 1048576) . ' MB';
@@ -171,7 +333,7 @@ class ScanFileStorage
         if ($driver === 'gdrive') return [true, 'Google Drive is checked when you sign in on the upload screen.'];
         if (!self::configured($driver)) {
             return [false, $driver === 's3'
-                ? 'AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION and AWS_BUCKET must be set in the server .env.'
+                ? 'Amazon S3 is not set up yet: enter the bucket, region and access key under Storage settings > Amazon S3 (owners only), or set AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION and AWS_BUCKET in the server .env.'
                 : 'ONPREM_URL and ONPREM_SECRET (32 characters or more) must be set in the server .env.'];
         }
         $key = 'connection-test/' . Str::uuid() . '.txt';

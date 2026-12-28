@@ -13,6 +13,9 @@ import { useBranches } from '../branch';
 import {
   PURPOSES, TWO_D, TMJ_VIEWS, PHOTOGRAPHY, PRINTING, DELIVERY, QUADRANTS, toothKey, defaultState, totalSelected, buildPayload, PAYMENT_METHODS,
 } from '../requestConfig';
+import { matchesPerson, patientName, patientOtherName } from '../people';
+
+const withCode = (name, x) => [name, x && x.code].filter(Boolean).join(' · ');
 
 const STEPS = 4;
 
@@ -55,15 +58,14 @@ export default function NewRequestScreen({ navigation, route }) {
   const load = () => Requests.options().then(setOpts).catch((e) => setLoadErr(friendlyError(e)));
   useEffect(() => { load(); }, []); // eslint-disable-line
 
-  const patients = useMemo(() => ((opts && opts.patients) || []).filter((p) => p.name.toLowerCase().includes(q.toLowerCase())), [opts, q]);
-  // the picker searches by name or by phone number (digits only, any formatting)
+  const patients = useMemo(() => ((opts && opts.patients) || []).filter((p) => matchesPerson(p, q)), [opts, q]);
+  // the picker searches by name, DCTR- ID or phone number (digits only, any formatting)
   const doctors = useMemo(() => {
-    const text = qd.trim().toLowerCase();
-    const dg = text.replace(/\D+/g, '');
-    return (opts && Array.isArray(opts.doctors) ? opts.doctors : []).filter((d) => !text || String(d.name || '').toLowerCase().includes(text) || (dg.length >= 3 && String(d.phone || '').replace(/\D+/g, '').includes(dg)));
+    const dg = qd.replace(/\D+/g, '');
+    return (opts && Array.isArray(opts.doctors) ? opts.doctors : []).filter((d) => matchesPerson(d, qd) || (dg.length >= 3 && String(d.phone || '').replace(/\D+/g, '').includes(dg)));
   }, [opts, qd]);
   const pickCreatedDoctor = (row) => {
-    const d = { id: row.user_id || row.id, name: row.name, phone: row.phone };
+    const d = { id: row.user_id || row.id, code: row.code, name: row.name, name_ar: row.name_ar, phone: row.phone, notes: row.notes };
     setOpts((o) => ({ ...o, doctors: [...(o.doctors || []).filter((x) => x.id !== d.id), d] }));
     setS((o) => ({ ...o, doctor: d }));
     setNewDoctor(false);
@@ -96,8 +98,9 @@ export default function NewRequestScreen({ navigation, route }) {
     if (e) return setErr(e);
     setBusy(true);
     try {
-      await Requests.dispatch({ ...buildPayload(s), ...(payment ? { paymentMethod: payment } : {}), ...(branchId ? { branch_id: branchId } : {}) });
-      notify(t('requestSent'));
+      const res = await Requests.dispatch({ ...buildPayload(s), ...(payment ? { paymentMethod: payment } : {}), ...(branchId ? { branch_id: branchId } : {}) });
+      const made = (res && res.request) || {};
+      notify([t('requestSent'), [made.rq_num, patientName(s.patient)].filter(Boolean).join(' · ')].join('\n'));
       navigation.replace('Main', { screen: 'requests' });
     } catch (x) { setErr(friendlyError(x)); } finally { setBusy(false); }
   };
@@ -121,16 +124,17 @@ export default function NewRequestScreen({ navigation, route }) {
               <H>{t('pickDoctor')}</H>
               <View style={{ marginVertical: 10 }}><SearchBox value={qd} onChangeText={setQd} placeholder={t('req.doctorSearch')} /></View>
               <View>
-                {doctors.length === 0 ? <P muted>{t('noResults')}</P> : doctors.map((d) => <Toggle key={d.id} label={d.phone ? `${d.name}  ·  ${d.phone}` : d.name} on={s.doctor && s.doctor.id === d.id} onPress={() => setS((o) => ({ ...o, doctor: d }))} />)}
+                {doctors.length === 0 ? <P muted>{t('noResults')}</P> : doctors.map((d) => <Toggle key={d.id} label={[withCode(d.name, d), d.phone].filter(Boolean).join(' · ')} on={s.doctor && s.doctor.id === d.id} onPress={() => setS((o) => ({ ...o, doctor: d }))} />)}
               </View>
               {can('doctors.quickCreate') && <Button style={{ marginTop: 8 }} kind="tonal" icon="person-add" title={t('doc.newNoLogin')} onPress={() => setNewDoctor(true)} />}
+              {s.doctor && s.doctor.notes ? <P style={{ marginTop: 10 }}><Text style={{ fontWeight: '700' }}>{t('doctorProfileNotes')}: </Text>{s.doctor.notes}</P> : null}
             </Card>
           )}
           <Card>
             <H>{t('pickPatient')}</H>
             <View style={{ marginVertical: 10 }}><SearchBox value={q} onChangeText={setQ} placeholder={t('search')} /></View>
             {patients.length === 0 ? <P muted>{t('noResults')}</P> : patients.map((p) => (
-              <Toggle key={p.id} label={p.name} on={s.patient && s.patient.id === p.id} onPress={() => setS((o) => ({ ...o, patient: p }))} />
+              <Toggle key={p.id} label={withCode([patientName(p), patientOtherName(p)].filter(Boolean).join(' - '), p)} on={s.patient && s.patient.id === p.id} onPress={() => setS((o) => ({ ...o, patient: p }))} />
             ))}
           </Card>
           {branches.active.length > 1 && (
@@ -202,9 +206,13 @@ export default function NewRequestScreen({ navigation, route }) {
           <Card><H>{t('photography')}</H>{PHOTOGRAPHY.map((p) => <Toggle key={p.key} label={p.label} on={s.photography[p.key]} onPress={() => flip('photography', p.key)} />)}</Card>
           <Card><H>{t('delivery')}</H>{DELIVERY.map((p) => <Toggle key={p.key} label={p.label} on={s.delivery[p.key]} onPress={() => flip('delivery', p.key)} />)}</Card>
           <Card>
+            <H>{t('doctorNotes')}</H>
+            <View style={{ marginTop: 8 }}><Field label={t('doctorNotesHint')} value={s.notes} onChangeText={(v) => setS((o) => ({ ...o, notes: v.slice(0, 5000) }))} multiline autoCapitalize="sentences" /></View>
+          </Card>
+          <Card>
             <H>{t('summary')}</H>
-            <P style={{ marginTop: 6 }}>{t('patient')}: <Text style={{ fontWeight: '700' }}>{s.patient && s.patient.name}</Text></P>
-            {isAdmin && <P>{t('doctor')}: <Text style={{ fontWeight: '700' }}>{s.doctor && s.doctor.name}</Text></P>}
+            <P style={{ marginTop: 6 }}>{t('patient')}: <Text style={{ fontWeight: '700' }}>{withCode(patientName(s.patient), s.patient)}</Text></P>
+            {isAdmin && <P>{t('doctor')}: <Text style={{ fontWeight: '700' }}>{s.doctor && withCode(s.doctor.name, s.doctor)}</Text></P>}
             {branches.active.length > 1 && branchId ? <P>{t('branch.scan')}: <Text style={{ fontWeight: '700' }}>{branches.nameOf(branchId, lang)}</Text></P> : null}
             {payment ? <P>{t('req.payment')}: <Text style={{ fontWeight: '700' }}>{t('pay.' + payment)}</Text></P> : null}
             <P muted>{totalSelected(s)} ✓</P>

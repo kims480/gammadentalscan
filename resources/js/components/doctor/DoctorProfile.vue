@@ -41,6 +41,7 @@
                   {{ isActive ? "Active" : "Inactive" }}
                 </v-chip>
               </div>
+              <div v-if="doctor.code" class="body-2 font-weight-bold green--text text--darken-2" dir="ltr">{{ doctor.code }}</div>
               <div
                 v-if="doctor.name_ar"
                 class="subtitle-1 grey--text text--darken-1"
@@ -303,10 +304,11 @@
                 >
                   <template v-slot:item.name_en="{ item }">
                     <router-link :to="patientLink(item)">
-                      {{ item.name_en }}
+                      <span dir="auto">{{ patientName(item) }}</span>
                     </router-link>
-                    <div v-if="item.name_ar" class="caption grey--text" dir="auto">
-                      {{ item.name_ar }}
+                    <div class="caption grey--text">
+                      <span dir="ltr">{{ item.code }}</span>
+                      <span v-if="patientOtherName(item)"> &middot; {{ patientOtherName(item) }}</span>
                     </div>
                   </template>
                   <template v-slot:item.created_at="{ item }">
@@ -347,9 +349,9 @@
                   <template v-slot:item.patient_name="{ item }">
                     <router-link
                       v-if="item.patient_id"
-                      :to="patientLink({ id: item.patient_id, name_en: item.patient_name })"
+                      :to="patientLink({ id: item.patient_id, code: item.patient_code })"
                     >
-                      {{ item.patient_name || "Patient #" + item.patient_id }}
+                      {{ item.patient_name || item.patient_code }}
                     </router-link>
                     <span v-else>-</span>
                   </template>
@@ -431,6 +433,7 @@
 <script>
 import DoctorServices from "@/services/DoctorServices";
 import ServicesConst from "@/services/ServicesConst";
+import { patientName, patientOtherName, personKey, nameProfileTab } from "@/utils/people";
 import Edit from "@/pages/admin/doctors/edit";
 
 const STATUS_COLORS = {
@@ -539,6 +542,7 @@ export default {
     },
     overviewFields() {
       return [
+        { label: "Doctor ID", value: this.doctor.code },
         { label: "Name (English)", value: this.doctor.name },
         { label: "Name (Arabic)", value: this.doctor.name_ar },
         { label: "Email", value: this.user.email },
@@ -603,6 +607,8 @@ export default {
         .then(res => {
           this.profile = res.data;
           this.photoFailed = false;
+          const doc = this.profile.doctor;
+          nameProfileTab(this, doc, doc.name);
         })
         .catch(err => {
           const r = err && err.response;
@@ -662,14 +668,13 @@ export default {
     newRequest() {
       this.$router.push({
         path: "/admin/request/new",
-        query: { doctor: this.doctor.user_id }
+        query: { doctor: this.doctor.code || this.doctor.user_id }
       });
     },
+    patientName,
+    patientOtherName,
     patientLink(p) {
-      const slug = encodeURIComponent(
-        String(p.name_en || "patient").trim().replace(/\s+/g, "-")
-      );
-      return "/admin/patients/" + slug + "/" + p.id;
+      return { name: "admin-patients", params: { id: personKey(p) } };
     },
     statusColor(name) {
       return STATUS_COLORS[name] || "#9e9e9e";

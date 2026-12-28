@@ -15,11 +15,10 @@ import {
   toothKey,
   tmjValue,
   buildSummary,
-  initials,
-  splitName,
 } from "../newrequest/config";
+import { patientName, patientOtherName, requestLabel } from "@/utils/people";
 
-export { PURPOSES, TWO_D, TMJ_VIEWS, PHOTOGRAPHY, PRINTING, DELIVERY, QUADRANTS, toothKey, initials, splitName };
+export { PURPOSES, TWO_D, TMJ_VIEWS, PHOTOGRAPHY, PRINTING, DELIVERY, QUADRANTS, toothKey };
 
 /** Values arrive as booleans or as "true"/"false" strings (FormData). */
 export const isOn = (v) => {
@@ -168,6 +167,10 @@ export const buildPrintHtml = (req, state, extra) => {
   const groups = buildSummary(state).filter((g) => g.items.length);
   const patient = req.patient_details || {};
   const doctor = req.doctor_details || {};
+  const name = patientName(req.patient_details || req.patient);
+  const notes = (req.notes || []).length
+    ? "<h3>Notes</h3>" + req.notes.map((n) => '<p dir="auto" style="white-space:pre-wrap;margin:4px 0">' + esc(n.body) + "</p>").join("")
+    : "";
   const rows = (pairs) =>
     pairs
       .filter((p) => p[1])
@@ -196,7 +199,7 @@ export const buildPrintHtml = (req, state, extra) => {
       "</table>"
     : "";
   return (
-    '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(req.rqNum) + "</title><style>" +
+    '<!doctype html><html><head><meta charset="utf-8"><title>' + esc(requestLabel(req.rqNum, name)) + "</title><style>" +
     "body{font-family:Arial,Helvetica,sans-serif;color:#1b1b1b;margin:24px;font-size:13px}" +
     "h1{font-size:22px;margin:0 0 4px;color:#138012}h2{font-size:14px;margin:0 0 14px;color:#555;font-weight:normal}" +
     "h3{font-size:13px;margin:16px 0 6px;color:#138012;border-bottom:1px solid #c8e6c9;padding-bottom:3px}" +
@@ -206,16 +209,18 @@ export const buildPrintHtml = (req, state, extra) => {
     ".chart{max-width:640px;margin:6px 0 4px;page-break-inside:avoid;break-inside:avoid}" +
     "ul{margin:4px 0;padding-left:18px}.foot{margin-top:24px;color:#888;font-size:11px}" +
     "</style></head><body>" +
-    "<h1>Gamma Dental Scan - " + esc(req.rqNum) + "</h1>" +
+    "<h1>Gamma Dental Scan - " + esc(requestLabel(req.rqNum, name)) + "</h1>" +
     '<h2><span class="status">' + esc(meta.label) + "</span> &nbsp; Created " + esc(formatDateTime(req.created_at)) + "</h2>" +
     "<h3>Patient and doctor</h3><table>" +
     rows([
-      ["Patient", [patient.name_en, patient.name_ar].filter(Boolean).join(" / ") || (req.patient && req.patient.name)],
+      ["Patient", [name, patientOtherName(patient)].filter(Boolean).join(" / ")],
+      ["Patient ID", patient.code],
       ["Phone", patient.phone],
       ["Email", patient.email],
       ["Referring doctor", doctor.name || (req.doctor && req.doctor.name)],
+      ["Doctor ID", doctor.code],
     ]) +
-    "</table>" + groupsHtml + results + history +
+    "</table>" + notes + groupsHtml + results + history +
     '<div class="foot">Printed ' + esc(formatDateTime(new Date())) + (extra ? " - " + esc(extra) : "") + "</div>" +
     "</body></html>"
   );

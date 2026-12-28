@@ -47,7 +47,8 @@ const EN = {
   'patients.title': 'Patients', addPatient: 'Add patient', editPatient: 'Edit patient', nameEn: 'Name (English)', nameAr: 'Name (Arabic)', gender: 'Gender',
   male: 'Male', female: 'Female', dob: 'Date of birth (YYYY-MM-DD)', whatsapp: 'WhatsApp', documents: 'Documents', addDocument: 'Add document',
   takePhoto: 'Take photo', chooseImage: 'Choose image', chooseFile: 'Choose file', docType: 'Type', noDocuments: 'No documents yet',
-  deletePatient: 'Delete patient', referredBy: 'Referring doctor', uploading: 'Uploading…', uploaded: 'Document added',
+  deletePatient: 'Delete patient', needArabicName: 'Write the patient\'s name in Arabic letters. It is required.', noArabicName: 'Arabic name missing. Edit the patient to add it.',
+  doctorNotes: 'Doctor\'s notes', doctorNotesHint: 'Anything the scan team should know about this case', doctorProfileNotes: 'Notes kept on this doctor', referredBy: 'Referring doctor', uploading: 'Uploading…', uploaded: 'Document added',
   // doctors / users
   'doctors.title': 'Doctors', 'users.title': 'Users & access', active: 'Active', inactive: 'Inactive', roles: 'Roles', totalRequests: 'Total requests',
   // notifications
@@ -98,7 +99,8 @@ const AR = {
   'patients.title': 'المرضى', addPatient: 'إضافة مريض', editPatient: 'تعديل المريض', nameEn: 'الاسم (إنجليزي)', nameAr: 'الاسم (عربي)', gender: 'الجنس',
   male: 'ذكر', female: 'أنثى', dob: 'تاريخ الميلاد (YYYY-MM-DD)', whatsapp: 'واتساب', documents: 'المستندات', addDocument: 'إضافة مستند',
   takePhoto: 'التقاط صورة', chooseImage: 'اختيار صورة', chooseFile: 'اختيار ملف', docType: 'النوع', noDocuments: 'لا توجد مستندات بعد',
-  deletePatient: 'حذف المريض', referredBy: 'الطبيب المُحيل', uploading: 'جارٍ الرفع…', uploaded: 'تمت إضافة المستند',
+  deletePatient: 'حذف المريض', needArabicName: 'اكتب اسم المريض بحروف عربية، فهو مطلوب.', noArabicName: 'الاسم بالعربية غير مسجل. عدّل بيانات المريض لإضافته.',
+  doctorNotes: 'ملاحظات الطبيب', doctorNotesHint: 'أي شيء يجب أن يعرفه فريق الأشعة عن هذه الحالة', doctorProfileNotes: 'ملاحظات محفوظة عن الطبيب', referredBy: 'الطبيب المُحيل', uploading: 'جارٍ الرفع…', uploaded: 'تمت إضافة المستند',
   'doctors.title': 'الأطباء', 'users.title': 'المستخدمون والصلاحيات', active: 'نشط', inactive: 'غير نشط', roles: 'الأدوار', totalRequests: 'إجمالي الطلبات',
   'notifications.title': 'الإشعارات', markAllRead: 'تحديد الكل كمقروء', deleteRead: 'حذف المقروءة', noNotifications: 'لا توجد إشعارات جديدة',
   'profile.title': 'ملفي الشخصي', changePassword: 'تغيير كلمة المرور', currentPassword: 'كلمة المرور الحالية', newPassword: 'كلمة المرور الجديدة',

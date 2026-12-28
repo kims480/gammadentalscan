@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Patient;
+use App\Models\RequestNote;
 use App\Models\ScanRequests;
 use App\Models\ScanResults;
 use App\Models\ScanStatus;
 use App\Models\User;
+use App\Support\PatientName;
+use App\Support\PublicCode;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -33,13 +36,13 @@ class ScanRequestsController extends Controller
         // $scanRequest = ScanRequests::get();
         if ($request->user()->hasRole('SUPER_ADMIN') || $request->user()->hasRole('DEVELOPER') || $request->user()->hasRole('ADMIN')) {
             $scanRequest = ScanRequests::with(['user' => function ($q) {
-                $q->select('id', 'name');
+                $q->select('id', 'name')->with('doctorProfile:id,user_id');
             }, 'patient' => function ($q) {
                 $q->select('id', 'name_ar', 'name_en');
             }])->orderBy('id', 'desc')->get();
         } elseif ($request->user()->hasRole('DOCTOR')) {
             $scanRequest = ScanRequests::with(['user' => function ($q) {
-                $q->select('id', 'name');
+                $q->select('id', 'name')->with('doctorProfile:id,user_id');
             }, 'patient' => function ($q) {
                 $q->select('id', 'name_ar', 'name_en');
             }])->where('refered_by', Auth::user()->id)->orderBy('id', 'desc')->get();
@@ -97,7 +100,7 @@ class ScanRequestsController extends Controller
         ];
         $relations = [
             'user' => function ($q) {
-                $q->select('id', 'name', 'email', 'phone');
+                $q->select('id', 'name', 'email', 'phone')->with('doctorProfile:id,user_id');
             },
             'patient' => function ($q) {
                 $q->select('id', 'name_en', 'name_ar', 'telephone', 'whatsapp', 'email');
@@ -153,6 +156,8 @@ class ScanRequestsController extends Controller
                 'requiredPhoto' => $value['report_type'],
                 'patient_details' => $value->patient ? [
                     'id' => $value->patient->id,
+                    'code' => $value->patient->code,
+                    'display_name' => $value->patient->display_name,
                     'name_en' => $value->patient->name_en,
                     'name_ar' => $value->patient->name_ar,
                     'phone' => $value->patient->telephone ?: $value->patient->whatsapp,
@@ -160,10 +165,13 @@ class ScanRequestsController extends Controller
                 ] : null,
                 'doctor_details' => $value->user ? [
                     'id' => $value->user->id,
+                    'code' => optional($value->user->doctorProfile)->code,
                     'name' => $value->user->name,
                     'phone' => $value->user->phone,
                     'email' => $value->user->email,
                 ] : null,
+                // the notes everyone on this request may read (staff-only notes stay in the extras)
+                'notes' => $this->requestNotes($value),
                 'history' => $this->requestHistory($value),
                 'results' => $this->requestResults($value['id']),
             ];
@@ -185,6 +193,18 @@ class ScanRequestsController extends Controller
             ],
             HttpFoundationResponse::HTTP_ACCEPTED
         );
+    }
+
+    private function requestNotes($scanRequest)
+    {
+        $made = \Carbon\Carbon::parse($scanRequest['created_at']);
+        return RequestNote::where('scan_request_id', $scanRequest['id'])->where('is_internal', false)
+            ->with('author:id,name')->orderBy('created_at')->orderBy('id')->get()
+            ->map(function ($n) use ($made) {
+                // written on the request form itself, not added afterwards
+                $withRequest = (int) $n->status_id === 1 && $n->created_at && abs($made->diffInSeconds($n->created_at)) <= 5;
+                return ['id' => $n->id, 'body' => $n->body, 'with_request' => $withRequest, 'by' => optional($n->author)->name, 'at' => optional($n->created_at)->toIso8601String()];
+            })->values();
     }
 
     /**
@@ -253,8 +273,64 @@ class ScanRequestsController extends Controller
         return $r->storage === 'clinic' ? 'at_clinic' : null;
     }
 
+    /** The newest copy-to-cloud job of each file (else its upload job), with live progress, for the file list chips. */
+    private function transfersOf($requestId, array $storages = []): array
+    {
+        // transfer details are for staff; doctors only see their result files
+        $u = \App\Branches\BranchContext::user();
+        if (!$u || !$u->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN', 'RADIOLOGIST'])) return [[], []];
+        if (!\Illuminate\Support\Facades\Schema::hasTable('upload_jobs')) return [[], []];
+        \App\Services\UploadJobs::reapStale();
+        $jobs = \App\Models\UploadJob::withoutGlobalScopes()->where('scan_request_id', $requestId)->whereNotNull('scan_result_id')->orderBy('id')->get();
+        $beats = \App\Services\UploadJobs::beats($jobs->pluck('id')->all());
+        $out = [];
+        $copies = [];
+        $keep = array_flip(['id', 'kind', 'destination', 'status', 'percent', 'last_error', 'attempts', 'origin', 'this_server']);
+        foreach ($jobs as $j) {
+            $v = \App\Services\UploadJobs::view($j, $beats[$j->id] ?? null);
+            if (\App\Services\UploadJobs::isCopy($j, $storages[$j->scan_result_id] ?? '')) {
+                // a "Copy to Google Drive" of this file: shown on its own, the newest one wins
+                $copies[$j->scan_result_id] = array_intersect_key($v, $keep);
+                continue;
+            }
+            $cur = $out[$j->scan_result_id] ?? null;
+            // a push job outranks the browser upload that created the file
+            if (!$cur || $j->kind === 'push' || $cur['kind'] !== 'push') {
+                $out[$j->scan_result_id] = array_intersect_key($v, $keep);
+            }
+        }
+        return [$out, $copies];
+    }
+
+    /**
+     * Where a file is stored, in the order a person reads it: the place it was saved to first, then every other place that
+     * holds it (the clinic PC's own copy, copies made on Google Drive). Plain labels, no internal paths.
+     */
+    private function locationsOf($r, array $copies, bool $clinicHolds): array
+    {
+        $names = ['gdrive' => 'Google Drive', 'server' => 'Hosting server', 's3' => 'Amazon S3', 'onprem' => 'On-premises server', 'clinic' => 'Clinic file server'];
+        $storage = $r->storage ?: 'gdrive';
+        $out = [['type' => $storage, 'label' => $names[$storage] ?? $storage, 'primary' => true, 'copy' => false, 'id' => null, 'link' => $storage === 'gdrive' ? 'https://drive.google.com/file/d/' . $r->file_id . '/view' : null]];
+        if ($clinicHolds && $storage !== 'clinic') {
+            $out[] = ['type' => 'clinic', 'label' => $names['clinic'], 'primary' => false, 'copy' => false, 'id' => null, 'link' => null];
+        }
+        foreach ($copies as $c) {
+            $out[] = ['type' => $c['storage'], 'label' => $c['label'], 'primary' => false, 'copy' => true, 'id' => $c['id'], 'link' => $c['link']];
+        }
+        return $out;
+    }
+
     private function requestResults($requestId)
     {
+        $storages = ScanResults::withTrashed()->where('request_id', $requestId)->pluck('storage', 'id')->all();
+        [$transfers, $copyJobs] = $this->transfersOf($requestId, $storages);
+        $copyRows = [];
+        if (\Illuminate\Support\Facades\Schema::hasTable('file_copies')) {
+            foreach (\App\Models\FileCopy::whereIn('scan_result_id', array_keys($storages))->orderBy('id')->get() as $c) {
+                $copyRows[$c->scan_result_id][] = $c->view();
+            }
+        }
+        $folder = \App\Services\ScanFileStorage::requestFolder((int) $requestId);
         return ScanResults::where('request_id', $requestId)
             ->with([
                 'scanCateg' => function ($q) {
@@ -263,7 +339,11 @@ class ScanRequestsController extends Controller
                 'users' => function ($q) {
                     $q->select('id', 'name');
                 },
-            ])->orderBy('id', 'desc')->get()->map(function ($r) {
+            ])->orderBy('id', 'desc')->get()->map(function ($r) use ($transfers, $copyJobs, $copyRows, $folder) {
+                $copies = $copyRows[$r->id] ?? [];
+                $clinicHolds = (bool) ($r->clinic_key && \App\Sync\ClinicFiles::isClinic());
+                $storage = $r->storage ?: 'gdrive';
+                $download = $r->download_link;
                 return [
                     'id' => $r->id,
                     'file_id' => $r->file_id,
@@ -282,6 +362,17 @@ class ScanRequestsController extends Controller
                     'clinic_state' => $this->clinicState($r),
                     'push_to_cloud' => (bool) $r->push_to_cloud,
                     'push_error' => $r->push_error,
+                    'push_target' => $r->push_target,
+                    'transfer' => $transfers[$r->id] ?? null,
+                    // where the file is kept (badges) and the extra copies made from the browser
+                    'locations' => $this->locationsOf($r, $copies, $clinicHolds),
+                    'folder_path' => $folder,
+                    'copies' => $copies,
+                    'copy_job' => $copyJobs[$r->id] ?? null,
+                    // this browser can read the stored file from this server's addresses: the Copy to Google Drive button
+                    'can_copy_to_drive' => $storage !== 'gdrive' && !array_filter($copies, function ($c) {
+                        return $c['storage'] === 'gdrive';
+                    }) && ($clinicHolds || ($storage !== 'clinic' && $r->s3_key && $download)),
                 ];
             })->values();
     }
@@ -351,13 +442,14 @@ class ScanRequestsController extends Controller
                 [
                     'id' => $scanRequests->id,
                     'rqNum' => $scanRequests->rq_num,
+                    'patient' => $scanRequests->patient_name,
                     'status' => $scanRequests->status
                 ],
                 'status' => $scanStatus,
                 'success' => true,
                 //  'patient_name'=>$scanRequest['patient']->name_en
                 //  'kk'=>$scanRequest
-                'message' => 'Request (' . $scanRequests->rq_num . ') status is ' . $request['status'] . ' now.'
+                'message' => 'Request (' . PatientName::withRequest($scanRequests->rq_num, optional($scanRequests->patient)->display_name) . ') status is ' . $request['status'] . ' now.'
             ],
             HttpFoundationResponse::HTTP_ACCEPTED
         );
@@ -385,7 +477,7 @@ class ScanRequestsController extends Controller
         if ($request->user()->hasRole('SUPER_ADMIN') || $request->user()->hasRole('DEVELOPER') || $request->user()->hasRole('ADMIN')) {
             $scanRequest = ScanRequests::whereId($id)->with([
                 'user' => function ($q) {
-                    $q->select('id', 'name');
+                    $q->select('id', 'name')->with('doctorProfile:id,user_id');
                 },
                 'patient' => function ($q) {
                     $q->select('id', 'name_en', 'name_ar');
@@ -517,14 +609,19 @@ class ScanRequestsController extends Controller
 
             ], HttpFoundationResponse::HTTP_FORBIDDEN);
         }
-        $Patients = collect($patient);
-        $patientList = $Patients->transform(function ($value, $key) {
-            return ['id' => $value['id'], 'name' => $value['name_en'] . ' : ' . $value['name_ar']];
+        $patientList = $patient->toBase()->map(function ($value, $key) {
+            return $this->pickerRow($value);
         });
         $patient = $patient->keyBy('id');
         $patient = $patient->all();
         return response()->json(['list' => $patientList, 'patients' => array_values($patient)], 201);
     }
+    /** One patient of a picker: `name` is what people read and search, Arabic first. */
+    private function pickerRow(Patient $p): array
+    {
+        return ['id' => $p->id, 'code' => $p->code, 'name' => $p->label(), 'name_ar' => $p->name_ar, 'name_en' => $p->name_en];
+    }
+
     /**
      * Display a listing of the resource.
      *
@@ -538,10 +635,11 @@ class ScanRequestsController extends Controller
         if ($request->user()->hasRole('SUPER_ADMIN') || $request->user()->hasRole('DEVELOPER') || $request->user()->hasRole('ADMIN')) {
             $patient = Patient::select('id', 'name_en', 'name_ar')->get();
             $doctor = User::role('DOCTOR')->select('users.id', 'users.name', 'users.phone')->orderBy('users.name')->get();
-            $doctors = collect($doctor);
-            $doctorList = $doctors->transform(function ($value, $key) {
-                // phone lets the New Request picker search by number too
-                return ['id' => $value['id'], 'name' => $value['name'], 'phone' => $value['phone']];
+            $doctor->load('doctorProfile');
+            $doctorList = $doctor->toBase()->map(function ($value) {
+                $profile = $value->doctorProfile ?: PublicCode::ensureDoctor($value);
+                // phone lets the New Request picker search by number too; notes are shown to staff once the doctor is picked
+                return ['id' => $value['id'], 'code' => $profile->code, 'name' => $value['name'], 'name_ar' => $profile->name_ar, 'phone' => $value['phone'], 'notes' => $profile->notes];
             });
         } elseif ($request->user()->hasRole('DOCTOR')) {
             $patient = Patient::select('id', 'name_en', 'name_ar')->where('refered_by', Auth::user()->id)->get();
@@ -551,9 +649,8 @@ class ScanRequestsController extends Controller
                 'message' => 'You are not authorized to access'
             ], HttpFoundationResponse::HTTP_FORBIDDEN);
         }
-        $Patients = collect($patient);
-        $patientList = $Patients->transform(function ($value, $key) {
-            return ['id' => $value['id'], 'name' => $value['name_en'] . ' : ' . $value['name_ar']];
+        $patientList = $patient->toBase()->map(function ($value, $key) {
+            return $this->pickerRow($value);
         });
         // $patient = $patient->keyBy('id');
         // $patient = $patient->all();
@@ -577,15 +674,24 @@ class ScanRequestsController extends Controller
             ], HttpFoundationResponse::HTTP_UNPROCESSABLE_ENTITY);
         }
 
+        // the ID itself (PNT-...); a number from before the change is nobody
+        if (!is_string($patientId) || !Patient::whereKey($patientId)->exists()) {
+            return response()->json(['success' => false, 'message' => 'That patient was not found. Please choose the patient again.'], HttpFoundationResponse::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
         // The branch that will do the scan: chosen on the form, else the staff member's own, else the main branch.
         $branchId = (int) $request->input('branch_id') ?: null;
         if ($branchId && !\App\Models\Branch::where('active', true)->whereKey($branchId)->exists()) {
             return response()->json(['success' => false, 'message' => 'That branch is not available.'], HttpFoundationResponse::HTTP_UNPROCESSABLE_ENTITY);
         }
+        $notes = trim((string) $request->input('notes'));
+        if (mb_strlen($notes) > 5000) {
+            return response()->json(['success' => false, 'message' => "The doctor's notes are too long (5000 characters at most)."], HttpFoundationResponse::HTTP_UNPROCESSABLE_ENTITY);
+        }
         $scanRequest = new ScanRequests([
             // return    response()->json([
             'refered_by' => $request->doctor ? intval($request->doctor['id']) : Auth::user()->id,
-            'patient_id' => intval($patientId),
+            'patient_id' => $patientId,
             'purpose' => $request->purposesFinal,
             'two_d_imaging' => $request->twoDImaging,
             'three_d_printing' => $request->ThreeDPrinting,
@@ -599,7 +705,12 @@ class ScanRequestsController extends Controller
             'payment_method' => array_key_exists((string) $request->paymentMethod, ScanRequests::PAYMENT_METHODS) ? $request->paymentMethod : null,
         ]);
         if ($branchId) $scanRequest->branch_id = $branchId;
-        $scanRequest->save();
+        \Illuminate\Support\Facades\DB::transaction(function () use ($scanRequest, $notes, $request) {
+            $scanRequest->save();
+            if ($notes !== '') {
+                RequestNote::create(['scan_request_id' => $scanRequest->id, 'user_id' => $request->user()->id, 'status_id' => 1, 'body' => $notes, 'is_internal' => false]);
+            }
+        });
         if ($scanRequest)
             \App\Services\ScanRequestNotifier::newRequest($scanRequest, $request->user());
         // "Calculate price" ticked on the form: freeze the price (always computed here, never taken from the browser)
@@ -607,7 +718,10 @@ class ScanRequestsController extends Controller
             \App\Services\Pricing::save($scanRequest->fresh(), $request->user());
         }
         if ($scanRequest)
-            return response()->json(['Message' => 'Request Dispatched Successfully'], HttpFoundationResponse::HTTP_CREATED);
+            return response()->json([
+                'Message' => 'Request ' . PatientName::withRequest($scanRequest->rq_num, optional($scanRequest->patient)->display_name) . ' Dispatched Successfully',
+                'request' => ['id' => $scanRequest->id, 'rq_num' => $scanRequest->rq_num, 'patient' => $scanRequest->patient_name],
+            ], HttpFoundationResponse::HTTP_CREATED);
 
         return response()->json(['Message' => 'Error Creating Request'], HttpFoundationResponse::HTTP_CREATED);
         // if(!$request->user()->hasRole('SUPER_ADMIN'))

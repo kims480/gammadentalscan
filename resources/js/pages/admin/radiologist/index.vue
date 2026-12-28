@@ -24,6 +24,7 @@
             <div class="flex-grow-1">
               <div class="rad-name">{{ patientName }}</div>
               <div class="gds-caption">
+                <template v-if="cs.patient && cs.patient.code">{{ cs.patient.code }} &middot; </template>
                 <template v-if="cs.patient && cs.patient.age">{{ cs.patient.age }} y &middot; </template>
                 <template v-if="cs.patient && cs.patient.gender && cs.patient.gender !== 'NA'">{{ cs.patient.gender }} &middot; </template>
                 <template v-if="cs.patient && cs.patient.telephone">{{ cs.patient.telephone }} &middot; </template>
@@ -52,7 +53,7 @@
             <div class="d-flex align-center mb-2">
               <v-icon color="green darken-2" class="mr-2">mdi-clipboard-text-outline</v-icon>
               <div class="gds-h2">Scan requirements</div>
-              <span class="gds-caption ml-3">Request {{ cs.request.rqNum }}</span>
+              <span class="gds-caption ml-3">Request {{ cs.request.rqNum }} &middot; <span dir="auto">{{ patientName }}</span></span>
             </div>
 
             <div v-if="!totalServices" class="gds-caption">No services were recorded for this request.</div>
@@ -227,7 +228,7 @@ export default {
     },
     patientName() {
       const p = this.cs.patient;
-      return (p && (p.name_en || p.name_ar)) || (this.board.current && this.board.current.name) || "";
+      return (p && p.display_name) || (this.board.current && this.board.current.name) || "";
     },
     state() {
       return buildState(this.cs.request || {});

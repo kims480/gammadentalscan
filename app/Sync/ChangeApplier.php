@@ -2,6 +2,7 @@
 
 namespace App\Sync;
 
+use App\Support\PublicCode;
 use Illuminate\Support\Facades\DB;
 
 /** Applies exported changes to a database. While it writes, @sync_apply silences the triggers (no echo back). */
@@ -111,6 +112,9 @@ class ChangeApplier
             if ($tbl === 'queue_tokens') {
                 $data = $this->freeTokenNumber($data, $c['uuid']);
             }
+            if (isset(PublicCode::PREFIX[$tbl])) {
+                $data = $this->settleId($tbl, $data, $c['uuid']);
+            }
             if ($q->exists()) {
                 if ($this->direction === 'push') {
                     // the online server owns where a pushed file lives
@@ -122,6 +126,11 @@ class ChangeApplier
             }
             if ($roles !== null) {
                 $this->syncRoles($c['uuid'], $roles);
+            }
+            if (isset($this->newIds[$c['uuid']])) {
+                // the sender must hear that its ID was changed
+                $this->db->table('sync_changes')->insert(['tbl' => $tbl, 'uuid' => $c['uuid'], 'op' => 'upsert']);
+                unset($this->newIds[$c['uuid']]);
             }
             if (isset($this->renumbered[$c['uuid']])) {
                 $this->logged(function () use ($c) {
@@ -159,6 +168,33 @@ class ChangeApplier
     }
 
     private $renumbered = [];
+    private $newIds = [];
+
+    /**
+     * PNT-/DCTR- IDs while two sides are apart. The online server decides: a new person arriving there with an ID that
+     * is already somebody else's gets the next free one, and the clinic hears of it. On the clinic the online ID always
+     * wins; a local person holding the same ID moves to the next free one. Requests and the rest follow (ON UPDATE CASCADE).
+     */
+    private function settleId(string $tbl, array $data, string $uuid): array
+    {
+        $id = PublicCode::tableOf($data['id'] ?? null) === $tbl ? $data['id'] : null;
+        unset($data['id']);
+        $mine = $this->db->table($tbl)->where('uuid', $uuid)->value('id');
+        $clash = $id ? $this->db->table($tbl)->where('id', $id)->where('uuid', '!=', $uuid)->exists() : false;
+        if ($this->direction === 'push') {
+            if ($mine) return $data; // the online ID stays
+            if (!$id || $clash) {
+                $id = PublicCode::next($tbl, $this->db->getName());
+                $this->newIds[$uuid] = true;
+            }
+            return ['id' => $id] + $data;
+        }
+        if (!$id) return $mine ? $data : ['id' => PublicCode::next($tbl, $this->db->getName())] + $data;
+        if ($clash) {
+            $this->db->table($tbl)->where('id', $id)->update(['id' => PublicCode::next($tbl, $this->db->getName())]);
+        }
+        return ['id' => $id] + $data;
+    }
 
     /** Run a write with the change-log triggers switched back on. */
     private function logged(callable $fn): void

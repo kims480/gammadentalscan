@@ -64,7 +64,7 @@
 
 <script>
 import { buildMenu, resolveActive } from "@/layouts/menuConfig";
-import { tabsState, closeTabs, reloadTab } from "@/layouts/nav/tabs";
+import { tabsState, titleOf, closeTabs, reloadTab } from "@/layouts/nav/tabs";
 
 // pages that show one record: the tab names the record
 const DETAIL = {
@@ -73,10 +73,9 @@ const DETAIL = {
   "doctor-request-show": (p) => "Case " + p.rqNum,
   "edit-user": (p) => p.name,
   "admin-users-name": (p) => p.name,
-  "admin-doctors-name": (p) => p.name,
-  "edit-patient": (p) => p.name,
-  "admin-patients": (p) => p.name,
-  "doctor-edit-patient": (p) => p.name,
+  "admin-doctors-name": (p) => p.id,
+  "admin-patients": (p) => p.id,
+  "doctor-edit-patient": (p) => p.id,
 };
 const readable = (text) => {
   let out = String(text || "");
@@ -85,7 +84,7 @@ const readable = (text) => {
   } catch (e) {
     /* keep it as written */
   }
-  return out.replace(/[-_]+/g, " ");
+  return /^(PNT|DCTR)-|RQ-/.test(out) ? out : out.replace(/[-_]+/g, " ");
 };
 
 export default {
@@ -129,6 +128,7 @@ export default {
     describe(route) {
       const { leaf } = resolveActive(this.menu, route, this.$router);
       const icon = (leaf && leaf.icon) || "mdi-file-outline";
+      if (titleOf(route)) return { icon, title: titleOf(route) };
       if (DETAIL[route.name]) return { icon, title: readable(DETAIL[route.name](route.params)) };
       if (leaf) return { icon, title: this.$te(leaf.label) ? this.$t(leaf.label) : leaf.label };
       const last = readable(route.path.split("/").filter(Boolean).pop() || this.$t("nav.ui.home"));

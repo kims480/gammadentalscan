@@ -4,13 +4,14 @@
       <v-icon left :color="target.color">{{ target.icon }}</v-icon>
       Upload results to {{ target.name }}
       <v-spacer></v-spacer>
-      <v-chip small label color="green darken-2" text-color="white">
-        <v-icon left x-small>mdi-cloud-check-outline</v-icon>
-        Connected
+      <v-chip small label :color="netChip.color" text-color="white">
+        <v-icon left x-small>{{ netChip.icon }}</v-icon>
+        {{ netChip.text }}
       </v-chip>
     </v-card-title>
     <v-divider></v-divider>
     <v-card-text>
+      <upload-destinations :disabled="busy" class="mb-1" />
       <v-checkbox
         v-model="dicom"
         dense
@@ -19,6 +20,9 @@
         class="mt-0 mb-3"
         label="These are DICOM images (.dcm) - open them in the viewer"
       ></v-checkbox>
+      <v-alert v-if="dicom" type="info" text dense class="mb-3 caption">
+        DICOM images are saved to the default storage of this server{{ dest.clinic ? " (the clinic file server)" : "" }} and read by the viewer from there.
+      </v-alert>
       <v-select
         v-if="!dicom"
         v-model="categ"
@@ -42,16 +46,6 @@
         color="green"
         class="mb-3"
       ></v-text-field>
-      <v-switch
-        v-if="clinicMode"
-        v-model="pushToCloud"
-        dense
-        inset
-        hide-details
-        color="green"
-        class="mt-0 mb-3"
-        :label="'Also push to the cloud' + (cloudTarget ? ' (' + cloudTarget + ')' : '') + ' when online'"
-      ></v-switch>
       <v-file-input
         v-model="files"
         color="light-green accent-4"
@@ -67,14 +61,16 @@
         :show-size="1000"
       ></v-file-input>
 
-      <div v-if="busy || progressText" class="mb-3">
+      <div v-if="dicomBusy" class="mb-3">
         <v-progress-linear :value="percent" color="light-green darken-4" height="10" striped rounded></v-progress-linear>
         <div class="caption mt-1">{{ progressText }}</div>
       </div>
+
+      <upload-items v-if="items.length" :items="items" :busy="busy" />
       <v-alert v-if="error" type="error" text dense class="mb-3">{{ error }}</v-alert>
 
       <div class="d-flex justify-end">
-        <v-btn depressed color="green darken-2" dark :loading="busy" :disabled="!files || !files.length" @click="upload">
+        <v-btn depressed color="green darken-2" dark :loading="busy" :disabled="!files || !files.length || !!blocked" data-test="upload-btn" @click="upload">
           Upload <v-icon right>mdi-cloud-upload</v-icon>
         </v-btn>
       </div>
@@ -83,52 +79,79 @@
 </template>
 
 <script>
-// Direct upload with signed URLs (Amazon S3, hosting server or clinic file server): the website only signs the
-// request and later records the file.
+// Direct upload with signed URLs (Amazon S3, hosting server, clinic file server): the website only signs the
+// request and later records the file. Every file is its own transfer in the Upload monitor, saved as soon as it
+// has arrived, and a failed one keeps a Retry button (never a silent 0%).
 import ServicesConst from "@/services/ServicesConst";
+import UploadDestinations from "@/components/uploads/UploadDestinations.vue";
+import UploadItems from "@/components/uploads/UploadItems.vue";
+import { dest, DESTINATIONS, Uploads, apiStorage, apiMessage, isNetworkError, sendFile, putFile } from "@/services/uploads";
+import { createTask, enqueue } from "@/services/uploadManager";
 
 export default {
   name: "DirectUploader",
+  components: { UploadDestinations, UploadItems },
   props: {
     id: { type: [Number, String], required: true },
     storage: { type: String, required: true },
   },
-  computed: {
-    target() {
-      const map = {
-        s3: { name: "Amazon S3", icon: "mdi-aws", color: "orange darken-3" },
-        server: { name: "the hosting server", icon: "mdi-server", color: "blue darken-3" },
-        onprem: { name: "the clinic file server", icon: "mdi-nas", color: "teal darken-3" },
-      };
-      return map[this.storage] || map.s3;
-    },
-  },
   data() {
     return {
+      dest,
       categ: { categ_name: "General", id: 1 },
       categs: [],
       comment: "",
       dicom: false,
       files: [],
-      clinicMode: false,
-      pushToCloud: false,
-      cloudTarget: "",
       busy: false,
+      dicomBusy: false,
       percent: 0,
       progressText: "",
       error: "",
+      items: [],
     };
   },
+  computed: {
+    activeCount() {
+      return this.items.filter((t) => ["queued", "uploading", "waiting", "saving"].includes(t.state)).length;
+    },
+    // the monitor jobs this box is showing itself (so the request page does not list them a second time)
+    jobIds() {
+      return this.items.map((i) => (i.job ? i.job.id : 0)).filter(Boolean);
+    },
+    // the storage name the API wants: what the person chose in "Save to", else what the page was opened with
+    apiStore() {
+      return this.dicom ? this.storage : apiStorage(dest.saveTo) || this.storage;
+    },
+    target() {
+      const many = dest.clinic || this.dicom ? [] : dest.saveMany.filter((v) => v !== "gdrive");
+      if (many.length > 1) return { name: many.map((v) => (DESTINATIONS[v] || { label: v }).label).join(" + "), icon: "mdi-cloud-upload", color: "green darken-2" };
+      const d = DESTINATIONS[this.dicom ? (dest.clinic ? "clinic" : this.storage) : dest.saveTo || (this.storage === "server" && dest.clinic ? "clinic" : this.storage)] || DESTINATIONS.s3;
+      return { name: d.label, icon: d.icon, color: d.color };
+    },
+    netChip() {
+      if (!dest.online) return dest.clinic ? { color: "orange darken-2", icon: "mdi-wifi-off", text: "Offline - saving at the clinic" } : { color: "red darken-1", icon: "mdi-wifi-off", text: "Offline" };
+      return { color: "green darken-2", icon: "mdi-cloud-check-outline", text: "Connected" };
+    },
+    blocked() {
+      // from the online address nothing can be sent without the internet; the branch PC address still can
+      if (!dest.clinic && !dest.online) return "You are offline, so files cannot be uploaded from this page.";
+      return "";
+    },
+  },
+  watch: {
+    jobIds(ids) {
+      this.$emit("tracking", ids);
+    },
+    // the box is free again once every file of the batch has finished, failed or been stopped
+    activeCount(n) {
+      if (!n && this.busy && !this.dicomBusy) this.busy = false;
+    },
+  },
+  beforeDestroy() {
+    this.$emit("tracking", []);
+  },
   created() {
-    // Ph3: on the clinic PC the files stay on its own file server; this switch also sends them online later
-    ServicesConst.myApiClient
-      .get("clinic-files/mode")
-      .then((res) => {
-        this.clinicMode = !!res.data.clinic;
-        this.pushToCloud = !!res.data.push_default;
-        this.cloudTarget = res.data.target === "gdrive" ? "Google Drive" : "online storage";
-      })
-      .catch(() => {});
     this.$store
       .dispatch("scanResult/getScanCategs")
       .then((res) => {
@@ -142,32 +165,14 @@ export default {
   },
   methods: {
     message(e, fallback) {
-      return (e && e.response && e.response.data && (e.response.data.message || e.response.data.error)) || fallback;
+      return apiMessage(e, fallback);
     },
-    // target: {url, chunked, content_type}. The hosting and clinic servers take the file in 5 MB pieces.
-    async send(target, file, type, onProgress) {
-      if (!target.chunked) return this.put(target.url, file, type, onProgress);
-      const step = 5 * 1024 * 1024;
-      let offset = 0;
-      do {
-        const piece = file.slice(offset, offset + step);
-        const url = target.url + "&offset=" + offset + "&total=" + file.size;
-        await this.put(url, piece, "application/octet-stream", (loaded) => onProgress(offset + loaded));
-        offset += piece.size;
-      } while (offset < file.size);
-      return null;
+    // The transfer itself lives in services/uploads.js (the Upload monitor's Retry uses the same code)
+    send(target, file, type, onProgress, it) {
+      return sendFile(target, file, type, onProgress, it, this.target.name);
     },
-    put(url, file, type, onProgress) {
-      return new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open("PUT", url);
-        xhr.setRequestHeader("Content-Type", type);
-        xhr.upload.onprogress = (ev) => ev.lengthComputable && onProgress(ev.loaded);
-        xhr.onload = () => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(new Error("Upload rejected (" + xhr.status + ")")));
-        xhr.onerror = () =>
-          reject(new Error("Could not reach " + this.target.name + ". Check it is online and allows this website (CORS)."));
-        xhr.send(file);
-      });
+    put(url, file, type, onProgress, it) {
+      return putFile(url, file, type, onProgress, it, this.target.name);
     },
     // DICOM: upload every file to storage, then let the server read the headers and index the study for OHIF.
     async uploadDicom(list) {
@@ -218,65 +223,75 @@ export default {
     },
     async upload() {
       const list = Array.from(this.files || []);
-      if (!list.length) return;
+      if (!list.length || this.blocked) return;
+      this.error = "";
       if (this.dicom) {
-        this.busy = true;
-        this.error = "";
+        this.busy = this.dicomBusy = true;
         this.percent = 0;
         this.progressText = "Preparing...";
         try {
           await this.uploadDicom(list);
         } catch (e) {
-          this.error = this.message(e, "The DICOM upload failed.");
+          this.error = isNetworkError(e) || (e && e.network) ? "Lost the connection. Check the network and upload again." : this.message(e, "The DICOM upload failed.");
           this.progressText = "";
         } finally {
-          this.busy = false;
+          this.busy = this.dicomBusy = false;
         }
         return;
       }
       this.busy = true;
-      this.error = "";
-      this.percent = 0;
-      this.progressText = "Preparing...";
-      try {
-        const { data } = await ServicesConst.myApiClient.post("results/upload/presign", {
-          request_id: this.id,
-          files: list.map((f) => ({ name: f.name, type: f.type || "application/octet-stream" })),
-        });
-        const total = list.reduce((n, f) => n + f.size, 0) || 1;
-        let done = 0;
-        const saved = [];
-        for (let i = 0; i < list.length; i++) {
-          const f = list[i];
-          const target = data.files[i];
-          this.progressText = "Uploading " + (i + 1) + " of " + list.length + ": " + f.name;
-          await this.send(target, f, target.content_type, (loaded) => {
-            this.percent = Math.round(((done + loaded) / total) * 100);
-          });
-          done += f.size;
-          saved.push({ key: target.key, name: f.name });
+      const destination = dest.saveTo || (dest.clinic ? "clinic" : this.storage);
+      // every ticked place except Google Drive (that has its own box); a branch PC saves on itself and copies later
+      const ticked = dest.clinic ? [] : dest.saveMany.filter((v) => v !== "gdrive");
+      const places = ticked.length ? ticked : [destination];
+      const copy = dest.clinic ? dest.copyTo : undefined;
+      const tasks = [];
+      const problems = [];
+      for (const place of places) {
+        let jobs = [];
+        try {
+          jobs = await Uploads.create(this.id, place, list);
+        } catch (e) {
+          problems.push((DESTINATIONS[place] || { label: place }).label + ": " + (isNetworkError(e) ? "cannot reach the server" : this.message(e, "could not start the upload")));
+          continue;
         }
-        this.progressText = "Saving to the request...";
-        const res = await ServicesConst.myApiClient.post("results/upload/save", {
-          request_id: this.id,
-          storage: data.storage,
-          file_categ: this.categ,
-          comment: this.comment || "",
-          push_to_cloud: this.clinicMode ? this.pushToCloud : undefined,
-          files: saved,
-        });
-        this.percent = 100;
-        this.progressText = res.data.message || "Done";
-        this.files = [];
-        this.comment = "";
-        this.$emit("saved");
-      } catch (e) {
-        this.error = this.message(e, "The upload failed.");
-        this.progressText = "";
-      } finally {
-        this.busy = false;
+        const label = (DESTINATIONS[place] || DESTINATIONS.s3).label;
+        const after = dest.clinic
+          ? "saved on the clinic file server" + (copy && copy !== "none" ? "; copy to " + DESTINATIONS[copy].label + " queued" : "")
+          : "saved to " + label;
+        // The files are handed to the upload engine. It keeps sending (and can pause, resume and reconnect by itself) even if
+        // this page is closed or left; the Upload monitor and the request page show the same transfers.
+        list.forEach((f, i) =>
+          tasks.push(
+            createTask({
+              job: jobs[i] || null,
+              requestId: this.id,
+              storage: apiStorage(place),
+              file: f,
+              categ: this.categ,
+              comment: this.comment,
+              pushTarget: copy,
+              label,
+              after,
+              onDone: () => {
+                if (!this.items.some((t) => ["queued", "uploading", "waiting", "saving"].includes(t.state))) this.$emit("saved");
+              },
+            })
+          )
+        );
       }
+      if (!tasks.length) {
+        this.busy = false;
+        this.error = problems.join("  |  ") || "Could not start the upload.";
+        return;
+      }
+      if (problems.length) this.error = "Not started: " + problems.join("  |  ");
+      this.items = tasks;
+      this.files = [];
+      this.comment = "";
+      this.items.forEach(enqueue);
     },
   },
 };
 </script>
+

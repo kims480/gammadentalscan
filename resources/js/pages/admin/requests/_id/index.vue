@@ -3,6 +3,7 @@
     <request-view
       :request-id="id"
       :preview="scanRequest"
+      @loaded="(item, label) => (title = label)"
       @close="goBack"
     />
   </div>
@@ -28,9 +29,10 @@ export default {
       required: true,
     },
   },
+  data: () => ({ title: "" }),
   head() {
     return {
-      title: "Scan Request Details - " + this.id,
+      title: "Scan Request Details - " + (this.title || this.id),
     };
   },
   methods: {

@@ -14,6 +14,7 @@ import { ScanRoom } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
 import { getItem, setItem, removeItem } from '../storage';
 import { servicesOf } from '../requestSummary';
+import { patientName } from '../people';
 import TransferSheet from './TransferSheet';
 
 const ROOM_KEY = 'gds_scanroom';
@@ -98,7 +99,7 @@ export default function ScanRoomScreen() {
   const cur = board.current;
   const cs = board.case || {};
   const patient = cs.patient || {};
-  const pname = patient.name_en || patient.name_ar || (cur && cur.name) || '';
+  const pname = patientName(patient) || (cur && cur.name) || '';
   const services = cs.request ? servicesOf(cs.request) : null;
   const total = services ? services.purposes.length + services.twoD.length + services.teeth.length + services.printing.length + services.photography.length : 0;
 

@@ -165,6 +165,11 @@ class DoctorSearch
                 }
             }
 
+            // the doctor's ID: "DCTR-00000012", or its eight digits
+            if (preg_match('/^(dctr-?\d*|\d{8})$/', $t) && strpos(self::text($row['code'] ?? ''), $t) !== false) {
+                $best = 100;
+            }
+
             if ($t !== '') {
                 foreach ([$name, $nameAr] as $n) {
                     if ($n === '') {

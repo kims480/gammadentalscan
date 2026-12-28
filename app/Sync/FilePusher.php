@@ -3,15 +3,57 @@
 namespace App\Sync;
 
 use App\Models\ScanResults;
+use App\Models\UploadJob;
 use App\Services\ScanFileStorage;
+use App\Services\UploadJobs;
+use GuzzleHttp\Psr7\Utils;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 
-/** Clinic side: uploads the files whose toggle is on to the online storage, then tells the online row where they are. */
+/**
+ * Clinic side: copies each file to the online storage that was chosen for IT (Google Drive, Amazon S3 or the hosting
+ * server), then tells the online row where the copy is. Every file has a push job (upload monitor); a failed or
+ * offline push is retried automatically with a growing delay, and the file itself never leaves the clinic file server.
+ */
 class FilePusher
 {
+    /** Files that still want a copy online. */
     public function pending()
     {
-        return ScanResults::where('push_to_cloud', 1)->whereNull('pushed_at')->whereNotNull('clinic_key')->orderBy('id');
+        return ScanResults::whereNotNull('clinic_key')->whereNull('pushed_at')
+            ->where(function ($q) {
+                $q->whereNotNull('push_target')->orWhere('push_to_cloud', 1);
+            })->orderBy('id');
+    }
+
+    /** Makes sure each waiting file has a job the monitor can show (also while offline). */
+    public function ensureJobs(): int
+    {
+        $n = 0;
+        foreach ($this->pending()->get() as $row) {
+            $target = ClinicFiles::targetFor($row);
+            if ($target) {
+                UploadJobs::pushJob($row, $target);
+                $n++;
+            }
+        }
+        return $n;
+    }
+
+    /** No internet: every waiting push is "waiting for internet" (one write per job, only if it is not already). */
+    public function markWaitingForNetwork(string $reason = 'Waiting for the internet.'): int
+    {
+        $n = 0;
+        foreach ($this->pending()->get() as $row) {
+            $target = ClinicFiles::targetFor($row);
+            if (!$target) continue;
+            $job = UploadJobs::pushJob($row, $target);
+            if ($job->status === 'queued') {
+                UploadJobs::waitForNetwork($job, $reason);
+                $n++;
+            }
+        }
+        return $n;
     }
 
     private function post(string $path, array $body)
@@ -25,46 +67,126 @@ class FilePusher
         ])->withBody($json, 'application/json')->post(rtrim((string) config('sync.remote_url'), '/') . '/api/sync/files/' . $path);
     }
 
-    /** @return array{pushed:int, failed:int, waiting:int} */
+    private function due(UploadJob $job): bool
+    {
+        if ($job->next_attempt_at && $job->next_attempt_at->isFuture()) return false;
+        if (in_array($job->status, ['queued', 'waiting_network'], true)) return true;
+        // a failed push is retried automatically only while it still has a retry time (see sync.files.max_attempts)
+        return $job->status === 'failed' && $job->next_attempt_at !== null;
+    }
+
+    /** @return array{pushed:int, failed:int, waiting:int, canceled:int} */
     public function run(int $limit = 20): array
     {
-        $out = ['pushed' => 0, 'failed' => 0, 'waiting' => 0];
-        foreach ($this->pending()->limit($limit)->get() as $row) {
-            try {
-                $this->push($row);
-                $row->forceFill(['pushed_at' => now(), 'push_error' => null])->save();
-                $out['pushed']++;
-            } catch (RetryLater $e) {
-                $row->forceFill(['push_error' => mb_substr($e->getMessage(), 0, 255)])->save();
-                $out['waiting']++;
-            } catch (\Throwable $e) {
-                $row->forceFill(['push_error' => mb_substr($e->getMessage(), 0, 255)])->save();
-                $out['failed']++;
-            }
+        $out = ['pushed' => 0, 'failed' => 0, 'waiting' => 0, 'canceled' => 0];
+        UploadJobs::reapStale(true);
+        $done = 0;
+        foreach ($this->pending()->get() as $row) {
+            if ($done >= $limit) break;
+            $target = ClinicFiles::targetFor($row);
+            if (!$target) continue;
+            $job = UploadJobs::pushJob($row, $target);
+            if (!$this->due($job)) continue;
+            $done++;
+            $this->attempt($row, $job, $target, $out);
         }
         return $out;
     }
 
-    private function push(ScanResults $row): void
+    /** Push one file now (the monitor's "Push now"), whatever its back-off says. */
+    public function runJob(UploadJob $job): array
+    {
+        $out = ['pushed' => 0, 'failed' => 0, 'waiting' => 0, 'canceled' => 0];
+        $row = ScanResults::whereNotNull('clinic_key')->find($job->scan_result_id);
+        if (!$row || $row->pushed_at) return $out;
+        $target = ClinicFiles::targetFor($row) ?: $job->destination;
+        $row->forceFill(['push_target' => $target, 'push_to_cloud' => 1])->save();
+        $this->attempt($row, $job, $target, $out);
+        return $out;
+    }
+
+    private function attempt(ScanResults $row, UploadJob $job, string $target, array &$out): void
+    {
+        try {
+            UploadJobs::start($job, ['size' => $job->size ?: $this->fileSize($row), 'last_error' => null]);
+            $info = $this->push($row, $job, $target);
+            $row->forceFill(['pushed_at' => now(), 'push_error' => null])->save();
+            UploadJobs::complete($job, array_filter(['destination' => $info['storage'] ?? null, 'remote_ref' => $info['ref'] ?? null]));
+            $out['pushed']++;
+        } catch (\Throwable $e) {
+            $job->refresh();
+            if ($e instanceof UploadCanceled || $job->status === 'canceled') {
+                $out['canceled']++;
+                return;
+            }
+            $msg = mb_substr($e->getMessage(), 0, 255);
+            if ($e instanceof RetryLater) {
+                UploadJobs::transition($job, 'queued', ['last_error' => $msg, 'next_attempt_at' => now()->addSeconds(30)]);
+                $out['waiting']++;
+            } elseif ($e instanceof ConnectionException) {
+                UploadJobs::waitForNetwork($job, 'The internet or the online server was not reachable.', UploadJobs::backoff($job->attempts + 1), true);
+                $msg = 'Waiting for the internet.';
+                $out['waiting']++;
+            } else {
+                UploadJobs::fail($job, $msg, UploadJobs::backoff($job->attempts + 1));
+                $out['failed']++;
+            }
+            if ($row->push_error !== $msg) {
+                $row->forceFill(['push_error' => $msg])->save();
+            }
+        }
+    }
+
+    private function fileSize(ScanResults $row): ?int
+    {
+        $path = ScanFileStorage::gateway()->path((string) $row->clinic_key);
+        return is_file($path) ? filesize($path) : null;
+    }
+
+    /** @return array{storage?:string, ref?:string} where the online copy ended up */
+    private function push(ScanResults $row, UploadJob $job, string $target): array
     {
         $path = ScanFileStorage::gateway()->path((string) $row->clinic_key);
         if (!is_file($path)) {
             throw new \RuntimeException('The file is missing from the clinic file server.');
         }
-        if (config('sync.files.target') === 'gdrive') {
-            $id = (new GoogleDriveUploader())->upload($path, (string) $row->file_name, (string) config('sync.files.gdrive_folder'), $this->mime($row));
+        $tick = $this->ticker($job);
+        if ($target === 'gdrive') {
+            // a Drive copy that was made before a failed "complete" step is not uploaded twice
+            $id = $job->remote_ref;
+            if (!$id) {
+                $id = (new GoogleDriveUploader())->upload($path, (string) $row->file_name, (string) config('sync.files.gdrive_folder'), $this->mime($row), $tick);
+                $job->forceFill(['remote_ref' => $id])->save();
+            }
             $res = $this->post('complete', ['uuid' => $row->uuid, 'storage' => 'gdrive', 'file_id' => $id, 'folder_id' => config('sync.files.gdrive_folder')]);
             $this->expect($res, 'complete');
-            return;
+            return ['storage' => 'gdrive', 'ref' => $id];
         }
-        $res = $this->post('presign', ['uuid' => $row->uuid, 'name' => $row->file_name, 'type' => $this->mime($row)]);
+        $body = ['uuid' => $row->uuid, 'name' => $row->file_name, 'type' => $this->mime($row)];
+        if (in_array($target, ClinicFiles::TARGETS, true)) $body['storage'] = $target;
+        $res = $this->post('presign', $body);
         if ($res->status() === 409 && $res->json('retry')) {
             throw new RetryLater('Waiting for the file record to sync first.');
         }
         $this->expect($res, 'presign');
         $plan = $res->json();
-        $this->put($plan, $path, $this->mime($row));
+        $this->put($plan, $path, $this->mime($row), $tick);
         $this->expect($this->post('complete', ['uuid' => $row->uuid, 'storage' => $plan['storage'], 'key' => $plan['key']]), 'complete');
+        return ['storage' => $plan['storage'], 'ref' => $plan['key']];
+    }
+
+    /** Called with the bytes sent so far: writes live progress (not synced) about once a second and notices a Cancel. */
+    private function ticker(UploadJob $job): \Closure
+    {
+        $last = 0.0;
+        return function (int $bytes, bool $force = false) use ($job, &$last) {
+            $now = microtime(true);
+            if (!$force && $now - $last < 1.0) return;
+            $last = $now;
+            if (UploadJobs::progress($job, $bytes)) {
+                throw new UploadCanceled('Canceled.');
+            }
+        };
     }
 
     private function mime(ScanResults $row): string
@@ -79,11 +201,20 @@ class FilePusher
         }
     }
 
-    private function put(array $plan, string $path, string $mime): void
+    private function put(array $plan, string $path, string $mime, \Closure $tick): void
     {
         $size = filesize($path);
         if (empty($plan['chunked'])) { // S3: one signed PUT
-            $res = Http::timeout(3600)->withHeaders(['Content-Type' => $mime])->withBody(file_get_contents($path), $mime)->put($plan['url']);
+            $fh = fopen($path, 'rb');
+            try {
+                $res = Http::timeout(3600)->withHeaders(['Content-Type' => $mime])
+                    ->withOptions(['progress' => function ($dlTotal, $dlNow, $ulTotal, $ulNow) use ($tick) {
+                        $tick((int) $ulNow);
+                    }])
+                    ->withBody(Utils::streamFor($fh), $mime)->put($plan['url']);
+            } finally {
+                if (is_resource($fh)) fclose($fh);
+            }
             if (!$res->successful()) {
                 throw new \RuntimeException('Upload to online storage failed (HTTP ' . $res->status() . ').');
             }
@@ -101,6 +232,7 @@ class FilePusher
                     throw new \RuntimeException('Upload to online storage failed (HTTP ' . $res->status() . ': ' . mb_substr($res->body(), 0, 120) . ').');
                 }
                 $offset += strlen($data);
+                $tick($offset, true);
             } while ($offset < $size);
         } finally {
             fclose($fh);
