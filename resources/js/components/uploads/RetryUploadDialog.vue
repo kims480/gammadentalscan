@@ -17,7 +17,7 @@
           <tbody>
             <tr><td class="grey--text">File</td><td class="font-weight-medium">{{ job.file_name }}</td></tr>
             <tr><td class="grey--text">Size</td><td>{{ sizeText(job.size) }}</td></tr>
-            <tr><td class="grey--text">Request</td><td>{{ job.rq_num || "#" + job.scan_request_id }}</td></tr>
+            <tr><td class="grey--text">Request</td><td>{{ job.rq_num || "#" + job.scan_request_id }}<span v-if="job.patient" dir="auto"> &middot; {{ job.patient }}</span></td></tr>
             <tr>
               <td class="grey--text">Goes to</td>
               <td><v-icon x-small :color="dst.color">{{ dst.icon }}</v-icon> {{ dst.label }}</td>

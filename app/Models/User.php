@@ -84,6 +84,11 @@ class User extends Authenticatable
     {
         return $this->hasMany(Doctors::class, 'user_id');
     }
+    /** The doctors row behind this user, active or not: it holds the DCTR ID. */
+    public function doctorProfile()
+    {
+        return $this->hasOne(Doctors::class, 'user_id')->withoutGlobalScope('active');
+    }
     public function patients()
     {
         return $this->hasMany(Patient::class, 'refered_by');

@@ -68,7 +68,7 @@
         >
           <template v-slot:item.patient="{ item }">
             <b>{{ item.patient || "—" }}</b>
-            <div class="gds-caption">{{ item.invoice_no }} · {{ item.rq_num }}<span v-if="item.insurer"> · {{ item.insurer }}</span></div>
+            <div class="gds-caption">{{ item.patient_code }} · {{ item.invoice_no }} · {{ item.rq_num }}<span v-if="item.insurer"> · {{ item.insurer }}</span></div>
           </template>
           <template v-slot:item.categories="{ item }"><span class="gds-caption">{{ item.categories.join(", ") }}</span></template>
           <template v-slot:item.date="{ item }"><span class="text-no-wrap">{{ item.date }}</span></template>
@@ -93,7 +93,7 @@
         <v-card-title class="d-flex align-center py-3">
           <div>
             <div class="gds-h2">{{ bill.invoice_no }}</div>
-            <div class="gds-caption">{{ bill.patient }} · {{ bill.rq_num }} · {{ bill.date }}</div>
+            <div class="gds-caption">{{ bill.rq_num }} · {{ bill.patient }} · {{ bill.patient_code }} · {{ bill.date }}</div>
           </div>
           <v-spacer></v-spacer>
           <v-chip v-if="bill.claimed" small color="blue lighten-5" class="mr-2">On a claim</v-chip>
@@ -276,7 +276,7 @@ export default {
     },
     matches(b) {
       const q = (this.search || "").trim().toLowerCase();
-      return !q || [b.patient, b.rq_num, b.doctor, b.phone].some((v) => String(v || "").toLowerCase().includes(q));
+      return !q || [b.patient, b.patient_code, b.rq_num, b.doctor, b.phone].some((v) => String(v || "").toLowerCase().includes(q));
     },
     load() {
       this.loading = true;

@@ -84,6 +84,7 @@
                 <td>
                   <router-link v-if="j.scan_request_id && canOpen" :to="{ name: 'request-view', params: { id: j.scan_request_id } }">{{ j.rq_num || "#" + j.scan_request_id }}</router-link>
                   <span v-else>{{ j.rq_num || "-" }}</span>
+                  <div v-if="j.patient" class="gds-caption"><bdi>{{ j.patient }}</bdi></div>
                 </td>
                 <td v-if="showBranch">{{ j.branch || "-" }}</td>
                 <td>
@@ -118,6 +119,7 @@
                 <div class="gds-caption">
                   <router-link v-if="j.scan_request_id && canOpen" :to="{ name: 'request-view', params: { id: j.scan_request_id } }">{{ j.rq_num || "#" + j.scan_request_id }}</router-link>
                   <span v-else>{{ j.rq_num || "" }}</span>
+                  <span v-if="j.patient" dir="auto"> &middot; {{ j.patient }}</span>
                   <span v-if="showBranch && j.branch"> &middot; {{ j.branch }}</span>
                   &middot; {{ size(j.size) }}
                 </div>

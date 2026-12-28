@@ -7,6 +7,10 @@ import Signin from "@/pages/auth/signin";
 // import Example2Component from "./components/Example2Component.vue";
 // import Default from "./layouts/default.vue";
 // Vue.use(VueRouter);
+// Patients and doctors are addressed by their permanent ID.
+const PATIENT_ID = "PNT-\\d+";
+const DOCTOR_ID = "DCTR-\\d+";
+
 const routes = [
     // { path: "/", component: Default },
     {
@@ -205,7 +209,7 @@ const routes = [
         name: "doctor-show"
     },
     {
-        path: "/admin/doctors/:name/:id",
+        path: "/admin/doctors/:id(" + DOCTOR_ID + ")",
         component: () =>
             import(
                 /* webpackChunkName: 'admin-doctors' */ "@/pages/admin/doctors/_name/_id"
@@ -233,17 +237,7 @@ const routes = [
         name: "add-patient"
     },
     {
-        path: "/admin/patient/:name/:id",
-        component: () =>
-            import(
-                /* webpackChunkName: 'admin-patients' */ "@/pages/admin/patients/profile.vue"
-            ),
-        name: "edit-patient",
-        meta: { guard: ["SUPER_ADMIN", "DEVELOPER", "ADMIN"] },
-        props: true
-    },
-    {
-        path: "/admin/patients/:name/:id",
+        path: "/admin/patients/:id(" + PATIENT_ID + ")",
         component: () =>
             import(
                 /* webpackChunkName: 'admin-patients' */ "@/pages/admin/patients/profile.vue"
@@ -546,7 +540,7 @@ const routes = [
                 name: "doctor-add-patient"
             },
             {
-                path: "patient/:name/:id",
+                path: "patient/:id(" + PATIENT_ID + ")",
                 component: () =>
                     import(
                         /* webpackChunkName: 'Doctors-Portal' */ "@/pages/admin/patients/profile.vue"
@@ -554,7 +548,7 @@ const routes = [
                 name: "doctor-edit-patient",
                 meta: { guard: ["SUPER_ADMIN", "DOCTOR", "DEVELOPER"] },
                 props: true
-            }
+            },
         ]
     },
 

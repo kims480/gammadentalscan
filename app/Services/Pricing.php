@@ -41,7 +41,7 @@ class Pricing
     /**
      * @param array $sel  purpose, two_d, three_d, photography, printing, delivery (as stored on a request)
      */
-    public static function quote(array $sel, ?int $doctorId, ?int $patientId, string $date): array
+    public static function quote(array $sel, ?int $doctorId, ?string $patientId, string $date): array
     {
         $services = Services::where('available', true)->get();
         $byCode = $services->whereNotNull('code')->keyBy('code');
@@ -124,7 +124,7 @@ class Pricing
     }
 
     /** The single most valuable offer that applies; offers do not stack. */
-    private static function bestOffer(array $lines, ?int $doctorId, ?int $patientId, string $date): ?array
+    private static function bestOffer(array $lines, ?int $doctorId, ?string $patientId, string $date): ?array
     {
         $isDoctor = $doctorId && optional(User::find($doctorId))->hasRole('DOCTOR');
         $best = null;
@@ -136,7 +136,7 @@ class Pricing
             elseif ($o->audience === 'patients' && $patientId) $for = 'patient';
             elseif ($o->audience === 'selected') {
                 if ($doctorId && in_array($doctorId, array_map('intval', $o->doctor_ids ?: []), true)) $for = 'doctor';
-                elseif ($patientId && in_array($patientId, array_map('intval', $o->patient_ids ?: []), true)) $for = 'patient';
+                elseif ($patientId && in_array($patientId, $o->patient_ids ?: [], true)) $for = 'patient';
             }
             if (!$for) continue;
             $categories = $o->categories ?: [];
@@ -158,7 +158,7 @@ class Pricing
                 'photography' => $scan->photography, 'printing' => $scan->three_d_printing, 'delivery' => $scan->report_type,
             ],
             (int) $scan->getRawOriginal('refered_by') ?: null,
-            (int) $scan->getRawOriginal('patient_id') ?: null,
+            $scan->getRawOriginal('patient_id') ?: null,
             optional($scan->created_at)->timezone(config('app.clinic_timezone'))->toDateString() ?: now()->toDateString()
         );
     }

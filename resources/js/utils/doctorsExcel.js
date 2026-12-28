@@ -128,6 +128,7 @@ export function toRows(rows, map) {
 }
 
 const EXPORT_COLUMNS = [
+    ["Doctor ID", d => d.code],
     ["Name", d => d.name],
     ["Arabic Name", d => d.name_ar],
     ["Phone", d => d.phone],

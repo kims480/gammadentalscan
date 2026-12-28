@@ -21,9 +21,9 @@ class NewRequestMail extends Mailable
     public function build()
     {
         if ($this->info['event'] === 'new') {
-            $subject = "A new scan request was dispatched - " . $this->info['rqNum'];
+            $subject = "A new scan request was dispatched - " . ($this->info['requestLabel'] ?? $this->info['rqNum']);
         } else {
-            $subject = 'Scan request ' . $this->info['rqNum'] . ' - ' . $this->info['status'];
+            $subject = 'Scan request ' . ($this->info['requestLabel'] ?? $this->info['rqNum']) . ' - ' . $this->info['status'];
         }
         return $this->subject($subject)->view('mail.request', [
             'recipientName' => $this->recipientName,

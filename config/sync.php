@@ -45,6 +45,7 @@ return [
     'tables' => [
         'branches' => ['fks' => []],
         'users' => ['fks' => ['branch_id' => 'branches']],
+        // their id is the PNT-/DCTR- ID itself and travels with the row; the online server settles clashes (ChangeApplier)
         'patients' => ['fks' => ['refered_by' => 'users']],
         'doctors' => ['fks' => ['user_id' => 'users']],
         'doctor_clinics' => ['fks' => ['doctor_id' => 'doctors']],

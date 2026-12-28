@@ -8,6 +8,7 @@ use App\Models\ScanResults;
 use App\Models\User;
 use App\Services\ScanFileStorage;
 use App\Sync\ClinicFiles;
+use App\Support\PatientName;
 use Illuminate\Http\Request;
 
 /**
@@ -38,6 +39,7 @@ class FileManagerController extends Controller
         }
         $list = $q->orderBy('id')->limit(self::ROWS_CAP)->get(['id', 'request_id', 's3_key', 'size', 'file_name', 'file_ext', 'uploaded_by', 'comment', 'created_at', 'storage', 'file_id', 'folder_id', 'clinic_key']);
         $rq = ScanRequests::withoutGlobalScopes()->whereIn('id', $list->pluck('request_id')->unique()->all())->pluck('rq_num', 'id');
+        $names = PatientName::forRequests($list->pluck('request_id'));
         $root = ScanFileStorage::rootFolder();
         $out = [];
         foreach ($list as $r) {
@@ -45,7 +47,7 @@ class FileManagerController extends Controller
             $dir = ($driver !== 'gdrive' && $r->s3_key && strpos($r->s3_key, '/') !== false)
                 ? substr($r->s3_key, 0, strrpos($r->s3_key, '/'))
                 : $root . '/' . ($rqNum ?: 'request-' . $r->request_id);
-            $out[] = ['row' => $r, 'dir' => $dir, 'rq' => $rqNum];
+            $out[] = ['row' => $r, 'dir' => $dir, 'rq' => $rqNum, 'patient' => $names[$r->request_id] ?? null];
         }
         return $out;
     }
@@ -59,12 +61,13 @@ class FileManagerController extends Controller
             foreach ($parts as $i => $p) {
                 $parent = $path;
                 $path = $path === '' ? $p : $path . '/' . $p;
-                if (!isset($dirs[$path])) $dirs[$path] = ['path' => $path, 'name' => $p, 'title' => $p, 'parent' => $parent, 'files' => 0, 'bytes' => 0, 'rq' => null, 'legacy' => in_array($parts[0], ['scan-results', 'dicom'], true)];
+                if (!isset($dirs[$path])) $dirs[$path] = ['path' => $path, 'name' => $p, 'title' => $p, 'parent' => $parent, 'files' => 0, 'bytes' => 0, 'rq' => null, 'patient' => null, 'legacy' => in_array($parts[0], ['scan-results', 'dicom'], true)];
                 $dirs[$path]['files']++;
                 $dirs[$path]['bytes'] += (int) $e['row']->size;
             }
             if ($e['rq'] && $dirs[$e['dir']]['rq'] === null) {
                 $dirs[$e['dir']]['rq'] = $e['rq'];
+                $dirs[$e['dir']]['patient'] = $e['patient'];
                 // an older folder is named with the internal request id: show the request number instead
                 if ($dirs[$e['dir']]['legacy'] && ctype_digit($dirs[$e['dir']]['name'])) $dirs[$e['dir']]['title'] = $e['rq'] . ' (older folder)';
             }
@@ -116,10 +119,11 @@ class FileManagerController extends Controller
                 return strpos(mb_strtolower((string) $r->file_name), $term) !== false
                     || strpos(mb_strtolower((string) $r->comment), $term) !== false
                     || strpos(mb_strtolower((string) $e['rq']), $term) !== false
+                    || strpos(mb_strtolower((string) $e['patient']), $term) !== false
                     || strpos(mb_strtolower(basename((string) $r->s3_key)), $term) !== false;
             });
             $folders = array_values(array_filter($dirs, function ($d) use ($term) {
-                return strpos(mb_strtolower($d['name']), $term) !== false;
+                return strpos(mb_strtolower($d['name']), $term) !== false || strpos(mb_strtolower((string) $d['patient']), $term) !== false;
             }));
         } else {
             $hit = array_filter($rows, function ($e) use ($path) {
@@ -156,6 +160,7 @@ class FileManagerController extends Controller
                     'id' => $r->id,
                     'request_id' => $r->request_id,
                     'rq_num' => $e['rq'],
+                    'patient' => $e['patient'],
                     'folder' => $e['dir'],
                     'file_name' => $r->file_name,
                     'stored_name' => $r->s3_key ? basename($r->s3_key) : null,

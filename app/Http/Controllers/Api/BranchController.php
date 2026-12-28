@@ -61,7 +61,7 @@ class BranchController extends Controller
     public function store(Request $request)
     {
         abort_unless($this->owner($request), 403);
-        $branch = Branch::create($this->fields($request->validate($this->rules())) + ['is_main' => false]);
+        $branch = Branch::create($this->fields($request->validate($this->rules())) + ['is_main' => false, 'number_block' => \App\Support\PublicCode::nextBlock()]);
         return response()->json(['success' => true, 'message' => 'Branch added.', 'branch' => $branch], 201);
     }
 

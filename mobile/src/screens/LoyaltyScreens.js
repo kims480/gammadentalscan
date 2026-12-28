@@ -230,7 +230,7 @@ function Programme() {
           {(data.ratings || []).map((x) => (
             <View key={x.id} style={{ paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: C.line }}>
               <Row style={{ justifyContent: 'space-between' }}>
-                <View style={{ flex: 1 }}><Text style={{ color: C.text, fontWeight: '700' }} numberOfLines={1}>{x.name}{x.rq_num ? ' · ' + x.rq_num : ''}</Text><Stars n={x.stars} /></View>
+                <View style={{ flex: 1 }}><Text style={{ color: C.text, fontWeight: '700' }} numberOfLines={1}>{x.name}{x.rq_num ? ' · ' + [x.rq_num, x.patient].filter(Boolean).join(' · ') : ''}</Text><Stars n={x.stars} /></View>
                 <Button kind={x.published ? 'tonal' : 'outline'} icon={x.published ? 'eye' : 'eye-off'} title={t(x.published ? 'loyalty.published' : 'loyalty.hidden')} onPress={() => publish(x)} />
               </Row>
               {x.comment ? <P muted style={{ marginTop: 4 }}>{x.comment}</P> : null}

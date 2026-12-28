@@ -44,7 +44,7 @@
             <v-col cols="12"><v-select v-model="form.audience" :items="audiences" label="Who is it for?" outlined dense></v-select></v-col>
             <v-col v-if="form.audience === 'selected'" cols="12">
               <v-autocomplete v-model="form.doctor_ids" :items="doctors" item-text="name" item-value="id" label="Subscribed doctors" multiple chips small-chips outlined dense></v-autocomplete>
-              <v-autocomplete v-model="form.patient_ids" :items="patients" item-text="name_en" item-value="id" label="Subscribed patients" multiple chips small-chips outlined dense></v-autocomplete>
+              <v-autocomplete v-model="form.patient_ids" :items="patients" :item-text="(p) => p.display_name + (p.code ? ' · ' + p.code : '')" item-value="id" label="Subscribed patients" multiple chips small-chips outlined dense></v-autocomplete>
             </v-col>
             <v-col cols="12">
               <v-select v-model="form.categories" :items="categories" label="Discount applies to (empty: everything)" multiple chips small-chips outlined dense></v-select>

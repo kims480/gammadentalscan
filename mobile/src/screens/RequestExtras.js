@@ -73,7 +73,7 @@ export function QuoteBox({ state, doctorId }) {
   const picked = totalSelected(state);
   const body = useMemo(() => {
     const d = doctorId || (state.doctor && state.doctor.id) || null;
-    return JSON.stringify({ ...buildPayload(state), patient: state.patient ? state.patient.id : null, doctor: d });
+    return JSON.stringify({ ...buildPayload(state), notes: undefined, patient: state.patient ? state.patient.id : null, doctor: d });
   }, [state, doctorId]);
   const latest = useRef('');
 

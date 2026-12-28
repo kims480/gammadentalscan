@@ -27,7 +27,8 @@
       :loading="loading"
       :error="error"
       :search.sync="search"
-      search-placeholder="Search by request no., patient or doctor"
+      :custom-filter="matches"
+      search-placeholder="Search by request no., patient name or ID, or doctor"
       :empty-title="isDoctor ? 'No cases yet' : 'No requests yet'"
       empty-text="New requests will appear here."
       empty-icon="mdi-clipboard-text-outline"
@@ -96,6 +97,7 @@
       </template>
       <template #item.patient="{ item }">
         <span dir="auto" class="gds-rq-patient">{{ item.patient || "-" }}</span>
+        <div class="gds-caption"><span dir="ltr">{{ item.patientCode }}</span><span v-if="item.patientEn"> &middot; {{ item.patientEn }}</span></div>
       </template>
       <template #item.statusId="{ item }">
         <gds-status-chip v-if="item.statusId" :status="item.statusId" />
@@ -120,6 +122,7 @@
 </template>
 
 <script>
+import { patientOtherName, requestLabel } from "@/utils/people";
 import RequestViewDialog from "@/components/requests/view/RequestViewDialog.vue";
 
 const ADMIN_ROLES = ["SUPER_ADMIN", "DEVELOPER", "ADMIN"];
@@ -278,6 +281,11 @@ export default {
     this.load();
   },
   methods: {
+    matches(value, q, item) {
+      const s = String(q || "").toLowerCase().trim();
+      return [item.rqNum, item.patient, item.patientEn, item.patientCode, item.doctor, item.doctorCode, item.statusText, item.createdText]
+        .some((v) => String(v || "").toLowerCase().indexOf(s) > -1);
+    },
     applyQueryStatus(v) {
       if (!v) return;
       const id = NAME_TO_ID[String(v).toLowerCase()] || NAME_TO_ID[String(v)] || Number(v);
@@ -291,8 +299,11 @@ export default {
         rqNum: r.rqNum || "",
         patient: (r.patient && r.patient.name) || "",
         patientId: r.patient && r.patient.id,
+        patientCode: (r.patient && r.patient.code) || "",
+        patientEn: patientOtherName(r.patient),
         doctor: (r.doctor && r.doctor.name) || "",
         doctorId: r.doctor && r.doctor.id,
+        doctorCode: (r.doctor && r.doctor.code) || "",
         statusId: st ? Number(st.id) : null,
         statusText: st ? st.text : "",
         created: d ? d.toISOString() : "",
@@ -340,7 +351,7 @@ export default {
 
     /* ---- actions ---- */
     rowActions(item) {
-      const rq = item.rqNum;
+      const rq = requestLabel(item.rqNum, item.patient);
       const s = item.statusId;
       const list = [
         { key: "view", icon: "mdi-eye-outline", label: "Quick view" },

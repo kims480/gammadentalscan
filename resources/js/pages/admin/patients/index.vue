@@ -26,7 +26,8 @@
           :loading="loading"
           :error="error"
           :search.sync="search"
-          search-placeholder="Search by name, phone or email"
+          :custom-filter="matches"
+          search-placeholder="Search by name, patient ID, phone or email"
           empty-title="No patients yet"
           empty-text="Patients you add will appear here."
           empty-icon="mdi-account-multiple-outline"
@@ -56,14 +57,17 @@
             />
           </template>
 
-          <template #item.name_en="{ item }">
+          <template #item.name="{ item }">
             <div class="gds-pt-name">
               <v-avatar size="36" :color="item.color" class="gds-pt-avatar">
                 <span class="white--text">{{ item.initials }}</span>
               </v-avatar>
               <div class="gds-pt-name__text">
-                <div class="gds-pt-name__en">{{ item.name_en || "-" }}</div>
-                <div v-if="item.name_ar" class="gds-pt-name__ar" dir="auto">{{ item.name_ar }}</div>
+                <div class="gds-pt-name__en"><bdi>{{ item.name || "-" }}</bdi></div>
+                <div class="gds-pt-name__ar">
+                  <span dir="ltr">{{ item.code }}</span><span v-if="item.other"> &middot; {{ item.other }}</span>
+                </div>
+                <v-chip v-if="item.noArabic" x-small label color="orange lighten-4">Arabic name missing</v-chip>
               </div>
             </div>
           </template>
@@ -114,7 +118,7 @@
         <v-card-text class="pa-3 pa-sm-4">
           <patient-form
             :id="editItem.id"
-            :name="editItem.name_en"
+            :name="editItem.name"
             embedded
             @updated="onEdited"
             @cancel="editOpen = false"
@@ -126,18 +130,13 @@
 </template>
 
 <script>
+import { isArabic, nameInitials, patientName, patientOtherName } from "@/utils/people";
 import GdsSplit from "@/components/ui/GdsSplit.vue";
 import QuickProfile from "@/components/people/QuickProfile.vue";
 import PatientForm from "./add.vue";
 
 const ADMIN_ROLES = ["SUPER_ADMIN", "DEVELOPER", "ADMIN"];
 const AVATAR = "#1b6e31";
-
-const initialsOf = (s) => {
-  const parts = String(s || "").trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return "?";
-  return (parts[0][0] + (parts.length > 1 ? parts[1][0] : "")).toUpperCase();
-};
 
 export default {
   name: "PatientsList",
@@ -153,7 +152,7 @@ export default {
       items: [],
       doctors: [],
       search: "",
-      options: { sortBy: ["name_en"], sortDesc: [false], page: 1, itemsPerPage: 10 },
+      options: { sortBy: ["name"], sortDesc: [false], page: 1, itemsPerPage: 10 },
       genderIdx: 0,
       genderOptions: [
         { label: "All", value: null },
@@ -173,7 +172,7 @@ export default {
       return this.portal === "doctor" ? "doctor-add-patient" : "add-patient";
     },
     profileRoute() {
-      return this.portal === "doctor" ? "doctor-edit-patient" : "edit-patient";
+      return this.portal === "doctor" ? "doctor-edit-patient" : "admin-patients";
     },
     roles() {
       try {
@@ -187,7 +186,7 @@ export default {
     },
     headers() {
       const h = [
-        { text: "Patient", value: "name_en", mobile: "title" },
+        { text: "Patient", value: "name", mobile: "title" },
         { text: "Phone", value: "phone" },
         { text: "Email", value: "email" },
       ];
@@ -237,6 +236,10 @@ export default {
     if (this.isAdmin) this.loadDoctors();
   },
   methods: {
+    matches(value, q, item) {
+      const s = String(q || "").toLowerCase().trim();
+      return [item.name, item.other, item.code, item.phone, item.email, item.doctor].some((v) => String(v || "").toLowerCase().indexOf(s) > -1);
+    },
     resetPage() {
       this.options = Object.assign({}, this.options, { page: 1 });
     },
@@ -249,15 +252,17 @@ export default {
           const rows = (res && res.data) || [];
           this.items = rows.map((p) => ({
             id: p.id,
-            name_en: p.name_en || "",
-            name_ar: p.name_ar || "",
+            code: p.code || "",
+            name: patientName(p),
+            other: patientOtherName(p),
+            noArabic: !isArabic(p.name_ar),
             phone: p.telephone || "",
             whatsapp: p.whatsapp || "",
             email: p.email || "",
             gender: p.gender === "Male" || p.gender === "Female" ? p.gender : "",
             doctor: p.user ? p.user.name : "",
             doctorId: p.user ? p.user.id : null,
-            initials: initialsOf(p.name_en || p.name_ar),
+            initials: nameInitials(patientName(p)),
             color: AVATAR,
           }));
           if (!this.pickedId && this.$vuetify.breakpoint.mdAndUp && this.items.length) this.pickedId = this.items[0].id;
@@ -290,7 +295,7 @@ export default {
     openProfile(item) {
       this.$router.push({
         name: this.profileRoute,
-        params: { id: item.id, name: (item.name_en || "patient").replace(/\s+/g, "-") },
+        params: { id: item.code || item.id },
       });
     },
     onAction(key, item) {

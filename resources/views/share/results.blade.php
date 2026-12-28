@@ -20,7 +20,7 @@
 <body>
     <header><img src="{{ asset('landing/logo-light.svg') }}" alt="Gamma Dental Scan"></header>
     <main>
-        <h2>Scan results <small>{{ $rqNum }}</small></h2>
+        <h2>Scan results <small>{{ $rqNum }}@if ($patientName) &middot; <bdi>{{ $patientName }}</bdi>@endif</small></h2>
         @forelse ($files as $file)
             <div class="file">
                 <span class="name">{{ $file->file_name }}</span>

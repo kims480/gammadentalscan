@@ -46,7 +46,7 @@ class PricingController extends Controller
                 'photography' => $request->input('Photography'), 'printing' => $request->input('ThreeDPrinting'), 'delivery' => $request->input('requiredPhoto'),
             ],
             $doctor,
-            (int) $request->input('patient') ?: null,
+            $request->filled('patient') ? (string) (is_array($request->input('patient')) ? ($request->input('patient.id') ?? '') : $request->input('patient')) : null,
             now(config('app.clinic_timezone'))->toDateString()
         );
         return response()->json(['success' => true, 'price' => $quote]);

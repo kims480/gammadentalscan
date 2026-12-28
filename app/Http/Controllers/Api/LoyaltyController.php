@@ -22,16 +22,16 @@ class LoyaltyController extends Controller
         abort_unless(Auth::user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN']), 403, 'Not allowed.');
     }
 
-    private function who(string $type, int $id): array
+    private function who(string $type, $id): array
     {
-        return $type === 'patient' ? ['patient_id' => $id] : ['user_id' => $id];
+        return $type === 'patient' ? ['patient_id' => (string) $id] : ['user_id' => (int) $id];
     }
 
-    private function board(string $column, $names)
+    private function board(string $column, $names, $codes)
     {
-        return Points::whereNotNull($column)->get([$column, 'amount'])->groupBy($column)->map(function ($rows, $id) use ($names) {
+        return Points::whereNotNull($column)->get([$column, 'amount'])->groupBy($column)->map(function ($rows, $id) use ($names, $codes) {
             $earned = (int) $rows->where('amount', '>', 0)->sum('amount');
-            return ['id' => (int) $id, 'name' => $names[$id] ?? ('#' . $id), 'balance' => (int) $rows->sum('amount'), 'earned' => $earned, 'tier' => Loyalty::tier($earned)];
+            return ['id' => $id, 'code' => $codes[$id] ?? null, 'name' => $names[$id] ?? ('#' . $id), 'balance' => (int) $rows->sum('amount'), 'earned' => $earned, 'tier' => Loyalty::tier($earned)];
         })->sortByDesc('earned')->values()->take(100);
     }
 
@@ -39,27 +39,30 @@ class LoyaltyController extends Controller
     {
         $this->staffOnly();
         $doctors = User::role('DOCTOR')->pluck('name', 'users.id');
-        $patients = Patient::pluck('name_en', 'id');
+        $patients = Patient::get(['id', 'name_ar', 'name_en'])->mapWithKeys(fn ($p) => [$p->id => $p->display_name]);
+        $codes = ['patient_id' => Patient::pluck('id', 'id'), 'user_id' => \App\Models\Doctors::withoutGlobalScope('active')->pluck('id', 'user_id')];
         $ratings = Rating::orderByDesc('id')->limit(100)->get()->map(function ($r) use ($doctors, $patients) {
+            $scan = ScanRequests::with('patient')->find($r->request_id);
             return [
                 'id' => $r->id, 'stars' => $r->stars, 'comment' => $r->comment, 'published' => $r->published, 'source' => $r->source,
                 'name' => $r->source === 'doctor' ? ($doctors[$r->user_id] ?? 'Doctor') : ($patients[$r->patient_id] ?? 'Patient'),
-                'rq_num' => optional(ScanRequests::find($r->request_id))->rq_num,
+                'rq_num' => optional($scan)->rq_num,
+                'patient' => $scan && $scan->patient ? $scan->patient->display_name : null,
                 'created_at' => optional($r->created_at)->toDateString(),
             ];
         });
         return response()->json([
             'success' => true,
             'rules' => Loyalty::rules(),
-            'doctors' => $this->board('user_id', $doctors),
-            'patients' => $this->board('patient_id', $patients),
+            'doctors' => $this->board('user_id', $doctors, $codes['user_id']),
+            'patients' => $this->board('patient_id', $patients, $codes['patient_id']),
             'rewards' => Reward::orderBy('audience')->orderBy('cost')->get(),
             'ratings' => $ratings,
             'average' => round((float) Rating::avg('stars'), 1),
             'count' => Rating::count(),
             'people' => [
-                'doctor' => $doctors->map(fn ($n, $id) => ['id' => $id, 'name' => $n])->values(),
-                'patient' => $patients->map(fn ($n, $id) => ['id' => $id, 'name' => $n])->values(),
+                'doctor' => $doctors->map(fn ($n, $id) => ['id' => $id, 'code' => $codes['user_id'][$id] ?? null, 'name' => $n])->values(),
+                'patient' => $patients->map(fn ($n, $id) => ['id' => $id, 'code' => $codes['patient_id'][$id] ?? null, 'name' => $n])->values(),
             ],
         ]);
     }
@@ -78,7 +81,8 @@ class LoyaltyController extends Controller
     {
         $this->staffOnly();
         $data = $request->validate([
-            'type' => 'required|in:doctor,patient', 'id' => 'required|integer',
+            'type' => 'required|in:doctor,patient',
+            'id' => ['required', $request->input('type') === 'patient' ? 'string' : 'integer', 'exists:' . ($request->input('type') === 'patient' ? 'patients' : 'users') . ',id'],
             'amount' => 'required|integer|min:-100000|max:100000|not_in:0', 'reason' => 'required|string|max:190',
         ]);
         $who = $this->who($data['type'], $data['id']);

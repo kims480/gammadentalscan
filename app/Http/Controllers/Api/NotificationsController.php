@@ -29,6 +29,7 @@ class NotificationsController extends Controller
             'link' => $more['link'] ?? null,
             'request_id' => $more['request_id'] ?? null,
             'rq_num' => $more['rq_num'] ?? null,
+            'patient' => $more['patient'] ?? null,
             'read' => $n->read_at !== null,
             'read_at' => $n->read_at ? $n->read_at->toIso8601String() : null,
             'created_at' => $n->created_at ? $n->created_at->toIso8601String() : null,

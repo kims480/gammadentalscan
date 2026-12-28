@@ -7,6 +7,7 @@ import { useI18n } from '../i18n';
 import { useLoad } from '../hooks';
 import { friendlyError } from '../api/friendlyError';
 import { Queue } from '../api/client';
+import { matchesPerson, patientName } from '../people';
 
 const STATUSES = ['waiting', 'called', 'serving', 'done', 'no_show', 'cancelled'];
 const COLOR = { waiting: '#1e88e5', called: '#fb8c00', serving: '#00897b', done: '#43a047', no_show: '#757575', cancelled: '#e53935' };
@@ -59,9 +60,9 @@ function TokenForm({ visible, onClose, onSaved, day, patients, services, token }
   const matches = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return [];
-    return (patients || []).filter((p) => ((p.name_en || '') + ' ' + (p.telephone || '')).toLowerCase().includes(s)).slice(0, 6);
+    return (patients || []).filter((p) => matchesPerson(p, s)).slice(0, 6);
   }, [q, patients]);
-  const pick = (p) => { setF((x) => ({ ...x, patient_id: p.id, name: p.name_en || x.name, phone: p.telephone || x.phone, email: p.email || x.email })); setQ(''); };
+  const pick = (p) => { setF((x) => ({ ...x, patient_id: p.id, name: patientName(p) || x.name, phone: p.telephone || x.phone, email: p.email || x.email })); setQ(''); };
   const save = async () => {
     if (!f.name.trim()) return setErr(t('queue.nameRequired'));
     if (!/^\d{1,2}:\d{2}$/.test(f.time.trim())) return setErr(t('queue.timeInvalid'));
@@ -78,7 +79,7 @@ function TokenForm({ visible, onClose, onSaved, day, patients, services, token }
       <SearchBox value={q} onChangeText={setQ} placeholder={t('queue.findPatient')} />
       {matches.map((p) => (
         <Card key={p.id} onPress={() => pick(p)} animate={false} style={{ marginTop: 6 }}>
-          <Text style={{ fontWeight: '700', color: C.text }}>{p.name_en}</Text>
+          <Text style={{ fontWeight: '700', color: C.text }}>{[patientName(p), p.code].filter(Boolean).join(' · ')}</Text>
           <P muted>{p.telephone}</P>
         </Card>
       ))}

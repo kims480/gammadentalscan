@@ -10,6 +10,7 @@ use App\Models\ScanResults;
 use App\Models\User;
 use App\Services\Loyalty;
 use App\Services\Messaging;
+use App\Support\PatientName;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
@@ -43,7 +44,7 @@ class ResultShareController extends Controller
             return ['label' => $label, 'name' => $name, 'email' => $email ?: '', 'phone' => $phone ?: '', 'whatsapp' => $whatsapp ?: ($phone ?: '')];
         };
         $people = [];
-        if ($patient) $people[] = $person('Patient', $patient->name_en, $patient->email, $patient->telephone, $patient->whatsapp);
+        if ($patient) $people[] = $person('Patient', $patient->display_name, $patient->email, $patient->telephone, $patient->whatsapp);
         if ($doctor && $doctor->id !== Auth::user()->id) $people[] = $person('Doctor', $doctor->name, $doctor->email, $doctor->phone, $doctor->whatsapp);
         $direct = ['email' => (bool) Messaging::ready('email'), 'whatsapp' => (bool) Messaging::ready('whatsapp'), 'sms' => (bool) Messaging::ready('sms')];
         return response()->json(['success' => true, 'people' => $people, 'direct' => $direct, 'days' => self::DAYS]);
@@ -70,10 +71,11 @@ class ResultShareController extends Controller
         abort_if((in_array('whatsapp', $channels, true) || in_array('sms', $channels, true)) && strlen($digits) < 7, 422, 'Enter the phone number with the country code.');
 
         $url = URL::temporarySignedRoute('results.shared', now()->addDays(self::DAYS), ['requestId' => $scan->id, 'f' => implode(',', $ids)]);
-        $subject = 'Gamma Dental Scan - results ' . $scan->rq_num;
+        $label = PatientName::withRequest($scan->rq_num, optional($scan->patient)->display_name);
+        $subject = 'Gamma Dental Scan - results ' . $label;
         $text = trim((string) ($data['message'] ?? ''));
         $text = ($text !== '' ? $text . "\n\n" : '')
-            . 'Your scan results (' . $scan->rq_num . ') from Gamma Dental Scan: ' . $url . "\n"
+            . 'Your scan results (' . $label . ') from Gamma Dental Scan: ' . $url . "\n"
             . 'The link works for ' . self::DAYS . ' days.';
 
         // send from the server where it is set up; otherwise hand back a link that opens the sender's app
@@ -108,7 +110,7 @@ class ResultShareController extends Controller
     {
         $scan = ScanRequests::findOrFail((int) $requestId);
         $data = $request->validate(['stars' => 'required|integer|min:1|max:5', 'comment' => 'nullable|string|max:500']);
-        $patient = (int) $scan->getRawOriginal('patient_id');
+        $patient = $scan->getRawOriginal('patient_id');
         Rating::updateOrCreate(['request_id' => $scan->id, 'source' => 'patient'], $data + ['patient_id' => $patient, 'published' => false]);
         if ($patient) Loyalty::award(['patient_id' => $patient], $scan->id, 'rating', Loyalty::rules()['patient_rating'], 'Rated ' . $scan->rq_num);
         return redirect(URL::temporarySignedRoute('results.shared', now()->addDays(self::DAYS), ['requestId' => $scan->id, 'f' => $request->query('f'), 'thanks' => 1]));
@@ -122,6 +124,7 @@ class ResultShareController extends Controller
         $files = ScanResults::where('request_id', $scan->id)->whereIn('id', $ids)->get();
         return response()->view('share.results', [
             'rqNum' => $scan->rq_num,
+            'patientName' => optional($scan->patient)->display_name,
             'files' => $files,
             'rating' => Rating::where('request_id', $scan->id)->where('source', 'patient')->first(),
             'rateUrl' => URL::temporarySignedRoute('results.rate', now()->addDays(self::DAYS), ['requestId' => $scan->id, 'f' => $request->query('f')]),

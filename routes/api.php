@@ -64,9 +64,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/scanresult/{id}', 'Api\\ScanRequestsController@scanResult')->name('scan.result.id');
 
     // ---- Patient documents / profile (begin) ----
-    Route::get('/patient/{id}/profile', 'Api\PatientDocumentController@profile')->whereNumber('id')->name('patient.profile');
-    Route::get('/patient/{id}/documents', 'Api\PatientDocumentController@index')->whereNumber('id')->name('patient.documents.index');
-    Route::post('/patient/{id}/documents', 'Api\PatientDocumentController@store')->whereNumber('id')->name('patient.documents.store');
+    Route::get('/patient/{id}/profile', 'Api\PatientDocumentController@profile')->where('id', '[A-Za-z]+-[0-9]+')->name('patient.profile');
+    Route::get('/patient/{id}/documents', 'Api\PatientDocumentController@index')->where('id', '[A-Za-z]+-[0-9]+')->name('patient.documents.index');
+    Route::post('/patient/{id}/documents', 'Api\PatientDocumentController@store')->where('id', '[A-Za-z]+-[0-9]+')->name('patient.documents.store');
     Route::delete('/patient-documents/{id}', 'Api\PatientDocumentController@destroy')->whereNumber('id')->name('patient.documents.destroy');
     Route::get('/patient-documents/{id}/file', 'Api\PatientDocumentController@file')->whereNumber('id')->name('patient.documents.file');
     // ---- Patient documents / profile (end) ----
@@ -82,7 +82,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // ---- Profile + notifications (end) ----
 
     // ---- Doctor profile (begin) ----
-    Route::get('/doctors/{id}/profile', 'Api\\DoctorsController@profile')->where('id', '[0-9]+')->name('doctors.profile');
+    Route::get('/doctors/{id}/profile', 'Api\\DoctorsController@profile')->where('id', '[A-Za-z]+-[0-9]+')->name('doctors.profile');
     // ---- Doctor profile (end) ----
 
     // ---- Scan file storage: Google Drive / S3 / hosting server / clinic file server (begin) ----

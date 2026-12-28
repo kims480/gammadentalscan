@@ -40,7 +40,7 @@ class QueueController extends Controller
             'success' => true,
             'day' => $day,
             'tokens' => $this->dayList($day),
-            'patients' => Patient::orderByDesc('id')->limit(1000)->get(['id', 'name_en', 'telephone', 'email']),
+            'patients' => Patient::orderByDesc('created_at')->limit(1000)->get(['id', 'name_ar', 'name_en', 'telephone', 'email']),
             'services' => Services::where('available', true)->orderBy('sort')->orderBy('name')->pluck('name'),
             'branch' => Branch::find(BranchContext::effective()),
             'display_url' => URL::signedRoute('queue.display', ['branch' => BranchContext::effective()]),
@@ -52,7 +52,7 @@ class QueueController extends Controller
     {
         return [
             'scheduled_at' => 'required|date',
-            'patient_id' => 'nullable|integer|exists:patients,id',
+            'patient_id' => 'nullable|string|exists:patients,id',
             'name' => 'required|string|max:150',
             'phone' => 'nullable|string|max:30',
             'email' => 'nullable|email|max:190',

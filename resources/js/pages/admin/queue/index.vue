@@ -57,7 +57,7 @@
       <v-card>
         <v-card-title class="subtitle-1 font-weight-bold">{{ form.id ? "Edit token " + form.code : "New token" }}</v-card-title>
         <v-card-text>
-          <v-autocomplete v-model="form.patient_id" :items="patients" item-text="name_en" item-value="id" label="Registered patient (optional)" outlined dense clearable @change="pickPatient"></v-autocomplete>
+          <v-autocomplete v-model="form.patient_id" :items="patients" :item-text="(p) => p.display_name + (p.code ? ' · ' + p.code : '')" item-value="id" label="Registered patient (optional)" outlined dense clearable @change="pickPatient"></v-autocomplete>
           <v-row dense>
             <v-col cols="12"><v-text-field v-model="form.name" label="Name *" outlined dense></v-text-field></v-col>
             <v-col cols="12" sm="6"><v-text-field v-model="form.phone" label="Phone with country code" outlined dense></v-text-field></v-col>
@@ -200,7 +200,7 @@ export default {
     pickPatient(id) {
       const p = this.patients.find((x) => x.id === id);
       if (!p) return;
-      this.form = { ...this.form, name: p.name_en, phone: p.telephone || "", email: p.email || "" };
+      this.form = { ...this.form, name: p.display_name, phone: p.telephone || "", email: p.email || "" };
     },
     save() {
       const f = this.form;

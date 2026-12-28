@@ -43,6 +43,7 @@ class ProfileController extends Controller
         ];
         if ($doctor) {
             $out['doctor'] = [
+                'code' => $doctor->code,
                 'name_ar' => $doctor->name_ar,
                 'points' => $doctor->points,
                 'interstedToRecvMails' => (bool) $doctor->interstedToRecvMails,
