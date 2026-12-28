@@ -64,7 +64,8 @@ class BillingController extends Controller
             'rq_num' => trim((string) $scan->rq_num),
             'date' => optional($scan->created_at)->timezone(config('app.clinic_timezone'))->toDateString(),
             'patient_id' => $scan->getRawOriginal('patient_id'),
-            'patient' => trim(optional($scan->patient)->name_en . ' ' . optional($scan->patient)->name_ar),
+            'patient_code' => optional($scan->patient)->code,
+            'patient' => $scan->patient ? $scan->patient->display_name : '',
             'phone' => optional($scan->patient)->telephone,
             'doctor' => optional($scan->user)->name,
             'categories' => array_values(array_unique(array_column($price['lines'] ?? [], 'category'))),
@@ -176,7 +177,7 @@ class BillingController extends Controller
             ],
             'company' => $bill && $bill->insurer ? $bill->insurer->only(['name', 'name_ar', 'vatin', 'address', 'phone', 'credit_days']) : null,
             'person' => [
-                'file_no' => optional($patient)->id,
+                'file_no' => optional($patient)->code,
                 'gender' => optional($patient)->gender,
                 'address' => $patient ? $patient->getRawOriginal('address') : null,
                 'age' => $dob ? \Carbon\Carbon::parse($dob)->age : null,

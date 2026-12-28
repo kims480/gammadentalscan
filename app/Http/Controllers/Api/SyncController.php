@@ -41,6 +41,15 @@ class SyncController extends Controller
         return response()->json((new ChangeExporter())->since($cursor, $limit, $branch));
     }
 
+    /** Clinic asks for the PNT-/DCTR- IDs of people it already has. */
+    public function codes(Request $request)
+    {
+        $this->authorizeCall($request, $request->getContent());
+        $data = $request->validate(['table' => 'required|in:patients,doctors', 'uuids' => 'required|array|max:500', 'uuids.*' => 'string|max:36']);
+        return response()->json(['success' => true, 'codes' => \Illuminate\Support\Facades\DB::table($data['table'])
+            ->whereIn('uuid', $data['uuids'])->whereNotNull('code')->pluck('code', 'uuid')]);
+    }
+
     public function ping(Request $request)
     {
         $this->authorizeCall($request, 'ping');

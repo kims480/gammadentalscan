@@ -10,10 +10,14 @@
       <h2 style="margin: 12px 0 4px">Scan Request</h2>
       <p style="margin: 0 0 12px; color: #555">{{ printDate }}</p>
       <p style="margin: 4px 0">
-        <strong>Patient:</strong> {{ state.patient ? state.patient.name : "-" }}
+        <strong>Patient:</strong>
+        <span dir="auto">{{ names(state.patient).main || "-" }}</span>
+        <template v-if="names(state.patient).other"> ({{ names(state.patient).other }})</template>
+        <template v-if="state.patient && state.patient.code"> - {{ state.patient.code }}</template>
       </p>
       <p v-if="showDoctor" style="margin: 4px 0">
         <strong>Doctor:</strong> {{ state.doctor ? state.doctor.name : "-" }}
+        <template v-if="state.doctor && state.doctor.code"> - {{ state.doctor.code }}</template>
       </p>
       <p
         v-for="g in summary"
@@ -24,6 +28,7 @@
         <strong>{{ g.title }}:</strong>
         {{ g.items.map((i) => i.label).join(", ") }}
       </p>
+      <p v-if="state.notes.trim()" style="margin: 4px 0; white-space: pre-wrap" dir="auto"><strong>Doctor's notes:</strong> {{ state.notes.trim() }}</p>
       <div v-if="cnt.threeD" style="max-width: 640px; margin-top: 12px">
         <strong>3D imaging (CBCT)</strong>
         <dental-chart :value="state.threeD" />
@@ -155,7 +160,8 @@
             outlined
             clearable
             label="Patient"
-            placeholder="Search by English or Arabic name"
+            placeholder="Search by name or patient ID (PNT-...)"
+            :filter="patientFilter"
             prepend-inner-icon="mdi-magnify"
             color="green darken-2"
             no-data-text="No patients found"
@@ -166,13 +172,14 @@
           >
             <template v-slot:item="{ item }">
               <span class="gds-avatar gds-avatar--sm mr-3 ml-0">{{
-                initials(item.name)
+                initials(names(item).main)
               }}</span>
               <span class="gds-ac-name">
-                <span>{{ names(item.name).en }}</span>
-                <span v-if="names(item.name).ar" dir="auto" class="gds-ac-ar">{{
-                  names(item.name).ar
-                }}</span>
+                <span dir="auto">{{ names(item).main }}</span>
+                <span class="gds-ac-ar">
+                  <span dir="ltr">{{ item.code }}</span>
+                  <template v-if="names(item).other"> &middot; {{ names(item).other }}</template>
+                </span>
               </span>
             </template>
           </v-autocomplete>
@@ -180,13 +187,11 @@
           <div class="gds-patient-row">
             <transition name="gds-fade">
               <div v-if="state.patient" class="gds-patient-card">
-                <span class="gds-avatar">{{ initials(state.patient.name) }}</span>
+                <span class="gds-avatar">{{ initials(names(state.patient).main) }}</span>
                 <div class="gds-patient-card__txt">
-                  <strong>{{ names(state.patient.name).en }}</strong>
-                  <span v-if="names(state.patient.name).ar" dir="auto">{{
-                    names(state.patient.name).ar
-                  }}</span>
-                  <small>Patient ID #{{ state.patient.id }}</small>
+                  <strong dir="auto">{{ names(state.patient).main }}</strong>
+                  <span v-if="names(state.patient).other">{{ names(state.patient).other }}</span>
+                  <small v-if="state.patient.code">Patient ID {{ state.patient.code }}</small>
                 </div>
               </div>
             </transition>
@@ -224,7 +229,7 @@
               <template v-slot:item="{ item }">
                 <v-list-item-content>
                   <v-list-item-title>{{ item.name }}</v-list-item-title>
-                  <v-list-item-subtitle v-if="item.phone">{{ item.phone }}</v-list-item-subtitle>
+                  <v-list-item-subtitle>{{ [item.code, item.phone].filter(Boolean).join(" · ") }}</v-list-item-subtitle>
                 </v-list-item-content>
               </template>
               <template v-slot:no-data>
@@ -246,6 +251,10 @@
             >
               <v-icon left small>mdi-account-plus-outline</v-icon>New doctor (no login needed)
             </v-btn>
+            <v-alert v-if="state.doctor && state.doctor.notes" text dense color="amber darken-3" icon="mdi-note-text-outline" class="gds-docnotes">
+              <strong>Notes kept on {{ state.doctor.name }}</strong>
+              <div class="gds-docnotes__text" dir="auto">{{ state.doctor.notes }}</div>
+            </v-alert>
             <doctor-form
               v-model="newDoctorOpen"
               source="request"
@@ -276,6 +285,21 @@
             clearable
             color="green darken-2"
             class="gds-field"
+          />
+
+          <v-textarea
+            v-model="state.notes"
+            label="Doctor's notes"
+            placeholder="Anything the scan team should know about this case"
+            prepend-inner-icon="mdi-note-text-outline"
+            outlined
+            auto-grow
+            rows="3"
+            dir="auto"
+            counter="5000"
+            maxlength="5000"
+            color="green darken-2"
+            class="gds-field gds-notes"
           />
         </step-card>
 
@@ -468,6 +492,7 @@
               :patient="state.patient"
               :doctor="state.doctor"
               :show-doctor="showDoctor"
+              :notes="state.notes"
               @remove="removeItem"
               @goto="scrollToStep"
             >
@@ -490,7 +515,7 @@
     <div v-if="!isDesktop" class="gds-bar" role="region" aria-label="Request actions">
       <div class="gds-bar__info">
         <strong>{{ cnt.total }} selected</strong>
-        <small>{{ state.patient ? names(state.patient.name).en : "No patient yet" }}</small>
+        <small>{{ state.patient ? names(state.patient).main : "No patient yet" }}</small>
       </div>
       <v-btn
         large
@@ -525,6 +550,7 @@
             :patient="state.patient"
             :doctor="state.doctor"
             :show-doctor="showDoctor"
+            :notes="state.notes"
             @remove="removeItem"
             @goto="gotoFromSheet"
           />
@@ -590,6 +616,7 @@
             :patient="state.patient"
             :doctor="state.doctor"
             :show-doctor="showDoctor"
+            :notes="state.notes"
             readonly
           />
           <price-panel v-if="priceAllowed" :value="calcPrice" :price="price" readonly class="mt-3" />
@@ -642,10 +669,11 @@
           <p v-if="successInfo.rq" class="gds-success__rq">
             Request number
             <strong>{{ successInfo.rq }}</strong>
+            <span v-if="successInfo.patient" class="gds-success__patient" dir="auto">{{ successInfo.patient }}</span>
           </p>
           <p class="gds-success__msg">
             {{
-              successInfo.message ||
+              (!successInfo.rq && successInfo.message) ||
               "Our team has been notified and will start working on it."
             }}
           </p>
@@ -722,9 +750,9 @@ import {
   buildSummary,
   removeSummaryItem,
   clearGroup,
-  initials,
-  splitName,
+  patientNames,
 } from "./config";
+import { nameInitials } from "@/utils/people";
 
 export default {
   name: "NewRequestForm",
@@ -765,7 +793,7 @@ export default {
       price: null,
       confirmDialog: false,
       successDialog: false,
-      successInfo: { rq: "", message: "" },
+      successInfo: { rq: "", patient: "", message: "" },
       sheet: false,
       addDialog: false,
       newDoctorOpen: false,
@@ -863,14 +891,14 @@ export default {
       return Math.round((this.doneCount / 7) * 100);
     },
     isPristine() {
-      return this.doneCount === 0 && !this.state.otherEnabled && !this.state.doctor;
+      return this.doneCount === 0 && !this.state.otherEnabled && !this.state.doctor && !this.state.notes.trim();
     },
     // what the price depends on; a change re-asks the server
     priceInput() {
       const d = this.doctorOverride || this.state.doctor;
       const body = buildPayload(this.state, this.doctorOverride);
-      // the payment method does not change the price
-      return JSON.stringify(Object.assign(body, { patient: this.state.patient ? this.state.patient.id : null, doctor: d ? d.id : null, paymentMethod: undefined }));
+      // the payment method and the notes do not change the price
+      return JSON.stringify(Object.assign(body, { patient: this.state.patient ? this.state.patient.id : null, doctor: d ? d.id : null, paymentMethod: undefined, notes: undefined }));
     },
     doctorOverride() {
       // Doctors always dispatch under their own account.
@@ -915,21 +943,25 @@ export default {
     // "New request" on a patient or doctor profile arrives with ?patient= / ?doctor=
     preselect() {
       const q = (this.$route && this.$route.query) || {};
-      const find = (list, id) => id && list.find((x) => String(x.id) === String(id));
+      const find = (list, id) => id && list.find((x) => String(x.id) === String(id) || x.code === String(id).toUpperCase());
       const patient = find(this.patients, q.patient);
       const doctor = this.showDoctor && find(this.doctors, q.doctor);
       if (patient) this.state.patient = patient;
       if (doctor) this.state.doctor = doctor;
     },
-    initials,
-    names: splitName,
+    initials: nameInitials,
+    names: patientNames,
 
     /* ---------------- lists ---------------- */
-    // search the picker by name or phone number (digits, any formatting)
+    patientFilter(item, queryText) {
+      const q = (queryText || "").toLowerCase().trim();
+      return [item.name_ar, item.name_en, item.name, item.code].some((v) => String(v || "").toLowerCase().indexOf(q) > -1);
+    },
+    // search the picker by name, ID or phone number (digits, any formatting)
     doctorFilter(item, queryText, itemText) {
       const q = (queryText || "").toLowerCase().trim();
       if (!q) return true;
-      if (String(itemText || "").toLowerCase().indexOf(q) > -1) return true;
+      if ([itemText, item.name_ar, item.code].some((v) => String(v || "").toLowerCase().indexOf(q) > -1)) return true;
       const digits = q.replace(/\D+/g, "");
       return (
         digits.length >= 3 &&
@@ -938,7 +970,7 @@ export default {
     },
     // a doctor just created here: add to the list and pick them for this request
     onDoctorCreated(doc) {
-      const item = { id: doc.user_id, name: doc.name, phone: doc.phone };
+      const item = { id: doc.user_id, code: doc.code, name: doc.name, name_ar: doc.name_ar, phone: doc.phone, notes: doc.notes };
       this.doctors.push(item);
       this.state.doctor = item;
     },
@@ -983,11 +1015,6 @@ export default {
         const fresh = this.patients.filter((x) => !before.has(x.id));
         if (fresh.length)
           found = fresh.reduce((a, b) => (b.id > a.id ? b : a));
-      }
-      if (!found && p && p.name_en) {
-        found = this.patients.find(
-          (x) => splitName(x.name).en === String(p.name_en).trim()
-        );
       }
       if (found) this.state.patient = found;
     },
@@ -1084,17 +1111,12 @@ export default {
           this.submitError = message;
           return;
         }
-        const rq =
-          (res &&
-            (res.rq_num ||
-              res.rqNum ||
-              res.request_number ||
-              res.requestNumber ||
-              (res.data && res.data.rq_num))) ||
-          "";
+        const made = (res && res.request) || {};
+        const rq = made.rq_num || "";
         this.successInfo = {
           rq,
-          message: rq ? message : "",
+          patient: (made.patient && made.patient.name) || "",
+          message,
         };
         this.confirmDialog = false;
         this.autosaveEnabled = false;
@@ -1144,7 +1166,7 @@ export default {
         const saved = JSON.parse(raw);
         if (!saved || !saved.state) return;
         const st = mergeState(saved.state);
-        if (counts(st).total === 0 && !st.patient && !st.otherEnabled) return;
+        if (counts(st).total === 0 && !st.patient && !st.otherEnabled && !st.notes.trim()) return;
         let when = "earlier";
         try {
           when = new Date(saved.savedAt).toLocaleString();
@@ -1226,6 +1248,9 @@ export default {
   }
 
 
+  .gds-docnotes__text {
+    white-space: pre-wrap;
+  }
   /* ---------- header ---------- */
   &__head {
     display: flex;

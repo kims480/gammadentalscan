@@ -8,6 +8,7 @@ use App\Jobs\SendUpdateRequestMail;
 use App\Models\Notifications;
 use App\Models\ScanRequests;
 use App\Models\User;
+use App\Support\PatientName;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -39,12 +40,14 @@ class ScanRequestNotifier
             $actorId = $actor ? $actor->id : null;
 
             $statusText = is_object($sr->status) ? $sr->status->text : '';
-            $patientName = $patient ? trim($patient->name_en ?: $patient->name_ar) : '-';
+            $patientName = $patient ? $patient->display_name : '-';
             $doctorName = $doctorUser ? $doctorUser->name : '-';
+            $label = PatientName::withRequest($sr->rq_num, $patient ? $patientName : null);
             $base = rtrim(config('app.url'), '/');
             $data = [
                 'event' => $event,
                 'rqNum' => $sr->rq_num,
+                'requestLabel' => $label,
                 'requestId' => $sr->id,
                 'status' => $statusText,
                 'patientName' => $patientName,
@@ -53,11 +56,11 @@ class ScanRequestNotifier
             ];
 
             if ($event === 'new') {
-                $title = 'New scan request ' . $sr->rq_num;
+                $title = 'New scan request ' . $label;
                 $body = "Patient: $patientName - Doctor: $doctorName";
                 $type = 'new_request';
             } else {
-                $title = 'Request ' . $sr->rq_num . ': ' . $statusText;
+                $title = 'Request ' . $label . ': ' . $statusText;
                 $body = "The request for $patientName is now $statusText";
                 $type = 'status_change';
             }
@@ -65,6 +68,7 @@ class ScanRequestNotifier
                 'type' => $type,
                 'request_id' => $sr->id,
                 'rq_num' => $sr->rq_num,
+                'patient' => $patient ? $patientName : null,
                 'status' => $statusText,
                 'link' => '/admin/request/' . $sr->id,
             ];

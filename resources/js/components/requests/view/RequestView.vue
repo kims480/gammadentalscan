@@ -39,7 +39,10 @@
         <div class="gdv-hero__top">
           <div class="gdv-hero__id">
             <div class="gdv-hero__label">Request</div>
-            <h1 class="gdv-hero__rq">{{ req.rqNum }}</h1>
+            <h1 class="gdv-hero__rq">
+              {{ req.rqNum }}
+              <span v-if="patient.main" class="gdv-hero__patient" dir="auto">{{ patient.main }}</span>
+            </h1>
             <div class="gdv-hero__meta">
               <v-chip :color="meta.color" dark small class="font-weight-bold mr-2 gdv-hero__status">
                 <v-icon left x-small>{{ meta.icon }}</v-icon>{{ meta.label }}
@@ -165,9 +168,10 @@
                       :to="patientLink || undefined"
                       class="gdv-person__name"
                     >
-                      {{ patient.en || "Unknown patient" }}
+                      <span dir="auto">{{ patient.main || "Unknown patient" }}</span>
                     </component>
-                    <div class="gdv-person__ar arabic" dir="rtl" v-if="patient.ar">{{ patient.ar }}</div>
+                    <div v-if="patient.other" class="gdv-person__ar">{{ patient.other }}</div>
+                    <div v-if="patientCode" class="gdv-person__code" dir="ltr">{{ patientCode }}</div>
                   </div>
                 </div>
                 <ul class="gdv-contact">
@@ -212,6 +216,7 @@
                     >
                       {{ doctorName || "Unknown doctor" }}
                     </component>
+                    <div v-if="doctorCode" class="gdv-person__code" dir="ltr">{{ doctorCode }}</div>
                   </div>
                 </div>
                 <ul class="gdv-contact" v-if="doctorDetails && (doctorDetails.phone || doctorDetails.email) && isAdmin">
@@ -257,6 +262,16 @@
 
         <!-- Main column -->
         <div class="gdv-main">
+          <section v-if="doctorNotes.length" class="gdv-card gdv-notes" aria-label="Doctor's notes">
+            <header class="gdv-card__head">
+              <v-icon color="amber darken-3" class="mr-2">mdi-note-text-outline</v-icon>
+              <h2 class="gdv-card__title">Doctor's notes</h2>
+            </header>
+            <div class="gdv-card__body">
+              <div v-for="n in doctorNotes" :key="n.id" class="gdv-notes__item" dir="auto">{{ n.body }}</div>
+            </div>
+          </section>
+
           <section class="gdv-card" aria-label="Requested services">
             <header class="gdv-card__head">
               <v-icon color="green darken-2" class="mr-2">mdi-clipboard-text-outline</v-icon>
@@ -414,8 +429,9 @@ import {
   hasAnyRole,
   apiError,
   buildPrintHtml,
-  initials,
 } from "./viewModel";
+import { nameInitials, patientName, patientOtherName, requestLabel } from "@/utils/people";
+import { setTabTitle } from "@/layouts/nav/tabs";
 
 const PURPOSE_MDI = {
   Impaction: "mdi-tooth-outline",
@@ -515,11 +531,8 @@ export default {
       return (this.req && this.req.patient_details) || null;
     },
     patient() {
-      const d = this.patientDetails;
-      if (d && (d.name_en || d.name_ar)) return { en: d.name_en || "", ar: d.name_ar || "" };
-      const p = this.req && this.req.patient;
-      const n = (p && p.name) || (this.preview && this.preview.patient && this.preview.patient.name) || "";
-      return { en: String(n).trim(), ar: "" };
+      const p = this.patientDetails || (this.req && this.req.patient) || (this.preview && this.preview.patient);
+      return { main: patientName(p), other: patientOtherName(p) };
     },
     patientId() {
       return (
@@ -529,7 +542,7 @@ export default {
       );
     },
     patientInitials() {
-      return initials(this.patient.en || this.patient.ar);
+      return nameInitials(this.patient.main);
     },
     patientPhone() {
       return this.patientDetails && this.patientDetails.phone ? String(this.patientDetails.phone) : "";
@@ -539,11 +552,25 @@ export default {
     },
     patientLink() {
       if (!this.patientId) return null;
-      const name = String(this.patient.en || "patient").trim().replace(/\s+/g, "-") || "patient";
-      if (this.isAdmin) return { name: "admin-patients", params: { id: this.patientId, name } };
+      const id = this.patientCode || this.patientId;
+      if (this.isAdmin) return { name: "admin-patients", params: { id } };
       if (this.roles.indexOf("DOCTOR") !== -1)
-        return { name: "doctor-edit-patient", params: { id: this.patientId, name } };
+        return { name: "doctor-edit-patient", params: { id } };
       return null;
+    },
+    patientCode() {
+      const p = this.patientDetails || (this.req && this.req.patient);
+      return (p && p.code) || "";
+    },
+    doctorCode() {
+      return (this.doctorDetails && this.doctorDetails.code) || "";
+    },
+    // written with the request; the notes added later are listed under Case details
+    doctorNotes() {
+      return ((this.req && this.req.notes) || []).filter((n) => n.with_request);
+    },
+    title() {
+      return this.req ? requestLabel(this.req.rqNum, this.patient.main) : "";
     },
     doctorDetails() {
       return (this.req && this.req.doctor_details) || null;
@@ -554,12 +581,11 @@ export default {
       return (d && d.name) || (this.preview && this.preview.doctor && this.preview.doctor.name) || "";
     },
     doctorInitials() {
-      return initials(this.doctorName);
+      return nameInitials(this.doctorName);
     },
     doctorLink() {
-      const id = this.doctorDetails && this.doctorDetails.id;
-      if (!id || !this.isSuper) return null;
-      return { name: "admin-doctors-name", params: { id, name: this.doctorName || "doctor" } };
+      if (!this.doctorCode || !this.isSuper) return null;
+      return { name: "admin-doctors-name", params: { id: this.doctorCode } };
     },
 
     /* services */
@@ -737,7 +763,8 @@ export default {
           this.req = item;
           this.error = null;
           this.viewer = res.viewer || { roles: [] };
-          this.$emit("loaded", item);
+          if (!this.embedded) setTabTitle(this.$route.path, this.title);
+          this.$emit("loaded", item, this.title);
         })
         .catch((err) => {
           const code = err && err.response ? err.response.status : 0;
@@ -773,7 +800,7 @@ export default {
       this.$swal
         .fire({
           title: action.label + "?",
-          text: "Request " + this.req.rqNum + " will be set to " + statusMeta(action.target).label + ".",
+          text: "Request " + this.title + " will be set to " + statusMeta(action.target).label + ".",
           icon: danger ? "warning" : "question",
           showCancelButton: true,
           confirmButtonText: "Yes, " + action.label.charAt(0).toLowerCase() + action.label.slice(1),
@@ -891,6 +918,22 @@ export default {
 </script>
 
 <style>
+.gdv-hero__patient {
+  margin-inline-start: 10px;
+  font-weight: 600;
+  color: var(--gds-text, #263238);
+}
+.gdv-person__code {
+  font-size: 0.8125rem;
+  color: #138012;
+}
+.gdv-notes__item {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.gdv-notes__item + .gdv-notes__item {
+  margin-top: 8px;
+}
 .gdv {
   --gdv-green: #138012;
   max-width: none;

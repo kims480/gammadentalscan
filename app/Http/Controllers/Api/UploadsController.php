@@ -11,6 +11,7 @@ use App\Services\ScanFileStorage;
 use App\Services\UploadJobs;
 use App\Sync\ClinicFiles;
 use App\Sync\FilePusher;
+use App\Support\PatientName;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -133,7 +134,7 @@ class UploadsController extends Controller
     public function index(Request $request)
     {
         UploadJobs::reapStale();
-        $q = $this->scoped($request)->with(['branch:id,code,name', 'scanRequest:id,rq_num', 'creator:id,name']);
+        $q = $this->scoped($request)->with(['branch:id,code,name', 'scanRequest:id,rq_num,patient_id', 'scanRequest.patient:id,name_ar,name_en', 'creator:id,name']);
         if ($s = $request->input('status')) {
             $list = $s === 'active' ? UploadJob::ACTIVE : array_intersect(explode(',', (string) $s), UploadJob::STATUSES);
             if ($s === 'waiting') $list = ['queued', 'waiting_network'];
@@ -150,7 +151,7 @@ class UploadsController extends Controller
         if ($term = trim((string) $request->input('q'))) {
             $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $term) . '%';
             $q->where(function ($w) use ($like) {
-                $w->where('file_name', 'like', $like)->orWhereIn('scan_request_id', ScanRequests::where('rq_num', 'like', $like)->select('id'));
+                $w->where('file_name', 'like', $like)->orWhereIn('scan_request_id', ScanRequests::where('rq_num', 'like', $like)->select('id'))->orWhereIn('scan_request_id', PatientName::requestIdsLike($like));
             });
         }
         $per = min(100, max(5, (int) $request->input('per_page', 25)));

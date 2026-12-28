@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\FileLog;
 use App\Services\ScanFileStorage;
 use App\Sync\ClinicFiles;
+use App\Support\PatientName;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
@@ -88,7 +89,7 @@ class StorageFilesController extends Controller
             $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $term) . '%';
             $q->where(function ($w) use ($like) {
                 $w->where('file_name', 'like', $like)->orWhere('comment', 'like', $like)
-                    ->orWhereIn('request_id', ScanRequests::where('rq_num', 'like', $like)->select('id'));
+                    ->orWhereIn('request_id', ScanRequests::where('rq_num', 'like', $like)->select('id'))->orWhereIn('request_id', PatientName::requestIdsLike($like));
             });
         }
         $check = Cache::get('storage_check_' . $driver . '_ids');
@@ -100,16 +101,18 @@ class StorageFilesController extends Controller
         $sort = in_array($request->input('sort'), ['file_name', 'size', 'created_at'], true) ? $request->input('sort') : 'created_at';
         $page = $q->orderBy($sort, $request->input('dir') === 'asc' ? 'asc' : 'desc')->orderByDesc('id')->paginate($per);
         $rq = ScanRequests::withoutGlobalScopes()->whereIn('id', $page->pluck('request_id')->unique()->all())->pluck('rq_num', 'id');
+        $names = PatientName::forRequests($page->pluck('request_id'));
         $who = User::whereIn('id', $page->pluck('uploaded_by')->filter()->unique()->all())->pluck('name', 'id');
         return response()->json([
             'success' => true,
-            'data' => $page->getCollection()->map(function ($r) use ($rq, $who, $check) {
+            'data' => $page->getCollection()->map(function ($r) use ($rq, $names, $who, $check) {
                 $state = null;
                 if ($check) $state = in_array($r->id, $check['missing'], true) ? 'missing' : (in_array($r->id, $check['mismatch'], true) ? 'size' : 'ok');
                 return [
                     'id' => $r->id,
                     'request_id' => $r->request_id,
                     'rq_num' => $rq[$r->request_id] ?? null,
+                    'patient' => $names[$r->request_id] ?? null,
                     'file_name' => $r->file_name,
                     'ext' => $r->file_ext,
                     'size' => $r->size,
@@ -190,8 +193,9 @@ class StorageFilesController extends Controller
         $rqNums = ScanRequests::withoutGlobalScopes()->whereIn('id', array_unique(array_map(function ($r) {
             return $r->request_id;
         }, $shown)))->pluck('rq_num', 'id');
-        $pick = function ($r) use ($rqNums) {
-            return ['id' => $r->id, 'request_id' => $r->request_id, 'rq_num' => $rqNums[$r->request_id] ?? null, 'file_name' => $r->file_name, 'key' => $r->s3_key, 'expected' => $r->size];
+        $names = PatientName::forRequests($rqNums->keys());
+        $pick = function ($r) use ($rqNums, $names) {
+            return ['id' => $r->id, 'request_id' => $r->request_id, 'rq_num' => $rqNums[$r->request_id] ?? null, 'patient' => $names[$r->request_id] ?? null, 'file_name' => $r->file_name, 'key' => $r->s3_key, 'expected' => $r->size];
         };
         $missingOut = array_map($pick, array_slice($missing, 0, self::CAP));
         $mismatchOut = array_map(function ($p) use ($pick) {

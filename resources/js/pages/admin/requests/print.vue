@@ -53,6 +53,7 @@
           <div class="gds-sheet__rq">
             <div class="gds-sheet__label">Request no.</div>
             <div class="gds-sheet__rqno">{{ req ? req.rqNum : "" }}</div>
+            <div v-if="req" class="gds-sheet__date" dir="auto">{{ mainName }}</div>
             <div class="gds-sheet__label">Date</div>
             <div class="gds-sheet__date">{{ dateText }}</div>
           </div>
@@ -62,8 +63,10 @@
           <h3>Patient and doctor</h3>
           <div class="gds-sheet__grid">
             <div class="gds-field"><span>Patient</span><b dir="auto">{{ patientName }}</b></div>
+            <div class="gds-field"><span>Patient ID</span><b dir="ltr">{{ patient.code }}</b></div>
             <div class="gds-field"><span>Phone</span><b dir="ltr">{{ patientPhone }}</b></div>
             <div class="gds-field"><span>Referring doctor</span><b dir="auto">{{ doctorName }}</b></div>
+            <div class="gds-field"><span>Doctor ID</span><b dir="ltr">{{ doctorCode }}</b></div>
             <div class="gds-field"><span>Email</span><b dir="ltr">{{ patientEmail }}</b></div>
           </div>
         </section>
@@ -122,7 +125,10 @@
 
         <section class="gds-sheet__sec">
           <h3>Notes</h3>
-          <div class="gds-lines"><i></i><i></i><i></i></div>
+          <div v-if="notes.length">
+            <p v-for="n in notes" :key="n.id" class="gds-note" dir="auto">{{ n.body }}</p>
+          </div>
+          <div v-else class="gds-lines"><i></i><i></i><i></i></div>
         </section>
 
         <footer class="gds-sheet__foot">
@@ -135,6 +141,7 @@
 </template>
 
 <script>
+import { patientName, patientOtherName } from "@/utils/people";
 import DentalChart from "@/components/requests/DentalChart.vue";
 import {
   PURPOSES,
@@ -183,6 +190,7 @@ const SHEET_CSS = `
 .gds-tooth.on{background:#138012;border-color:#138012;color:#fff;font-weight:700}
 .gds-sheet__cols{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 .gds-mt{margin-top:12px!important}
+.gds-note{white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 6px}
 .gds-lines i{display:block;height:26px;border-bottom:1px solid #999}
 .gds-sheet__foot{display:grid;grid-template-columns:1fr 1fr;gap:30px;margin-top:26px}
 .gds-sign{border-top:1px solid #333;padding-top:4px;text-align:center;font-size:11px;color:#555}
@@ -235,12 +243,16 @@ export default {
     },
     patientName() {
       if (!this.req) return "";
-      const p = this.patient;
-      return (
-        [p.name_en, p.name_ar].filter(Boolean).join(" / ") ||
-        (this.req.patient && this.req.patient.name) ||
-        ""
-      );
+      return [this.mainName, patientOtherName(this.patient)].filter(Boolean).join(" / ");
+    },
+    mainName() {
+      return this.req ? patientName(this.req.patient_details || this.req.patient) : "";
+    },
+    doctorCode() {
+      return ((this.req && this.req.doctor_details) || {}).code || "";
+    },
+    notes() {
+      return (this.req && this.req.notes) || [];
     },
     patientPhone() {
       return this.patient.phone || this.patient.telephone || "";
@@ -322,7 +334,7 @@ export default {
         '<!doctype html><html dir="' +
           (this.$vuetify.rtl ? "rtl" : "ltr") +
           '"><head><meta charset="utf-8"><title>' +
-          (this.req ? this.req.rqNum : "Request form") +
+          (this.req ? this.req.rqNum + " - " + this.mainName.replace(/[<>&]/g, "") : "Request form") +
           "</title><style>@page{size:A4;margin:0}body{margin:0}" +
           SHEET_CSS +
           ".gds-sheet{box-shadow:none;border-radius:0;max-width:none;width:210mm;min-height:297mm}" +

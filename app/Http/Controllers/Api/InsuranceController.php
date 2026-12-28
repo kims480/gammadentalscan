@@ -42,9 +42,10 @@ class InsuranceController extends Controller
         return [
             'bill_id' => $bill->id,
             'request_id' => $scan->id,
+            'rq_num' => trim((string) $scan->rq_num),
             'invoice_no' => Bill::invoiceNo($scan->id, $bill),
             'date' => optional($scan->created_at)->timezone(config('app.clinic_timezone'))->toDateString(),
-            'patient' => trim(optional($scan->patient)->name_en . ' ' . optional($scan->patient)->name_ar),
+            'patient' => $scan->patient ? $scan->patient->display_name : '',
             'policy_no' => $bill->policy_no,
             'certificate_no' => $bill->certificate_no,
             'approval_no' => $bill->approval_no,

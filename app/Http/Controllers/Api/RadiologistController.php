@@ -129,11 +129,11 @@ class RadiologistController extends Controller
         $p = $req && $req->patient ? $req->patient : ($t->patient_id ? \App\Models\Patient::find($t->patient_id) : null);
         if ($p) {
             $out['patient'] = [
-                'id' => $p->id, 'name_en' => $p->name_en, 'name_ar' => $p->name_ar, 'gender' => $p->gender, 'age' => $p->age,
+                'id' => $p->id, 'code' => $p->code, 'display_name' => $p->display_name, 'name_en' => $p->name_en, 'name_ar' => $p->name_ar, 'gender' => $p->gender, 'age' => $p->age,
                 'telephone' => $p->telephone, 'others' => $p->others,
             ];
         } else {
-            $out['patient'] = ['id' => null, 'name_en' => $t->name, 'name_ar' => null, 'gender' => null, 'age' => null, 'telephone' => $t->phone, 'others' => null];
+            $out['patient'] = ['id' => null, 'code' => null, 'display_name' => $t->name, 'name_en' => $t->name, 'name_ar' => null, 'gender' => null, 'age' => null, 'telephone' => $t->phone, 'others' => null];
         }
         if ($req) {
             $status = $req->status;
@@ -146,7 +146,7 @@ class RadiologistController extends Controller
                 'details' => $req->details,
                 'created_at' => $req->created_at ? $req->created_at->toIso8601String() : null,
             ];
-            $out['doctor'] = $req->user ? ['id' => $req->user->id, 'name' => $req->user->name] : null;
+            $out['doctor'] = $req->user ? ['id' => $req->user->id, 'code' => optional($req->user->doctorProfile)->code, 'name' => $req->user->name] : null;
             if (\Illuminate\Support\Facades\Schema::hasTable('request_notes')) {
                 $out['notes'] = DB::table('request_notes')->leftJoin('users', 'users.id', '=', 'request_notes.user_id')
                     ->where('scan_request_id', $req->id)->orderByDesc('request_notes.id')->limit(20)

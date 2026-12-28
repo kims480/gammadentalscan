@@ -84,7 +84,7 @@ class ContentController extends Controller
             'success' => true,
             'offers' => Offer::orderByDesc('starts_on')->orderByDesc('id')->get(),
             'doctors' => User::role('DOCTOR')->orderBy('name')->get(['users.id', 'name', 'email']),
-            'patients' => Patient::orderBy('name_en')->limit(2000)->get(['id', 'name_en']),
+            'patients' => Patient::orderBy('name_ar')->limit(2000)->get(['id', 'code', 'name_ar', 'name_en']),
             'categories' => Services::whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->pluck('category'),
         ]);
     }

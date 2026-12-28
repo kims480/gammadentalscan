@@ -33,7 +33,7 @@ class RequestExtrasController extends Controller
     private function find(Request $request, $id)
     {
         $q = ScanRequests::with(['patient' => function ($q) {
-            $q->select('id', 'name_en', 'name_ar', 'dob', 'age');
+            $q->select('id', 'code', 'name_en', 'name_ar', 'dob', 'age');
         }])->where(function ($q) use ($id) {
             $q->where('rq_num', $id);
             if (ctype_digit((string) $id)) {
@@ -96,7 +96,8 @@ class RequestExtrasController extends Controller
             'payment_method' => $pm,
             'payment_label' => $pm ? (ScanRequests::PAYMENT_METHODS[$pm] ?? $pm) : null,
             'payment_methods' => ScanRequests::PAYMENT_METHODS,
-            'patient_name' => $r->patient ? trim($r->patient->name_en . ' ' . $r->patient->name_ar) : null,
+            'patient_name' => $r->patient ? $r->patient->display_name : null,
+            'patient_code' => $r->patient ? $r->patient->code : null,
             'patient_age' => $r->patient ? $r->patient->age : null,
             'notes' => $notes->map(function ($n) use ($request) {
                 return $this->noteRow($n, $request);

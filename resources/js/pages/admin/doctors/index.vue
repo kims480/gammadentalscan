@@ -22,7 +22,7 @@
           :loading="loading"
           :error="error"
           :search.sync="search"
-          search-placeholder="Search name, phone, email, address, notes, keywords, clinics"
+          search-placeholder="Search ID, name, phone, email, address, notes, keywords, clinics"
           :custom-filter="() => true"
           :items-per-page="15"
           :item-class="rowClass"
@@ -35,6 +35,7 @@
             <b>{{ item.name }}</b>
             <v-icon v-if="!item.has_login" x-small class="ml-1" title="Record only (no login)">mdi-account-off-outline</v-icon>
           </template>
+          <template #item.code="{ item }"><span class="text-no-wrap" dir="ltr">{{ item.code }}</span></template>
           <template #item.phone="{ item }">{{ item.phone || "—" }}</template>
           <template #item.active="{ item }">
             <v-chip x-small label :color="item.active == 1 ? 'green lighten-4' : 'grey lighten-2'">{{ item.active == 1 ? "Active" : "Inactive" }}</v-chip>
@@ -105,6 +106,7 @@ export default {
     },
     headers() {
       return [
+        { text: "ID", value: "code", mobile: "meta" },
         { text: "Doctor", value: "name", mobile: "title" },
         { text: "Arabic name", value: "name_ar", mobile: "title" },
         { text: "Phone", value: "phone", mobile: "meta" },
@@ -148,7 +150,7 @@ export default {
       if (this.$vuetify.breakpoint.mdAndUp) {
         this.picked = item;
       } else {
-        this.$router.push({ name: "admin-doctors-name", params: { id: item.id, name: item.name } });
+        this.$router.push({ name: "admin-doctors-name", params: { id: item.code || item.id } });
       }
     },
     async remove(doctor) {

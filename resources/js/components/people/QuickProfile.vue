@@ -13,8 +13,9 @@
         <v-avatar size="58" class="qp__avatar"><span class="qp__initials">{{ view.initials }}</span></v-avatar>
         <div class="qp__who">
           <div class="qp__name">
-            {{ view.name }}
-            <span v-if="view.nameAr" class="qp__ar" dir="auto">{{ view.nameAr }}</span>
+            <span dir="auto">{{ view.name }}</span>
+            <span v-if="view.other" class="qp__ar" dir="auto">{{ view.other }}</span>
+            <span v-if="view.code" class="qp__code" dir="ltr">{{ view.code }}</span>
             <v-chip v-for="c in view.chips" :key="c.text" x-small label class="ml-1" :color="c.color">{{ c.text }}</v-chip>
           </div>
           <div class="qp__contacts">
@@ -71,8 +72,9 @@
 import api from "@/services/ServicesConst";
 import LogoMain from "@/components/LogoMainLoading";
 
+import { isArabic, nameInitials, patientName, patientOtherName, personKey, requestLabel } from "@/utils/people";
+
 const slug = (t) => String(t || "profile").trim().replace(/\s+/g, "-");
-const initials = (t) => String(t || "?").trim().split(/\s+/).slice(0, 2).map((p) => p.charAt(0)).join("").toUpperCase();
 const day = (v) => (v ? String(v).slice(0, 10) : "");
 const statusText = (s) => (s && s.text) || s || "";
 const purposes = (p) => (p && typeof p === "object" ? Object.keys(p).filter((k) => String(p[k]) === "true") : p ? [p] : []).join(", ");
@@ -93,10 +95,10 @@ const SHAPES = {
     const x = d.details || {};
     const clinics = x.clinics || [];
     return {
-      name: doc.name, nameAr: doc.name_ar, phone: user.phone, whatsapp: user.whatsapp, email: user.email,
+      name: doc.name, other: doc.name_ar, code: doc.code, phone: user.phone, whatsapp: user.whatsapp, email: user.email,
       chips: [doc.active == 1 ? { text: "Active", color: "green lighten-4" } : { text: "Inactive", color: "grey lighten-2" }],
-      full: { name: "admin-doctors-name", params: { id: doc.id, name: slug(doc.name) } },
-      newRequest: doc.user_id ? { name: "request-new", query: { doctor: doc.user_id } } : null,
+      full: { name: "admin-doctors-name", params: { id: personKey(doc) } },
+      newRequest: doc.user_id ? { name: "request-new", query: { doctor: doc.code || doc.user_id } } : null,
       stats: [
         { icon: "mdi-account-multiple-outline", label: "Patients", value: s.patients_count || 0 },
         { icon: "mdi-file-document-outline", label: "Requests", value: s.requests_total || 0 },
@@ -127,7 +129,7 @@ const SHAPES = {
         },
         {
           icon: "mdi-account-multiple-outline", title: "Patients", empty: "No patients yet.",
-          rows: (d.patients || []).slice(0, 6).map((p) => ({ main: p.name_en, sub: p.telephone, tag: p.requests_count ? p.requests_count + " req." : "", to: { name: "admin-patients", params: { id: p.id, name: slug(p.name_en) } } })),
+          rows: (d.patients || []).slice(0, 6).map((p) => ({ main: patientName(p), sub: [p.code, p.telephone].filter(Boolean).join(" · "), tag: p.requests_count ? p.requests_count + " req." : "", to: { name: "admin-patients", params: { id: personKey(p) } } })),
         },
       ],
     };
@@ -138,10 +140,11 @@ const SHAPES = {
     const done = requests.filter((r) => ["Done", "Delivered"].includes(statusText(r.status))).length;
     const age = p.dob ? Math.floor((Date.now() - new Date(p.dob).getTime()) / 31557600000) : "—";
     return {
-      name: p.name_en || p.name_ar, nameAr: p.name_en ? p.name_ar : "", phone: p.telephone, whatsapp: p.whatsapp, email: p.email,
-      chips: p.gender ? [{ text: p.gender, color: "blue lighten-5" }] : [],
-      full: { name: portal === "doctor" ? "doctor-edit-patient" : "admin-patients", params: { id: p.id, name: slug(p.name_en) } },
-      newRequest: { name: portal === "doctor" ? "doctor-request-new" : "request-new", query: { patient: p.id } },
+      name: patientName(p), other: patientOtherName(p), code: p.code, phone: p.telephone, whatsapp: p.whatsapp, email: p.email,
+      chips: (p.gender ? [{ text: p.gender, color: "blue lighten-5" }] : [])
+        .concat(isArabic(p.name_ar) ? [] : [{ text: "Arabic name missing", color: "orange lighten-4" }]),
+      full: { name: portal === "doctor" ? "doctor-edit-patient" : "admin-patients", params: { id: personKey(p) } },
+      newRequest: { name: portal === "doctor" ? "doctor-request-new" : "request-new", query: { patient: personKey(p) } },
       stats: [
         { icon: "mdi-file-document-outline", label: "Requests", value: requests.length },
         { icon: "mdi-check-circle-outline", label: "Completed", value: done },
@@ -158,7 +161,7 @@ const SHAPES = {
       lists: [
         {
           icon: "mdi-history", title: "History", empty: "No requests yet.",
-          rows: requests.slice(0, 6).map((r) => ({ main: r.rq_num, sub: day(r.created_at) + " " + purposes(r.purpose), tag: statusText(r.status), to: portal === "doctor" ? { name: "doctor-request-view", params: { rqNum: r.rq_num, id: r.id } } : { name: "request-view", params: { id: r.id } } })),
+          rows: requests.slice(0, 6).map((r) => ({ main: requestLabel(r.rq_num, patientName(p)), sub: day(r.created_at) + " " + purposes(r.purpose), tag: statusText(r.status), to: portal === "doctor" ? { name: "doctor-request-view", params: { rqNum: r.rq_num, id: r.id } } : { name: "request-view", params: { id: r.id } } })),
         },
         {
           icon: "mdi-folder-open-outline", emptyIcon: "mdi-cloud-upload-outline", title: "Documents", empty: "No documents uploaded.",
@@ -171,7 +174,7 @@ const SHAPES = {
     const u = d.user || {};
     const s = d.stats || {};
     return {
-      name: u.name, phone: u.phone, whatsapp: u.whatsapp, email: u.email,
+      name: u.name, code: u.doctor_code, phone: u.phone, whatsapp: u.whatsapp, email: u.email,
       chips: [u.active ? { text: "Active", color: "green lighten-4" } : { text: "Inactive", color: "grey lighten-2" }]
         .concat((d.roles || []).map((r) => ({ text: r.replace(/_/g, " "), color: "blue lighten-5" }))),
       full: { name: "admin-users-name", params: { id: u.id, name: slug(u.name) } },
@@ -226,7 +229,7 @@ export default {
         .then((r) => {
           if (asked !== this.id) return; // another row was picked meanwhile
           const view = SHAPES[this.kind](r.data, this.portal);
-          view.initials = initials(view.name);
+          view.initials = nameInitials(view.name);
           this.view = view;
         })
         .catch((e) => {
@@ -272,6 +275,11 @@ export default {
 }
 .qp__ar {
   font-size: 1.05rem;
+  margin-inline-start: 14px;
+}
+.qp__code {
+  font-size: 0.8125rem;
+  color: var(--gds-accent);
   margin-inline-start: 14px;
 }
 .qp__contacts {

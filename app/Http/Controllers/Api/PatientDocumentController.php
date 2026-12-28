@@ -68,7 +68,7 @@ class PatientDocumentController extends Controller
                 ];
             });
 
-        $referrer = $patient->user ? ['id' => $patient->user->id, 'name' => $patient->user->name] : null;
+        $referrer = $patient->user ? ['id' => $patient->user->id, 'code' => optional($patient->user->doctorProfile)->code, 'name' => $patient->user->name] : null;
         $photoDoc = $documents->firstWhere('type', 'photo');
         $data = $patient->toArray();
         $data['refered_by'] = $patient->getRawOriginal('refered_by');

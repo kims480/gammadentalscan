@@ -28,7 +28,7 @@ class PatientController extends Controller
     {
         //
         $query = Patient::with(['user' => function ($q) {
-            $q->select('id', 'name');
+            $q->select('id', 'name')->with('doctorProfile:id,user_id,code');
         }])->orderBy('created_at', 'desc');
         if (! request()->user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN'])) {
             $query->where('refered_by', request()->user()->id); // doctors only see their own patients
@@ -44,14 +44,13 @@ class PatientController extends Controller
     public function getPatientList()
     {
         //
-        $query = Patient::select('id', 'name_en', 'name_ar')->orderBy('created_at', 'desc');
+        $query = Patient::select('id', 'code', 'name_en', 'name_ar')->orderBy('created_at', 'desc');
         if (! request()->user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN'])) {
             $query->where('refered_by', request()->user()->id); // doctors only see their own patients
         }
         $patient = $query->get();
-        $Patients = collect($patient);
-        $patientList = $Patients->transform(function ($value, $key) {
-            return ['id' => $value['id'], 'name' => $value['name_en'] . ' : ' . $value['name_ar']];
+        $patientList = $patient->toBase()->map(function ($value, $key) {
+            return ['id' => $value['id'], 'code' => $value['code'], 'name' => $value->label(), 'name_ar' => $value['name_ar'], 'name_en' => $value['name_en']];
         });
         $patient = $patient->keyBy('id');
         $patient = $patient->all();
@@ -98,7 +97,7 @@ class PatientController extends Controller
         if (! request()->user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN'])) {
             $doctorId = null; // doctors can only list their own patients
         }
-        $patient = Patient::select('id', 'name_en', 'name_ar', 'gender', 'created_at', 'telephone', 'dob', 'email')->where('refered_by', $doctorId != null ? $doctorId : Auth::user()->id)->orderBy('created_at', 'desc')->get();
+        $patient = Patient::select('id', 'code', 'name_en', 'name_ar', 'gender', 'created_at', 'telephone', 'dob', 'email')->where('refered_by', $doctorId != null ? $doctorId : Auth::user()->id)->orderBy('created_at', 'desc')->get();
         //with(['user' => function ($q) {  $q->select('id', 'name');  }])->
         $patient->makeVisible('created_at');
         $patient = $patient->keyBy('id');
@@ -132,8 +131,10 @@ class PatientController extends Controller
         if ($validator->fails())
             return response()->json([
                 'success' => false,
-                'Message' => 'Failed to register',
-                'error' => $validator->errors() //$data->validated(), //$validator->errors()
+                'Message' => $validator->errors()->first(),
+                'message' => $validator->errors()->first(),
+                'error' => $validator->errors(),
+                'errors' => $validator->errors(),
             ], HttpFoundationResponse::HTTP_NOT_ACCEPTABLE);
         // return response()->json([
         //     'success' => true, 'data'=>$data->all()],200);
@@ -144,8 +145,8 @@ class PatientController extends Controller
         if ($myPatient)
             return response()->json([
                 'success' => true,
-                'Message' => 'Patient ' . $myPatient->name_en . ' Registered Successfully',
-
+                'Message' => 'Patient ' . $myPatient->display_name . ' (' . $myPatient->code . ') Registered Successfully',
+                'patient' => $myPatient,
 
             ], HttpFoundationResponse::HTTP_CREATED);
 
@@ -166,7 +167,7 @@ class PatientController extends Controller
         //
         // return response()->json(['message'=>'User Not valid'],HttpFoundationResponse::HTTP_NOT_ACCEPTABLE);
         $myPatient = Patient::with(['user' => function ($q) {
-            $q->select('id', 'name');
+            $q->select('id', 'name')->with('doctorProfile:id,user_id,code');
         }])->find($id);
         // $doctors = $myUser->doctors;
         // $user=User::find($id);
@@ -206,6 +207,20 @@ class PatientController extends Controller
             return response()->json(['success' => false, 'Message' => 'You are not authorized to access this patient.', 'message' => 'You are not authorized to access this patient.'], 403);
         }
 
+        $validator = Validator::make($request->all(), [
+            'name_ar' => array_merge(['sometimes'], self::arabicNameRules()),
+            'name_en' => ['sometimes', 'nullable', 'string', 'max:255'],
+        ], self::nameMessages());
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'Message' => $validator->errors()->first(),
+                'message' => $validator->errors()->first(),
+                'error' => $validator->errors(),
+                'errors' => $validator->errors(),
+            ], HttpFoundationResponse::HTTP_NOT_ACCEPTABLE);
+        }
+
         try {
             $data = $request->all();
             if (array_key_exists('age', $data)) {
@@ -224,7 +239,7 @@ class PatientController extends Controller
         if ($patient) {
             return response()->json([
                 'success' => true,
-                'Message' => 'Patient ' . $patient->name . ' Updated Successfully',
+                'Message' => 'Patient ' . $patient->display_name . ' Updated Successfully',
                 'patient' => $patient,
             ], HttpFoundationResponse::HTTP_CREATED);
         }
@@ -257,6 +272,9 @@ class PatientController extends Controller
     {
         //
         $result = Patient::find($id);
+        if (!$result) {
+            return response()->json(['success' => false, 'message' => 'Patient not found.'], HttpFoundationResponse::HTTP_NOT_FOUND);
+        }
 
         $result->delete();
     }
@@ -303,7 +321,7 @@ class PatientController extends Controller
 
         return Patient::create([
             'name_en' => $request->name_en,
-            'name_ar' => $request->name_ar ?: ($request->name_en ?? ''),
+            'name_ar' => trim($request->name_ar),
             'email' => $request->email,
             'telephone' => $request['phone'],
             'dob' => $request->dob,
@@ -325,10 +343,25 @@ class PatientController extends Controller
     protected function validator(array $data)
     {
         return Validator::make($data, [
-            'name_en' => ['required', 'string', 'max:255'],
+            'name_ar' => self::arabicNameRules(),
+            'name_en' => ['nullable', 'string', 'max:255'],
             'email' => ['string', 'email', 'max:255', 'unique:patients'],
             'phone' => ['required', 'string'],
             // 'photo'=>'image|null|max:1999'
-        ]);
+        ], self::nameMessages());
+    }
+
+    /** The Arabic name is the patient's official name: required, and really written in Arabic. */
+    public static function arabicNameRules(): array
+    {
+        return ['required', 'string', 'max:255', 'regex:' . \App\Support\PatientName::ARABIC];
+    }
+
+    private static function nameMessages(): array
+    {
+        return [
+            'name_ar.required' => 'The Arabic name is required. الاسم بالعربية مطلوب',
+            'name_ar.regex' => 'Write the Arabic name in Arabic letters. اكتب الاسم بحروف عربية',
+        ];
     }
 }

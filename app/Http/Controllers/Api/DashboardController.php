@@ -9,6 +9,8 @@ use App\Models\Patient;
 use App\Models\PatientDocument;
 use App\Models\ScanRequests;
 use App\Models\User;
+use App\Support\PatientName;
+use App\Support\PublicCode;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
@@ -218,8 +220,10 @@ class DashboardController extends Controller
             'id' => $r->id,
             'rq_num' => $r->rq_num,
             'patient_id' => $r->patient_id,
-            'patient_name' => trim(($r->patient_en ?? '') . ' ' . ($r->patient_ar ?? '')),
+            'patient_code' => $r->patient_code,
+            'patient_name' => PatientName::display($r->patient_ar, $r->patient_en),
             'doctor_id' => $r->refered_by,
+            'doctor_code' => $r->doctor_code,
             'doctor_name' => $r->doctor_name,
             'status' => $this->statusLabel($r->status),
             'created_at' => $r->created_at ? Carbon::parse($r->created_at)->toIso8601String() : null,
@@ -231,9 +235,10 @@ class DashboardController extends Controller
         return $this->reqs($scope)
             ->leftJoin('patients', 'patients.id', '=', 'scan_requests.patient_id')
             ->leftJoin('users', 'users.id', '=', 'scan_requests.refered_by')
+            ->leftJoin('doctors', 'doctors.user_id', '=', 'scan_requests.refered_by')
             ->select('scan_requests.id', 'scan_requests.rq_num', 'scan_requests.patient_id', 'scan_requests.refered_by',
                 'scan_requests.status', 'scan_requests.created_at',
-                'patients.name_en as patient_en', 'patients.name_ar as patient_ar', 'users.name as doctor_name');
+                'patients.code as patient_code', 'doctors.code as doctor_code', 'patients.name_en as patient_en', 'patients.name_ar as patient_ar', 'users.name as doctor_name');
     }
 
     private function recentRequests($scope)
@@ -258,12 +263,13 @@ class DashboardController extends Controller
 
     private function recentPatients($scope)
     {
-        return $this->patients($scope)->select('id', 'name_en', 'name_ar', 'created_at')
+        return $this->patients($scope)->select('id', 'code', 'name_en', 'name_ar', 'created_at')
             ->orderByDesc('id')->limit(5)->get()
             ->map(function ($p) {
                 return [
                     'id' => $p->id,
-                    'name' => trim(($p->name_en ?? '') . ' ' . ($p->name_ar ?? '')),
+                    'code' => $p->code,
+                    'name' => $p->display_name,
                     'name_en' => $p->name_en,
                     'name_ar' => $p->name_ar,
                     'created_at' => $p->created_at ? $p->created_at->toIso8601String() : null,
@@ -278,8 +284,12 @@ class DashboardController extends Controller
             ->selectRaw('scan_requests.refered_by as id, users.name as name, COUNT(*) as c')
             ->groupBy('scan_requests.refered_by', 'users.name')
             ->orderByDesc('c')->limit(5)->get()
+            ->pipe(function ($rows) {
+                $codes = PublicCode::doctorCodes($rows->pluck('id'));
+                return $rows->each(function ($r) use ($codes) { $r->code = $codes[$r->id] ?? null; });
+            })
             ->map(function ($r) {
-                return ['id' => $r->id, 'name' => $r->name ?: ('#' . $r->id), 'count' => (int) $r->c];
+                return ['id' => $r->id, 'code' => $r->code, 'name' => $r->name ?: ('#' . $r->id), 'count' => (int) $r->c];
             })->values();
     }
 
@@ -320,6 +330,7 @@ class DashboardController extends Controller
                 'link' => $more['link'] ?? null,
                 'request_id' => $more['request_id'] ?? null,
                 'rq_num' => $more['rq_num'] ?? null,
+                'patient' => $more['patient'] ?? null,
                 'read' => $n->read_at !== null,
                 'created_at' => $n->created_at ? $n->created_at->toIso8601String() : null,
             ];

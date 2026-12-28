@@ -94,7 +94,11 @@ class ScanRequests extends Model
     public function getPatientNameAttribute()
     {
         //  return $value;
-        return ['id' => $this->patient_id, 'name' => $this->patient ? $this->patient->name_en . ' ' . $this->patient->name_ar : ''];
+        $p = $this->patient;
+        return [
+            'id' => $this->patient_id, 'code' => $p ? $p->code : null, 'name' => $p ? $p->display_name : '',
+            'name_ar' => $p ? $p->name_ar : null, 'name_en' => $p ? $p->name_en : null,
+        ];
     }
     /**
      * Accessor
@@ -105,7 +109,7 @@ class ScanRequests extends Model
     public function getDoctorNameAttribute()
     {
         //  return $value;
-        return ['id' => $this->refered_by, 'name' => $this->user->name ?? null];
+        return ['id' => $this->refered_by, 'code' => $this->user->doctorProfile->code ?? null, 'name' => $this->user->name ?? null];
     }
     /**
      * Mutator

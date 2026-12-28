@@ -5,6 +5,7 @@
  * backend (POST /api/dispatch-request) and read by the request view / print
  * pages. Never rename them - only the on-screen `label` may change.
  */
+import { patientName, patientOtherName } from "@/utils/people";
 import Impaction from "../purpose/Impaction.vue";
 import ThreeDPrintIcon from "../purpose/3DPrint.vue";
 import EndoTTT from "../purpose/EndoTTT.vue";
@@ -108,6 +109,7 @@ export const defaultState = () => ({
   doctor: null,
   paymentMethod: null,
   branchId: null,
+  notes: "",
   purposes: flags(PURPOSES),
   otherEnabled: false,
   otherPurpose: "",
@@ -138,6 +140,7 @@ export const mergeState = (saved) => {
   base.otherEnabled = !!saved.otherEnabled;
   base.otherPurpose =
     typeof saved.otherPurpose === "string" ? saved.otherPurpose : "";
+  base.notes = typeof saved.notes === "string" ? saved.notes : "";
   return base;
 };
 
@@ -193,6 +196,7 @@ export const buildPayload = (s, doctorOverride) => ({
   getOtherPurpose: s.otherEnabled ? (s.otherPurpose || "").trim() : "",
   paymentMethod: s.paymentMethod || null,
   branch_id: s.branchId || null,
+  notes: (s.notes || "").trim(),
 });
 
 export const buildFormData = (formData, data, parentKey) => {
@@ -324,17 +328,15 @@ export const clearGroup = (s, groupId) => {
   else if (groupId === "delivery") setAll(s.delivery);
 };
 
-export const initials = (name) => {
-  const en = String(name || "").split(":")[0].trim();
-  const parts = en.split(/\s+/).filter(Boolean);
-  if (!parts.length) return "?";
-  return (parts[0][0] + (parts[1] ? parts[1][0] : "")).toUpperCase();
-};
-
-export const splitName = (name) => {
-  const parts = String(name || "").split(":");
-  return {
-    en: (parts[0] || "").trim(),
-    ar: parts.slice(1).join(":").trim(),
-  };
+/**
+ * Names of a picked patient: `main` is the Arabic name (English when there is none), `other` the English one.
+ * Drafts saved before the Arabic name came first only hold "English : Arabic".
+ */
+export const patientNames = (p) => {
+  if (!p) return { main: "", other: "" };
+  if (p.name_ar === undefined && p.name_en === undefined) {
+    const [en, ...ar] = String(p.name || "").split(" : ");
+    return { main: ar.join(" : ").trim() || en.trim(), other: ar.join("").trim() ? en.trim() : "" };
+  }
+  return { main: patientName(p), other: patientOtherName(p) };
 };

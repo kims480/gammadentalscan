@@ -113,7 +113,7 @@
                     <span :title="f.stored_name || f.file_name">{{ f.file_name }}</span>
                     <div v-if="f.comment" class="gds-caption">{{ f.comment }}</div>
                   </td>
-                  <td v-if="searching || wide"><a href="#" :title="f.folder" @click.prevent="go(f.folder)">{{ f.rq_num || f.folder }}</a></td>
+                  <td v-if="searching || wide"><a href="#" :title="f.folder" @click.prevent="go(f.folder)">{{ f.rq_num || f.folder }}</a><div v-if="f.patient" class="gds-caption"><bdi>{{ f.patient }}</bdi></div></td>
                   <td class="text-right text-no-wrap">{{ size(f.size) }}</td>
                   <td class="text-no-wrap">{{ when(f.created_at) }}</td>
                   <td>{{ f.uploaded_by || "-" }}</td>
@@ -147,6 +147,7 @@
 </template>
 
 <script>
+import { requestLabel } from "@/utils/people";
 import ServicesConst from "@/services/ServicesConst";
 import { bytes, apiMessage } from "@/services/uploads";
 import { formatDateTime } from "@/components/requests/view/viewModel";
@@ -351,7 +352,7 @@ export default {
       const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const r = await this.$swal.fire({
         title: "Delete for good?",
-        html: "<b>" + esc(f.file_name) + "</b> (" + esc(f.rq_num || "") + ") will be erased from <b>" + esc(this.storageLabel) + "</b> and removed from the system. It also leaves its request." + '<div style="margin-top:8px;color:#c62828">This cannot be undone. The file cannot be recovered.</div>',
+        html: "<b>" + esc(f.file_name) + "</b> (" + esc(requestLabel(f.rq_num, f.patient)) + ") will be erased from <b>" + esc(this.storageLabel) + "</b> and removed from the system. It also leaves its request." + '<div style="margin-top:8px;color:#c62828">This cannot be undone. The file cannot be recovered.</div>',
         icon: "error",
         showCancelButton: true,
         focusCancel: true,

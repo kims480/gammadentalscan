@@ -3,14 +3,13 @@
     <div class="gds-sum__who">
       <div class="gds-sum__row">
         <span class="gds-avatar" :class="{ 'is-empty': !patient }" aria-hidden="true">
-          {{ patient ? initials(patient.name) : "?" }}
+          {{ patient ? initials(names.main) : "?" }}
         </span>
         <div class="gds-sum__who-text">
           <span class="gds-sum__label">Patient</span>
-          <strong v-if="patient" class="gds-sum__value">{{ names.en }}</strong>
-          <span v-if="patient && names.ar" class="gds-sum__ar" dir="auto">{{
-            names.ar
-          }}</span>
+          <strong v-if="patient" class="gds-sum__value" dir="auto">{{ names.main }}</strong>
+          <span v-if="names.other" class="gds-sum__ar" dir="auto">{{ names.other }}</span>
+          <small v-if="patient && patient.code" dir="ltr">{{ patient.code }}</small>
           <span v-if="!patient" class="gds-sum__none">Not selected yet</span>
         </div>
         <v-btn
@@ -33,6 +32,7 @@
           <span class="gds-sum__label">Referring doctor</span>
           <strong v-if="doctor" class="gds-sum__value">{{ doctor.name }}</strong>
           <span v-else class="gds-sum__none">Defaults to you</span>
+          <small v-if="doctor && doctor.code" dir="ltr">{{ doctor.code }}</small>
         </div>
       </div>
     </div>
@@ -68,12 +68,18 @@
       </div>
     </template>
 
+    <div v-if="notes && notes.trim()" class="gds-sum__group">
+      <div class="gds-sum__group-head"><span class="gds-sum__label">Doctor's notes</span></div>
+      <div class="gds-sum__notes" dir="auto">{{ notes.trim() }}</div>
+    </div>
+
     <slot name="footer" />
   </div>
 </template>
 
 <script>
-import { initials, splitName } from "./config";
+import { patientNames } from "./config";
+import { nameInitials } from "@/utils/people";
 
 export default {
   name: "RequestSummary",
@@ -82,11 +88,12 @@ export default {
     patient: { type: Object, default: null },
     doctor: { type: Object, default: null },
     showDoctor: { type: Boolean, default: false },
+    notes: { type: String, default: "" },
     readonly: { type: Boolean, default: false },
   },
   computed: {
     names() {
-      return splitName(this.patient && this.patient.name);
+      return patientNames(this.patient);
     },
     visibleGroups() {
       return this.summary.filter((g) => g.items.length > 0);
@@ -97,6 +104,6 @@ export default {
       );
     },
   },
-  methods: { initials },
+  methods: { initials: nameInitials },
 };
 </script>

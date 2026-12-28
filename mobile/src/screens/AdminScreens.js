@@ -10,7 +10,7 @@ export function DoctorListScreen({ navigation }) {
   const { t } = useI18n();
   const { data, error, loading, refreshing, refresh, reload } = useLoad(() => Doctors.list(), []);
   const [q, setQ] = useState('');
-  const rows = useMemo(() => (data || []).filter((d) => !q.trim() || (d.name + ' ' + (d.name_ar || '')).toLowerCase().includes(q.trim().toLowerCase())), [data, q]);
+  const rows = useMemo(() => (data || []).filter((d) => !q.trim() || [d.name, d.name_ar, d.code].join(' ').toLowerCase().includes(q.trim().toLowerCase())), [data, q]);
   if (loading && !data) return <Loading />;
   if (error && !data) return <ErrorState message={error} onRetry={reload} />;
   return (
@@ -20,12 +20,13 @@ export function DoctorListScreen({ navigation }) {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[C.primary]} />}
         ListEmptyComponent={<Empty icon="medkit-outline" text={t('noResults')} />}
         renderItem={({ item: d }) => (
-          <Card onPress={() => navigation.navigate('DoctorDetail', { id: d.id })}>
+          <Card onPress={() => navigation.navigate('DoctorDetail', { id: d.code || d.id })}>
             <Row>
               <Avatar name={d.name} color="#00897b" />
               <View style={{ marginStart: 12, flex: 1 }}>
                 <Text style={{ fontWeight: '800', color: C.text, fontSize: 16 }} numberOfLines={1}>{d.name}</Text>
                 {d.name_ar ? <P muted>{d.name_ar}</P> : null}
+                {d.code ? <P muted style={{ fontSize: 12 }}>{d.code}</P> : null}
               </View>
               <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 12, backgroundColor: d.active ? C.soft : C.variant }}>
                 <Text style={{ color: d.active ? C.dark : C.muted, fontSize: 12, fontWeight: '700' }}>{d.active ? t('active') : t('inactive')}</Text>
@@ -53,6 +54,7 @@ export function DoctorDetailScreen({ route }) {
           <View style={{ marginStart: 14, flex: 1 }}>
             <Text style={{ fontSize: 20, fontWeight: '800', color: C.dark }}>{d.name || u.name}</Text>
             {d.name_ar ? <P muted>{d.name_ar}</P> : null}
+            {d.code ? <P style={{ color: C.primary, fontWeight: '700' }}>{d.code}</P> : null}
           </View>
         </Row>
         {[['mail', u.email || d.email], ['call', u.phone || d.phone], ['logo-whatsapp', u.whatsapp]].map(([ic, v]) => v ? (

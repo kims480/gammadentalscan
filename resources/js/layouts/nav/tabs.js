@@ -11,6 +11,7 @@ const NO_TAB = ["logout", "sign-in", "sign-in-n", "login", "loginclean", "regist
 export const tabsState = Vue.observable({
     enabled: localStorage.getItem(FLAG_KEY) === "1",
     list: [],
+    titles: {}, // key -> name of the record shown, set by the page once it is loaded
     active: null
 });
 
@@ -28,6 +29,15 @@ const isDirty = vm => !!vm && (vm.dirty === true || vm.$children.some(isDirty));
 export const hasUnsaved = tab => isDirty(panes[tab.key]);
 
 const keyOf = route => route.path.replace(/(.)\/+$/, "$1");
+
+export const titleOf = route => tabsState.titles[keyOf(route)] || "";
+export const setTabTitle = (path, title) => {
+    if (title) Vue.set(tabsState.titles, keyOf({ path }), title);
+};
+// the page is about to move to another address of the same record
+export const dropTab = path => {
+    tabsState.list = tabsState.list.filter(t => t.key !== keyOf({ path }));
+};
 
 const make = route => ({
     key: keyOf(route),

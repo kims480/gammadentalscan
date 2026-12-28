@@ -16,7 +16,7 @@
                     <v-list dense>
                         <v-list-item v-for="r in attention" :key="r.id" :to="requestLink(r)">
                             <v-list-item-content>
-                                <v-list-item-title>#{{ r.rq_num }} &middot; {{ r.patient_name || "Unknown patient" }}</v-list-item-title>
+                                <v-list-item-title>{{ r.rq_num }} &middot; {{ r.patient_name || "Unknown patient" }}</v-list-item-title>
                                 <v-list-item-subtitle>{{ r.doctor_name || "-" }} &middot; waiting {{ waiting(r.hours_waiting) }}</v-list-item-subtitle>
                             </v-list-item-content>
                         </v-list-item>
@@ -108,7 +108,7 @@
                     </header>
                     <div class="dash2-body dash2-scroll">
                         <div v-if="!recent.length" class="dash2-empty">No requests yet.</div>
-                        <router-link v-for="r in recent" :key="r.id" :to="requestLink(r)" class="dash2-row" :title="'Open ' + r.rq_num">
+                        <router-link v-for="r in recent" :key="r.id" :to="requestLink(r)" class="dash2-row" :title="'Open ' + r.rq_num + ' - ' + r.patient_name">
                             <i :style="{ background: meta(r.status).hex }"></i>
                             <span class="dash2-row__main">
                                 <b>{{ r.patient_name || "-" }}</b>
@@ -139,7 +139,7 @@
                             <em>{{ initial(p.name) }}</em>
                             <span class="dash2-row__main">
                                 <b>{{ p.name || "Unnamed" }}</b>
-                                <small>{{ fmtDate(p.created_at) }}</small>
+                                <small>{{ p.code }} &middot; {{ fmtDate(p.created_at) }}</small>
                             </span>
                         </router-link>
                     </div>
@@ -376,8 +376,7 @@ export default {
             return this.isDoctorView ? "/dentist/case-details/" + r.rq_num + "/" + r.id : "/admin/request/" + r.id;
         },
         patientLink(p) {
-            const n = encodeURIComponent(p.name_en || p.name || "patient");
-            return (this.isDoctorView ? "/dentist/patient/" : "/admin/patients/") + n + "/" + p.id;
+            return (this.isDoctorView ? "/dentist/patient/" : "/admin/patients/") + (p.code || p.id);
         },
         openNotification(n) {
             const link = resolveLink(n, this.roles);

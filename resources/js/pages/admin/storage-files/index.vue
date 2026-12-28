@@ -92,14 +92,14 @@
               <v-expansion-panel v-if="report.missing.length">
                 <v-expansion-panel-header><span><v-icon small color="red">mdi-file-question-outline</v-icon> Missing from storage ({{ report.summary.missing }})</span></v-expansion-panel-header>
                 <v-expansion-panel-content>
-                  <div v-for="m in report.missing" :key="m.id" class="sf-line"><b>{{ m.file_name }}</b> <span class="gds-caption">{{ m.rq_num }}</span></div>
+                  <div v-for="m in report.missing" :key="m.id" class="sf-line"><b>{{ m.file_name }}</b> <span class="gds-caption">{{ requestLabel(m.rq_num, m.patient) }}</span></div>
                   <div class="gds-caption">The record exists but the file is gone. Upload it again from the request page.</div>
                 </v-expansion-panel-content>
               </v-expansion-panel>
               <v-expansion-panel v-if="report.mismatch.length">
                 <v-expansion-panel-header><span><v-icon small color="orange darken-2">mdi-scale-unbalanced</v-icon> Wrong size ({{ report.summary.mismatch }})</span></v-expansion-panel-header>
                 <v-expansion-panel-content>
-                  <div v-for="m in report.mismatch" :key="m.id" class="sf-line"><b>{{ m.file_name }}</b> <span class="gds-caption">{{ m.rq_num }} &middot; recorded {{ size(m.expected) }}, found {{ size(m.found) }}</span></div>
+                  <div v-for="m in report.mismatch" :key="m.id" class="sf-line"><b>{{ m.file_name }}</b> <span class="gds-caption">{{ requestLabel(m.rq_num, m.patient) }} &middot; recorded {{ size(m.expected) }}, found {{ size(m.found) }}</span></div>
                   <div class="gds-caption">The stored file is not the size that was uploaded: it may be damaged or cut short.</div>
                 </v-expansion-panel-content>
               </v-expansion-panel>
@@ -152,7 +152,7 @@
               <tbody>
                 <tr v-for="f in files" :key="f.id" :data-file="f.id" :class="{ 'sf-deleted': f.deleted }">
                   <td><div class="sf-name" :title="f.file_name">{{ f.file_name }}</div><div v-if="f.comment" class="gds-caption">{{ f.comment }}</div></td>
-                  <td><router-link v-if="f.request_id" :to="{ name: 'request-view', params: { id: f.request_id } }">{{ f.rq_num || "#" + f.request_id }}</router-link></td>
+                  <td><router-link v-if="f.request_id" :to="{ name: 'request-view', params: { id: f.request_id } }">{{ f.rq_num || "#" + f.request_id }}</router-link><div v-if="f.patient" class="gds-caption"><bdi>{{ f.patient }}</bdi></div></td>
                   <td class="text-right text-no-wrap">{{ f.size ? size(f.size) : "-" }}</td>
                   <td><div>{{ when(f.created_at) }}</div><div class="gds-caption">{{ f.uploaded_by }}</div></td>
                   <td v-if="storage !== 'gdrive'">
@@ -217,7 +217,7 @@
                   <td class="text-no-wrap">{{ when(e.at) }}</td>
                   <td><v-chip x-small label dark :color="eventColor(e.event)">{{ e.label }}</v-chip></td>
                   <td><div class="sf-name" :title="e.file_name">{{ e.file_name || "-" }}</div><div v-if="e.size" class="gds-caption">{{ size(e.size) }}</div></td>
-                  <td><router-link v-if="e.request_id" :to="{ name: 'request-view', params: { id: e.request_id } }">{{ e.rq_num || "#" + e.request_id }}</router-link><span v-else>-</span><span v-if="e.branch" class="gds-caption"> &middot; {{ e.branch }}</span></td>
+                  <td><router-link v-if="e.request_id" :to="{ name: 'request-view', params: { id: e.request_id } }">{{ e.rq_num || "#" + e.request_id }}</router-link><span v-if="e.patient" class="gds-caption" dir="auto"> &middot; {{ e.patient }}</span><span v-else>-</span><span v-if="e.branch" class="gds-caption"> &middot; {{ e.branch }}</span></td>
                   <td>{{ storageLabel(e.storage) }}</td>
                   <td><span :title="[e.ip, e.device].filter(Boolean).join(' - ')">{{ e.user || "-" }}</span><div v-if="e.ip" class="gds-caption">{{ e.ip }}</div></td>
                   <td><span class="sf-detail" :title="e.detail">{{ e.detail || "" }}</span></td>
@@ -240,6 +240,7 @@ import { mapGetters } from "vuex";
 import ServicesConst from "@/services/ServicesConst";
 import { bytes, apiMessage, DESTINATIONS } from "@/services/uploads";
 import { formatDateTime } from "@/components/requests/view/viewModel";
+import { requestLabel } from "@/utils/people";
 import FileExplorer from "@/components/storage/FileExplorer.vue";
 
 const quiet = { localLoading: true, silent: true };
@@ -325,6 +326,7 @@ export default {
     clearTimeout(this.timer);
   },
   methods: {
+    requestLabel,
     size: (n) => bytes(n),
     when: (v) => (v ? formatDateTime(v) : "-"),
     meta: (k) => ({ server: { icon: "mdi-server", color: "blue-grey" }, s3: { icon: "mdi-aws", color: "orange darken-2" }, onprem: { icon: "mdi-nas", color: "indigo" }, gdrive: { icon: "mdi-google-drive", color: "green darken-1" } }[k] || { icon: "mdi-database", color: "grey" }),
@@ -428,7 +430,7 @@ export default {
       const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const r = await this.$swal.fire({
         title: "Delete for good?",
-        html: "<b>" + esc(f.file_name) + "</b> (" + esc(f.rq_num || "") + ") will be erased from <b>" + esc(label) + "</b> and removed from the system." + (f.deleted ? "" : " It also leaves its request.") + '<div style="margin-top:8px;color:#c62828">This cannot be undone. The file cannot be recovered.</div>',
+        html: "<b>" + esc(f.file_name) + "</b> (" + esc(requestLabel(f.rq_num, f.patient)) + ") will be erased from <b>" + esc(label) + "</b> and removed from the system." + (f.deleted ? "" : " It also leaves its request.") + '<div style="margin-top:8px;color:#c62828">This cannot be undone. The file cannot be recovered.</div>',
         icon: "error",
         showCancelButton: true,
         focusCancel: true,

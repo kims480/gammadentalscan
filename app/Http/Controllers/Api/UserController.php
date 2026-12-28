@@ -257,6 +257,7 @@ class UserController extends Controller
 
         $user = $this->create($request); //only('name','phone','email', 'password','active','whatsapp','image')
         $roles = $user->syncRoles($request->only('userRoles'));
+        \App\Support\PublicCode::ensureDoctor($user);
         $permissions = $user->syncPermissions($request->only('userPermissions'));
 
 
@@ -370,6 +371,7 @@ class UserController extends Controller
         }
 
         $roles = $user->syncRoles($request->only('userRoles') ? $request->only('userRoles') : $request->only('roles'));
+        \App\Support\PublicCode::ensureDoctor($user);
         $permissions = $user->syncPermissions($request->only('userPermissions'));
 
         if ($user && $roles && $permissions) {

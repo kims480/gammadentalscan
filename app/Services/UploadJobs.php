@@ -234,6 +234,7 @@ class UploadJobs
             'branch' => $j->relationLoaded('branch') && $j->branch ? ($j->branch->code ?? $j->branch->name ?? null) : null,
             'scan_request_id' => $j->scan_request_id,
             'rq_num' => $j->relationLoaded('scanRequest') && $j->scanRequest ? $j->scanRequest->rq_num : null,
+            'patient' => $j->relationLoaded('scanRequest') && $j->scanRequest && $j->scanRequest->relationLoaded('patient') && $j->scanRequest->patient ? $j->scanRequest->patient->display_name : null,
             'scan_result_id' => $j->scan_result_id,
             'file_name' => $j->file_name,
             'size' => $j->size,

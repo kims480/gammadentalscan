@@ -64,7 +64,7 @@ export const MENU = [
                 icon: "mdi-account-multiple-outline",
                 label: "nav.item.allPatients",
                 to: { name: "patients" },
-                match: ["edit-patient", "admin-patients"]
+                match: ["admin-patients"]
             },
             {
                 id: "patients-add",

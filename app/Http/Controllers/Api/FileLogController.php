@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\FileEvent;
 use App\Models\ScanRequests;
 use App\Services\FileLog;
+use App\Support\PatientName;
 use Illuminate\Http\Request;
 
 /**
@@ -68,21 +69,24 @@ class FileLogController extends Controller
             $like = '%' . str_replace(['%', '_'], ['\\%', '\\_'], $term) . '%';
             $q->where(function ($w) use ($like) {
                 $w->where('file_name', 'like', $like)->orWhere('detail', 'like', $like)
-                    ->orWhereIn('request_id', ScanRequests::withoutGlobalScopes()->where('rq_num', 'like', $like)->select('id'));
+                    ->orWhereIn('request_id', ScanRequests::withoutGlobalScopes()->where('rq_num', 'like', $like)->select('id'))
+                    ->orWhereIn('request_id', PatientName::requestIdsLike($like));
             });
         }
         $per = min(100, max(10, (int) $request->input('per_page', 25)));
         $page = $q->orderByDesc('file_events.id')->paginate($per);
         $rq = ScanRequests::withoutGlobalScopes()->whereIn('id', $page->pluck('request_id')->filter()->unique()->all())->pluck('rq_num', 'id');
+        $names = PatientName::forRequests($page->pluck('request_id'));
         return response()->json([
             'success' => true,
-            'data' => $page->getCollection()->map(function ($e) use ($rq) {
+            'data' => $page->getCollection()->map(function ($e) use ($rq, $names) {
                 return [
                     'id' => $e->id,
                     'event' => $e->event,
                     'label' => FileLog::EVENTS[$e->event] ?? $e->event,
                     'request_id' => $e->request_id,
                     'rq_num' => $e->request_id ? ($rq[$e->request_id] ?? null) : null,
+                    'patient' => $names[$e->request_id] ?? null,
                     'scan_result_id' => $e->scan_result_id,
                     'upload_job_id' => $e->upload_job_id,
                     'file_name' => $e->file_name,

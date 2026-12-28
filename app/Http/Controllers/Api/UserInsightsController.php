@@ -29,7 +29,7 @@ class UserInsightsController extends Controller
         return response()->json([
             'success' => true,
             'user' => [
-                'id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'phone' => $user->phone,
+                'id' => $user->id, 'doctor_code' => optional($user->doctorProfile)->code, 'name' => $user->name, 'email' => $user->email, 'phone' => $user->phone,
                 'whatsapp' => $user->whatsapp, 'active' => (bool) $user->active,
                 'created_at' => optional($user->created_at)->toDateString(),
                 'last_seen' => $lastSeen ? substr($lastSeen, 0, 10) : null,
@@ -44,7 +44,7 @@ class UserInsightsController extends Controller
             ],
             'requests' => $referred()->with('patient')->orderByDesc('id')->limit(6)->get()->map(fn ($r) => [
                 'id' => $r->id, 'rq_num' => trim($r->rq_num), 'status' => $r->status,
-                'patient' => optional($r->patient)->name_en, 'date' => optional($r->created_at)->toDateString(),
+                'patient' => optional($r->patient)->display_name, 'date' => optional($r->created_at)->toDateString(),
             ]),
         ]);
     }

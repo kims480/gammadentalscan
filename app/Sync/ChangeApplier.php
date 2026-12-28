@@ -2,7 +2,9 @@
 
 namespace App\Sync;
 
+use App\Support\PublicCode;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /** Applies exported changes to a database. While it writes, @sync_apply silences the triggers (no echo back). */
 class ChangeApplier
@@ -111,6 +113,9 @@ class ChangeApplier
             if ($tbl === 'queue_tokens') {
                 $data = $this->freeTokenNumber($data, $c['uuid']);
             }
+            if (isset(PublicCode::PREFIX[$tbl])) {
+                $data = $this->settleCode($tbl, $data, $c['uuid'], $q->exists());
+            }
             if ($q->exists()) {
                 if ($this->direction === 'push') {
                     // the online server owns where a pushed file lives
@@ -122,6 +127,12 @@ class ChangeApplier
             }
             if ($roles !== null) {
                 $this->syncRoles($c['uuid'], $roles);
+            }
+            if (isset($this->newCodes[$c['uuid']])) {
+                $this->logged(function () use ($tbl, $c) {
+                    $this->db->table($tbl)->where('uuid', $c['uuid'])->update(['code' => $this->newCodes[$c['uuid']]]);
+                });
+                unset($this->newCodes[$c['uuid']]);
             }
             if (isset($this->renumbered[$c['uuid']])) {
                 $this->logged(function () use ($c) {
@@ -159,6 +170,37 @@ class ChangeApplier
     }
 
     private $renumbered = [];
+    private $newCodes = [];
+
+    /**
+     * PNT-/DCTR- IDs while two sides are apart. The online server decides: a person arriving there without an ID (a
+     * clinic not updated yet) or with one that is already somebody else's gets a new one, and the clinic hears of it.
+     * On the clinic the online ID always wins; a local row holding the same ID gives it up and asks for its own again.
+     */
+    private function settleCode(string $tbl, array $data, string $uuid, bool $exists): array
+    {
+        if (!Schema::connection($this->db->getName())->hasColumn($tbl, 'code')) return $data;
+        $code = $data['code'] ?? null;
+        if (!$code) {
+            unset($data['code']); // never blank an ID we already have
+            if ($this->direction === 'push' && !$exists) {
+                $this->newCodes[$uuid] = PublicCode::next($tbl, $this->db->getName());
+            }
+            return $data;
+        }
+        $clash = $this->db->table($tbl)->where('code', $code)->where('uuid', '!=', $uuid);
+        if ($this->direction === 'push') {
+            if (!$exists && $clash->exists()) {
+                unset($data['code']);
+                $this->newCodes[$uuid] = PublicCode::next($tbl, $this->db->getName());
+            } elseif ($exists && !$this->db->table($tbl)->where('uuid', $uuid)->value('code') && !$clash->exists()) {
+                $this->newCodes[$uuid] = $code;
+            }
+        } else {
+            $clash->update(['code' => null]);
+        }
+        return $data;
+    }
 
     /** Run a write with the change-log triggers switched back on. */
     private function logged(callable $fn): void

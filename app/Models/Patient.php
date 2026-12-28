@@ -11,7 +11,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Patient extends Model
 {
-    use SoftDeletes;
+    use SoftDeletes, Concerns\HasPublicCode;
+
+    protected $appends = ['display_name'];
     //
     /* The attributes that are mass assignable.
      *
@@ -23,7 +25,6 @@ class Patient extends Model
         'age',
         'email',
         'gender',
-        'id',
         'name_ar',
         'name_en',
         'others',
@@ -69,6 +70,18 @@ class Patient extends Model
         return $value === null ? null : (int) $value;
     }
 
+    /** The name to show: Arabic first. */
+    public function getDisplayNameAttribute(): string
+    {
+        return \App\Support\PatientName::display($this->attributes['name_ar'] ?? null, $this->attributes['name_en'] ?? null);
+    }
+
+    /** Arabic and English together, for pickers people search in. */
+    public function label(): string
+    {
+        return \App\Support\PatientName::label($this->attributes['name_ar'] ?? null, $this->attributes['name_en'] ?? null);
+    }
+
     /**
      * Accessor
      * Get the Patinet Gender
@@ -108,6 +121,6 @@ class Patient extends Model
 
     public function scanrequests()
     {
-        return $this->hasMany('App\Models\ScanRequest', 'patient_id', 'id');
+        return $this->hasMany('App\Models\ScanRequests', 'patient_id', 'id');
     }
 }

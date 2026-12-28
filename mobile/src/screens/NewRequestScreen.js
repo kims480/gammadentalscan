@@ -10,6 +10,9 @@ import { QuoteBox } from './RequestExtras';
 import {
   PURPOSES, TWO_D, TMJ_VIEWS, PHOTOGRAPHY, PRINTING, DELIVERY, QUADRANTS, toothKey, defaultState, totalSelected, buildPayload,
 } from '../requestConfig';
+import { matchesPerson, patientName, patientOtherName } from '../people';
+
+const withCode = (name, x) => [name, x && x.code].filter(Boolean).join(' · ');
 
 const STEPS = 4;
 
@@ -44,8 +47,8 @@ export default function NewRequestScreen({ navigation, route }) {
   const load = () => Requests.options().then(setOpts).catch((e) => setLoadErr(friendlyError(e)));
   useEffect(() => { load(); }, []); // eslint-disable-line
 
-  const patients = useMemo(() => ((opts && opts.patients) || []).filter((p) => p.name.toLowerCase().includes(q.toLowerCase())), [opts, q]);
-  const doctors = useMemo(() => (opts && Array.isArray(opts.doctors) ? opts.doctors : []).filter((d) => String(d.name || '').toLowerCase().includes(qd.trim().toLowerCase())), [opts, qd]);
+  const patients = useMemo(() => ((opts && opts.patients) || []).filter((p) => matchesPerson(p, q)), [opts, q]);
+  const doctors = useMemo(() => (opts && Array.isArray(opts.doctors) ? opts.doctors : []).filter((d) => matchesPerson(d, qd)), [opts, qd]);
 
   const flip = (group, key) => setS((o) => ({ ...o, [group]: { ...o[group], [key]: !o[group][key] } }));
   const setTmj = (v) => setS((o) => {
@@ -74,8 +77,9 @@ export default function NewRequestScreen({ navigation, route }) {
     if (e) return setErr(e);
     setBusy(true);
     try {
-      await Requests.dispatch(buildPayload(s));
-      notify(t('requestSent'));
+      const res = await Requests.dispatch(buildPayload(s));
+      const made = (res && res.request) || {};
+      notify([t('requestSent'), [made.rq_num, patientName(s.patient)].filter(Boolean).join(' · ')].join('\n'));
       navigation.replace('Main', { screen: 'requests' });
     } catch (x) { setErr(friendlyError(x)); } finally { setBusy(false); }
   };
@@ -99,15 +103,16 @@ export default function NewRequestScreen({ navigation, route }) {
               <H>{t('pickDoctor')}</H>
               <View style={{ marginVertical: 10 }}><SearchBox value={qd} onChangeText={setQd} placeholder={t('search')} /></View>
               <View>
-                {doctors.length === 0 ? <P muted>{t('noResults')}</P> : doctors.map((d) => <Toggle key={d.id} label={d.name} on={s.doctor && s.doctor.id === d.id} onPress={() => setS((o) => ({ ...o, doctor: d }))} />)}
+                {doctors.length === 0 ? <P muted>{t('noResults')}</P> : doctors.map((d) => <Toggle key={d.id} label={withCode(d.name, d)} on={s.doctor && s.doctor.id === d.id} onPress={() => setS((o) => ({ ...o, doctor: d }))} />)}
               </View>
+              {s.doctor && s.doctor.notes ? <P style={{ marginTop: 10 }}><Text style={{ fontWeight: '700' }}>{t('doctorProfileNotes')}: </Text>{s.doctor.notes}</P> : null}
             </Card>
           )}
           <Card>
             <H>{t('pickPatient')}</H>
             <View style={{ marginVertical: 10 }}><SearchBox value={q} onChangeText={setQ} placeholder={t('search')} /></View>
             {patients.length === 0 ? <P muted>{t('noResults')}</P> : patients.map((p) => (
-              <Toggle key={p.id} label={p.name} on={s.patient && s.patient.id === p.id} onPress={() => setS((o) => ({ ...o, patient: p }))} />
+              <Toggle key={p.id} label={withCode([patientName(p), patientOtherName(p)].filter(Boolean).join(' - '), p)} on={s.patient && s.patient.id === p.id} onPress={() => setS((o) => ({ ...o, patient: p }))} />
             ))}
           </Card>
         </>
@@ -165,9 +170,13 @@ export default function NewRequestScreen({ navigation, route }) {
           <Card><H>{t('photography')}</H>{PHOTOGRAPHY.map((p) => <Toggle key={p.key} label={p.label} on={s.photography[p.key]} onPress={() => flip('photography', p.key)} />)}</Card>
           <Card><H>{t('delivery')}</H>{DELIVERY.map((p) => <Toggle key={p.key} label={p.label} on={s.delivery[p.key]} onPress={() => flip('delivery', p.key)} />)}</Card>
           <Card>
+            <H>{t('doctorNotes')}</H>
+            <View style={{ marginTop: 8 }}><Field label={t('doctorNotesHint')} value={s.notes} onChangeText={(v) => setS((o) => ({ ...o, notes: v.slice(0, 5000) }))} multiline autoCapitalize="sentences" /></View>
+          </Card>
+          <Card>
             <H>{t('summary')}</H>
-            <P style={{ marginTop: 6 }}>{t('patient')}: <Text style={{ fontWeight: '700' }}>{s.patient && s.patient.name}</Text></P>
-            {isAdmin && <P>{t('doctor')}: <Text style={{ fontWeight: '700' }}>{s.doctor && s.doctor.name}</Text></P>}
+            <P style={{ marginTop: 6 }}>{t('patient')}: <Text style={{ fontWeight: '700' }}>{withCode(patientName(s.patient), s.patient)}</Text></P>
+            {isAdmin && <P>{t('doctor')}: <Text style={{ fontWeight: '700' }}>{s.doctor && withCode(s.doctor.name, s.doctor)}</Text></P>}
             <P muted>{totalSelected(s)} ✓</P>
           </Card>
           <QuoteBox state={s} />
