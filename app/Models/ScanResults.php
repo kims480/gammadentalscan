@@ -132,6 +132,6 @@ class ScanResults extends Model
      */
     public function users()
     {
-        return $this->belongsTo(User::class, 'uploaded_by', 'id');
+        return $this->belongsTo(User::class, 'uploaded_by', 'id')->withTrashed(); // a deleted account keeps its name on records
     }
 }

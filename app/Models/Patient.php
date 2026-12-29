@@ -111,7 +111,7 @@ class Patient extends Model
 
     public function user()
     {
-        return $this->belongsTo('App\Models\User', 'refered_by');
+        return $this->belongsTo('App\Models\User', 'refered_by')->withTrashed(); // a deleted account keeps its name on records
     }
 
     public function documents()

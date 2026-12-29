@@ -77,7 +77,7 @@ class ScanStatus extends Model
      */
     public function user()
     {
-        return $this->belongsTo(User::class, 'Action_by', 'id');
+        return $this->belongsTo(User::class, 'Action_by', 'id')->withTrashed(); // a deleted account keeps its name on records
     }
     /**
      * Get the scan_request that owns the ScanStaus

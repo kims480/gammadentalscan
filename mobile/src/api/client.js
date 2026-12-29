@@ -119,6 +119,7 @@ export const Profile = {
   get: () => api.get('/profile').then((r) => r.data),
   update: (d) => api.put('/profile', d).then((r) => r.data),
   password: (d) => api.put('/profile/password', d).then((r) => r.data),
+  remove: (currentPassword) => api.post('/profile/delete', { current_password: currentPassword }).then((r) => r.data),
 };
 
 // ---- billing, insurance, queue, pricing, rewards, content, sharing (same endpoints as the web dashboard) ----

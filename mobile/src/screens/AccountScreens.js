@@ -79,6 +79,42 @@ function DoctorInfoCard() {
   );
 }
 
+/** Google Play: an account must be deletable from inside the app. Closed until asked for, then needs the password. */
+function DeleteAccountCard() {
+  const { t } = useI18n();
+  const { signOutLocal } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await Profile.remove(password);
+      notify(t('del.done'));
+      await signOutLocal();
+    } catch (e) { setBusy(false); notify(friendlyError(e)); }
+  };
+  return (
+    <Card style={{ marginTop: 16 }}>
+      <H>{t('del.title')}</H>
+      {open ? (
+        <View style={{ marginTop: 8 }}>
+          <P>{t('del.removed')}</P>
+          <P muted style={{ marginVertical: 8 }}>{t('del.kept')}</P>
+          <Field label={t('currentPassword')} value={password} onChangeText={setPassword} secure />
+          <Button kind="danger" icon="trash" title={t('del.go')} disabled={!password} loading={busy} onPress={() => confirm(t('del.confirm'), remove, t)} />
+          <Button kind="outline" title={t('cancel')} disabled={busy} onPress={() => { setOpen(false); setPassword(''); }} style={{ marginTop: 8 }} />
+        </View>
+      ) : (
+        <View style={{ marginTop: 8 }}>
+          <P muted style={{ marginBottom: 10 }}>{t('del.hint')}</P>
+          <Button kind="outline" icon="trash" title={t('del.title')} onPress={() => setOpen(true)} />
+        </View>
+      )}
+    </Card>
+  );
+}
+
 export function ProfileScreen() {
   const { t, lang, setLang } = useI18n();
   const { user, role, roles, logout, refresh: refreshMe } = useAuth();
@@ -142,6 +178,7 @@ export function ProfileScreen() {
         <Row><Chip label={t('theme.light')} active={!dark} onPress={() => setMode('light')} /><Chip label={t('theme.dark')} active={dark} onPress={() => setMode('dark')} /></Row>
       </Card>
       <Button kind="danger" icon="log-out" title={t('logout')} onPress={logout} />
+      <DeleteAccountCard />
     </Screen>
   );
 }
