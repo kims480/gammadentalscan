@@ -1,0 +1,595 @@
+// =============================================================================
+// Liquid glass theme: a floating clear top bar and sidebar over soft colour, and
+// translucent cards, forms, tables, menus, dialogs and charts to go with them.
+// Built on the light palette (_theme.scss). Loaded last. The bending edge of the two
+// bars is added by js/layouts/liquidGlass.js where the browser can draw it.
+//
+// Only things that float over content blur it (bars, menus, dialogs, sticky strips).
+// Cards sit on a smooth background, so they are just translucent: cheap on phones.
+// =============================================================================
+
+html[data-theme="glass"] {
+    --gds-bg: #e4f0ec;
+    --gds-surface: rgba(255, 255, 255, 0.66);
+    --gds-glass: rgba(255, 255, 255, 0.56);
+    --gds-text: #0c2118;
+    --gds-muted: #44584d;
+    --gds-line: rgba(18, 74, 52, 0.14);
+    --gds-tint: rgba(214, 238, 227, 0.55);
+    --gds-picked: rgba(150, 224, 178, 0.5);
+    --gds-field: rgba(255, 255, 255, 0.6);
+    --gds-field-line: rgba(18, 74, 52, 0.3);
+    --gds-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), 0 1px 2px rgba(16, 60, 44, 0.05), 0 8px 24px rgba(16, 60, 44, 0.09);
+    --gds-side-active: linear-gradient(135deg, rgba(20, 128, 58, 0.94), rgba(9, 96, 66, 0.94));
+
+    // the glass itself
+    --glass-fill: linear-gradient(135deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.4) 45%, rgba(255, 255, 255, 0.54));
+    --glass-float: rgba(250, 254, 252, 0.84);
+    --glass-blur: blur(18px) saturate(1.7);
+    --glass-edge: inset 0 1px 1px rgba(255, 255, 255, 0.95), inset 0 -1px 1px rgba(255, 255, 255, 0.5),
+        inset 0 0 14px rgba(255, 255, 255, 0.35), 0 10px 30px rgba(10, 58, 42, 0.16), 0 1px 3px rgba(10, 58, 42, 0.12);
+    --glass-ink: #0d2a1c;
+    --glass-gap: 8px;
+}
+
+// ---- page background: one fixed layer of soft colour behind everything -------------------
+html[data-theme="glass"] {
+    background: #e4f0ec;
+    body,
+    .v-application,
+    .v-application .gds-shell,
+    .layout-sidebar-large .gds-shell .main-content-wrap.gds-main {
+        background: transparent !important;
+    }
+    body::before {
+        content: "";
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        background: radial-gradient(46vw 52vh at 4% 10%, rgba(74, 201, 137, 0.6), transparent 72%),
+            radial-gradient(42vw 46vh at 96% 2%, rgba(94, 197, 226, 0.55), transparent 72%),
+            radial-gradient(44vw 50vh at 78% 104%, rgba(142, 176, 244, 0.42), transparent 72%),
+            radial-gradient(40vw 48vh at 8% 98%, rgba(64, 190, 176, 0.55), transparent 72%),
+            radial-gradient(34vw 40vh at 46% 48%, rgba(214, 240, 190, 0.5), transparent 72%), #e4f0ec;
+    }
+    // the tooth is a watermark here: cards are see-through, text runs over it
+    @media (min-width: 960px) {
+        body::after {
+            content: "";
+            position: fixed;
+            inset-inline-end: 56px;
+            bottom: 44px;
+            z-index: -1;
+            width: 340px;
+            height: 340px;
+            pointer-events: none;
+            opacity: 0.28;
+            background: var(--gds-tooth) center / contain no-repeat;
+        }
+    }
+}
+
+// ---- both bars: material, bright rim -------------------------------------------------------
+html[data-theme="glass"] {
+    .layout-sidebar-large #main-header.gds-topbar.main-header,
+    .gds-sb {
+        background: var(--glass-fill);
+        -webkit-backdrop-filter: var(--glass-blur);
+        backdrop-filter: var(--glass-blur);
+        border: 0;
+        box-shadow: var(--glass-edge);
+        color: var(--glass-ink);
+        &::before {
+            content: "";
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            padding: 1.2px;
+            border-radius: inherit;
+            pointer-events: none;
+            background: linear-gradient(130deg, #fff 0%, rgba(255, 255, 255, 0.25) 28%, rgba(255, 255, 255, 0.1) 62%, #fff 100%);
+            -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+            -webkit-mask-composite: xor;
+            mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+        }
+    }
+    &[data-lens] .layout-sidebar-large #main-header.gds-topbar.main-header {
+        backdrop-filter: blur(5px) url("#gds-lens-bar") blur(4px) saturate(1.7);
+    }
+    &[data-lens] .gds-sb {
+        backdrop-filter: blur(5px) url("#gds-lens-side") blur(4px) saturate(1.7);
+    }
+}
+
+// ---- sidebar ---------------------------------------------------------------------------------
+html[data-theme="glass"] {
+    // what the page keeps free: the panel and its gap
+    .v-application .gds-shell {
+        --gds-rail: 80px;
+        --gds-wide: 258px;
+    }
+    .gds-sb {
+        top: var(--glass-gap);
+        bottom: var(--glass-gap);
+        inset-inline-start: var(--glass-gap);
+        width: 250px;
+        border-radius: 22px;
+        &.is-rail {
+            width: 72px;
+        }
+        &::after {
+            display: none;
+        }
+        // open over the page: what is behind is text, so the glass gets thicker
+        &.is-overlay {
+            background: rgba(246, 252, 249, 0.8);
+            box-shadow: var(--glass-edge), 12px 0 40px rgba(10, 58, 42, 0.22);
+        }
+        &.is-drawer {
+            top: var(--glass-gap);
+            width: min(86vw, 320px);
+            background: rgba(246, 252, 249, 0.84);
+            transform: translateX(-110%);
+            &.is-open {
+                transform: none;
+                box-shadow: var(--glass-edge), 0 12px 48px rgba(10, 40, 30, 0.35);
+            }
+        }
+    }
+    &[dir="rtl"] .gds-sb.is-drawer:not(.is-open),
+    [dir="rtl"] .gds-sb.is-drawer:not(.is-open) {
+        transform: translateX(110%);
+    }
+    .gds-sb__scrim {
+        background: rgba(12, 48, 36, 0.34);
+    }
+
+    // dark ink instead of white
+    .gds-sb .gds-sb__brand,
+    .gds-sb .gds-sb__foot {
+        border-color: var(--gds-line);
+    }
+    .gds-sb .gds-sb__brand .v-icon.v-icon,
+    .gds-sb .gds-sb__quick .v-icon.v-icon,
+    .gds-sb .gds-sb__name,
+    .gds-sb .gds-sb__empty,
+    .gds-sb .gds-sb__toggle,
+    .gds-sb .gds-sb__toggle:hover {
+        color: var(--glass-ink) !important;
+    }
+    .gds-sb a.gds-nav__row:not(.is-active),
+    .gds-sb a.gds-nav__row:not(.is-active):hover,
+    .gds-sb .gds-nav__row:not(.is-active),
+    .gds-fly a.gds-nav__row:not(.is-active),
+    .gds-fly a.gds-nav__row:not(.is-active):hover {
+        color: var(--glass-ink);
+    }
+    .gds-sb .gds-nav__row:not(.is-active):not(.is-trail) .gds-nav__icon .v-icon.v-icon {
+        color: #245640;
+    }
+    .gds-sb .gds-nav__row.is-trail:not(.is-active) {
+        font-weight: 700;
+        .gds-nav__icon .v-icon.v-icon {
+            color: var(--gds-accent);
+        }
+    }
+    .gds-sb .gds-nav__row:not(.is-active):hover,
+    .gds-sb .gds-sb__toggle:hover,
+    .gds-fly .gds-nav__row:not(.is-active):hover {
+        background: rgba(255, 255, 255, 0.6);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    .gds-sb .gds-nav__row,
+    .gds-fly .gds-nav__row {
+        border-radius: 13px;
+    }
+    .gds-sb .gds-nav__row.is-active,
+    .gds-fly a.gds-nav__row.is-active {
+        background: var(--gds-side-active);
+        color: #fff;
+        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.5), 0 5px 14px rgba(9, 96, 66, 0.32);
+    }
+    .gds-sb .gds-nav__row:focus-visible,
+    .gds-sb .gds-sb__toggle:focus-visible,
+    .gds-sb .gds-burger:focus-visible,
+    .gds-sb .gds-sb__railsearch:focus-visible,
+    .gds-sb .gds-sb__avatar:focus-visible,
+    .gds-sb .gds-sb__clear:focus-visible {
+        outline-color: var(--gds-accent);
+    }
+    .gds-sb .gds-nav__sub,
+    .gds-fly .gds-nav__sub--flat {
+        border-color: rgba(16, 118, 47, 0.28);
+    }
+    .gds-sb .gds-burger,
+    .gds-sb .gds-sb__railsearch,
+    .gds-sb .gds-sb__searchbox {
+        background: rgba(255, 255, 255, 0.5);
+        border: 1px solid rgba(255, 255, 255, 0.75);
+        box-shadow: inset 0 1px 3px rgba(13, 60, 42, 0.1);
+        &:hover {
+            background: rgba(255, 255, 255, 0.75);
+        }
+        .v-icon.v-icon {
+            color: #245640;
+        }
+    }
+    .gds-sb .gds-sb__searchbox:focus-within {
+        background: rgba(255, 255, 255, 0.85);
+        box-shadow: 0 0 0 2px var(--gds-accent);
+    }
+    .gds-sb .gds-sb__searchbox input {
+        color: var(--glass-ink);
+        &::placeholder {
+            color: #44584d;
+        }
+    }
+    .gds-sb .gds-burger__bars i {
+        background: var(--glass-ink);
+    }
+    .gds-sb .gds-sb__role {
+        background: rgba(16, 118, 47, 0.13);
+        color: #0b5523;
+    }
+    .gds-sb .gds-sb__avatar {
+        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 3px 8px rgba(13, 60, 42, 0.18);
+        &::after {
+            border-color: #fff;
+        }
+    }
+    .gds-sb .gds-sb__scroll {
+        scrollbar-color: rgba(13, 60, 42, 0.3) transparent;
+        &::-webkit-scrollbar-thumb {
+            background: rgba(13, 60, 42, 0.3);
+        }
+    }
+
+    // flyout of the icon rail
+    .gds-fly {
+        background: var(--glass-float);
+        -webkit-backdrop-filter: var(--glass-blur);
+        backdrop-filter: var(--glass-blur);
+        border-color: rgba(255, 255, 255, 0.85);
+        border-radius: 18px;
+        box-shadow: var(--glass-edge);
+        color: var(--glass-ink);
+        .gds-nav__heading {
+            color: #2b4a3a;
+        }
+        .gds-fly__title {
+            border-color: var(--gds-line);
+        }
+        .gds-nav__dot {
+            background: var(--gds-accent);
+        }
+        &.is-tip {
+            border-radius: 12px;
+        }
+    }
+}
+
+// ---- top bar: same 64px (phones 56px) slot as before, so every sticky offset still fits ----------
+html[data-theme="glass"] {
+    .layout-sidebar-large #main-header.gds-topbar.main-header {
+        top: var(--glass-gap);
+        left: var(--glass-gap);
+        right: var(--glass-gap);
+        width: auto;
+        height: calc(var(--gds-topbar) - var(--glass-gap));
+        border-radius: 20px;
+    }
+    @media (min-width: 960px) {
+        .layout-sidebar-large #main-header.gds-topbar.main-header.gds-sb-rail {
+            left: 88px;
+            right: var(--glass-gap);
+        }
+        .layout-sidebar-large #main-header.gds-topbar.main-header.gds-sb-expanded {
+            left: 266px;
+            right: var(--glass-gap);
+        }
+        &[dir="rtl"] .layout-sidebar-large #main-header.gds-topbar.main-header.gds-sb-rail,
+        [dir="rtl"] .layout-sidebar-large #main-header.gds-topbar.main-header.gds-sb-rail {
+            left: var(--glass-gap);
+            right: 88px;
+        }
+        &[dir="rtl"] .layout-sidebar-large #main-header.gds-topbar.main-header.gds-sb-expanded,
+        [dir="rtl"] .layout-sidebar-large #main-header.gds-topbar.main-header.gds-sb-expanded {
+            left: var(--glass-gap);
+            right: 266px;
+        }
+    }
+    @media (max-width: 599px) {
+        .v-application .gds-shell {
+            --glass-gap: 6px;
+        }
+    }
+
+    // icons
+    .v-application .gds-topbar .v-btn.white--text,
+    .v-application .gds-topbar .v-btn:not(.gds-topbar__cta) .v-icon:not([class*="--text"]) {
+        color: var(--glass-ink) !important;
+        caret-color: var(--glass-ink);
+    }
+    .gds-topbar .v-btn--icon:hover {
+        background: rgba(255, 255, 255, 0.55);
+    }
+    .gds-topbar #humburger-menu:not(.open) > .btn-burger,
+    .gds-topbar #humburger-menu > .btn-burger::before,
+    .gds-topbar #humburger-menu > .btn-burger::after {
+        background: var(--glass-ink);
+        box-shadow: none;
+    }
+    .layout-sidebar-large .gds-topbar #humburger-menu:focus-visible,
+    .gds-topbar .gds-tabs button:focus-visible {
+        outline-color: var(--gds-accent);
+    }
+    .gds-topbar .gds-topbar__brand svg {
+        .cls-2 {
+            fill: #28b573;
+        }
+        .cls-20 {
+            fill: #013333;
+        }
+    }
+    .gds-topbar .gds-topbar__cta.v-btn {
+        background: var(--gds-side-active) !important;
+        border-color: rgba(255, 255, 255, 0.45);
+        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.5), 0 4px 12px rgba(9, 96, 66, 0.28);
+    }
+    .gds-topbar .branch-switch .v-chip {
+        background: rgba(255, 255, 255, 0.55) !important;
+        color: var(--glass-ink);
+        .v-icon {
+            color: inherit;
+        }
+    }
+    .gds-topbar .branch-switch .v-input__slot {
+        background: rgba(255, 255, 255, 0.55) !important;
+        border-color: rgba(255, 255, 255, 0.8);
+    }
+
+    // tabs: glass pills
+    .gds-topbar .gds-tabs__strip {
+        align-items: center;
+        gap: 6px;
+    }
+    .gds-topbar .gds-tab {
+        height: 38px;
+        border: 1px solid rgba(255, 255, 255, 0.6);
+        border-radius: 13px;
+        background: rgba(255, 255, 255, 0.28);
+        color: var(--glass-ink);
+        &:hover {
+            background: rgba(255, 255, 255, 0.55);
+        }
+        &.is-active {
+            border: 1px solid #fff;
+            background: rgba(255, 255, 255, 0.86);
+            color: #0b5f27;
+            box-shadow: 0 2px 8px rgba(13, 60, 42, 0.14);
+        }
+    }
+    .gds-topbar .gds-tabs__arrow,
+    .gds-topbar .gds-tabs__all {
+        color: var(--glass-ink);
+        .v-icon {
+            color: inherit;
+        }
+    }
+    .gds-topbar .gds-tabs .gds-tabs__all {
+        background: rgba(255, 255, 255, 0.45);
+    }
+}
+
+// ---- floating layers: menus, dialogs, sticky strips -------------------------------------------------
+html[data-theme="glass"] .v-application {
+    .v-menu__content {
+        background: var(--glass-float) !important;
+        -webkit-backdrop-filter: var(--glass-blur);
+        backdrop-filter: var(--glass-blur);
+        border: 1px solid rgba(255, 255, 255, 0.8);
+        border-radius: 16px;
+        box-shadow: 0 12px 36px rgba(10, 58, 42, 0.2), 0 2px 6px rgba(10, 58, 42, 0.1) !important;
+        > .v-list,
+        > .v-card.v-sheet,
+        > .v-select-list,
+        > .v-select-list > .v-list,
+        > .gds-quick {
+            background: transparent !important;
+            border-color: transparent !important;
+            box-shadow: none !important;
+        }
+        .v-subheader {
+            color: var(--gds-muted);
+        }
+        .gds-quick__item:hover,
+        .gds-quick__item:focus-visible,
+        .nm-item:hover {
+            background: rgba(255, 255, 255, 0.75);
+        }
+        .nm-item {
+            border-color: var(--gds-line);
+        }
+        .nm-item.nm-unread {
+            background: rgba(150, 224, 178, 0.32);
+        }
+    }
+    .v-dialog:not(.v-dialog--fullscreen) {
+        box-shadow: 0 24px 70px rgba(8, 44, 32, 0.32);
+        > .v-card.v-sheet,
+        > form > .v-card.v-sheet,
+        > * > .v-card.v-sheet {
+            background: rgba(248, 253, 250, 0.88) !important;
+            border: 1px solid rgba(255, 255, 255, 0.85) !important;
+            -webkit-backdrop-filter: blur(26px) saturate(1.6);
+            backdrop-filter: blur(26px) saturate(1.6);
+        }
+    }
+    // full screen dialogs and viewers have nothing behind them worth showing
+    .v-dialog--fullscreen > .v-card.v-sheet,
+    .v-dialog--fullscreen > * > .v-card.v-sheet {
+        background: #eef6f2 !important;
+    }
+    > .v-overlay--active > .v-overlay__scrim {
+        background-color: #0c3024 !important;
+        opacity: 0.32 !important;
+    }
+    .gds-sheet {
+        background: #f3f9f6;
+    }
+    .gds-factions,
+    .gds-header--sticky,
+    .gds-nr .gds-bar {
+        background: rgba(240, 249, 245, 0.84);
+        -webkit-backdrop-filter: blur(14px) saturate(1.5);
+        backdrop-filter: blur(14px) saturate(1.5);
+    }
+    .gds-header--sticky {
+        border-radius: 14px;
+    }
+    // a sticky header row and total cover the rows that scroll under them
+    .v-data-table--fixed-header > .v-data-table__wrapper > table > thead > tr > th,
+    .gds-sticky .gds-price .pbd__total {
+        background: #e6f3ed !important;
+    }
+}
+
+// ---- cards, tables, fields, buttons --------------------------------------------------------------------
+html[data-theme="glass"] .v-application {
+    .gds-card,
+    .gds-mcard,
+    .gds-table.v-data-table,
+    .v-card.v-sheet:not(.v-dialog > .v-card),
+    .card,
+    .dash2-card,
+    .kpi3d,
+    .gds-step {
+        border-color: rgba(255, 255, 255, 0.75) !important;
+    }
+    .v-card.v-sheet.theme--light:not([class*="lighten"]):not([class*="darken"]):not(.primary),
+    .card,
+    .v-sheet.white,
+    .v-expansion-panel,
+    .v-stepper {
+        background: var(--gds-glass) !important;
+    }
+    .v-data-table:not(.gds-table),
+    .v-tabs-items,
+    .v-tabs > .v-tabs-bar,
+    .card-header,
+    .card-footer {
+        background-color: transparent !important;
+    }
+    // an old rule paints a dark gradient behind the header cells
+    .v-data-table > .v-data-table__wrapper > table > thead,
+    .v-data-table > .v-data-table__wrapper > table > thead > tr {
+        background: transparent !important;
+    }
+    // glass inside glass would turn milky
+    .gds-card .gds-card,
+    .gds-card .v-card.v-sheet,
+    .gds-card .v-data-table,
+    .v-card .v-card.v-sheet {
+        background: rgba(255, 255, 255, 0.34) !important;
+    }
+    .gds-mcard__actions,
+    .gds-formcard__head {
+        background: rgba(255, 255, 255, 0.34);
+        border-color: var(--gds-line);
+    }
+    // the field paints itself: a second fill shows at its corners
+    .gds-list__search,
+    .gds-list__sort .v-select {
+        background: transparent;
+    }
+    .gds-header .v-avatar.gds-header__icon.green.lighten-5 {
+        background-color: transparent !important;
+    }
+    .gds-content__veil .v-overlay__scrim {
+        border-radius: 18px;
+    }
+    .gds-fsection {
+        background: rgba(255, 255, 255, 0.28);
+    }
+    .form-control,
+    .custom-select {
+        background-color: var(--gds-field);
+    }
+    .v-btn.primary:not(.v-btn--outlined):not(.v-btn--text):not(.v-btn--disabled),
+    .v-btn.success:not(.v-btn--outlined):not(.v-btn--text):not(.v-btn--disabled) {
+        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 4px 12px rgba(9, 96, 66, 0.22);
+    }
+    .v-btn--outlined {
+        background: rgba(255, 255, 255, 0.45);
+    }
+    .grey--text:not(.v-icon) {
+        color: var(--gds-muted) !important;
+    }
+}
+
+// ---- dashboard --------------------------------------------------------------------------------------------
+html[data-theme="glass"] .v-application {
+    .dash2-top {
+        border: 1px solid rgba(255, 255, 255, 0.5);
+        border-radius: 18px;
+        background: linear-gradient(115deg, rgba(7, 62, 38, 0.94) 0%, rgba(12, 98, 62, 0.92) 60%, rgba(8, 98, 88, 0.92) 100%);
+        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.45), 0 10px 26px rgba(10, 58, 42, 0.2);
+    }
+    .dash2-sub {
+        color: #e0f2e8;
+    }
+    .dash2-card,
+    .kpi3d {
+        border-radius: 18px;
+        box-shadow: var(--gds-shadow);
+    }
+    .kpi3d {
+        background: linear-gradient(160deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.46));
+    }
+    .d3d__item:hover {
+        background: rgba(255, 255, 255, 0.65);
+    }
+    .c3d svg line {
+        stroke: rgba(18, 74, 52, 0.16);
+    }
+    // the slices are outlined in the colour of the card
+    .d3d__chart path {
+        stroke: rgba(255, 255, 255, 0.75);
+    }
+}
+
+// ---- people and browsers that want it solid -------------------------------------------------------------------
+@mixin solid-glass {
+    html[data-theme="glass"] {
+        --gds-surface: #ffffff;
+        --gds-glass: #fbfdfc;
+        --glass-fill: #f6fbf8;
+        --glass-float: #ffffff;
+        .gds-sb.is-overlay,
+        .gds-sb.is-drawer,
+        .v-application .gds-factions,
+        .v-application .gds-header--sticky,
+        .v-application .gds-nr .gds-bar {
+            background: #f6fbf8;
+        }
+        .v-application .v-dialog:not(.v-dialog--fullscreen) > .v-card.v-sheet {
+            background: #ffffff !important;
+        }
+    }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    @include solid-glass;
+}
+@media (prefers-reduced-transparency: reduce) {
+    @include solid-glass;
+}
+@media print {
+    html[data-theme="glass"] {
+        background: #fff;
+        body::before,
+        body::after {
+            display: none;
+        }
+    }
+}

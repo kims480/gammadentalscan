@@ -85,21 +85,16 @@
           <!-- appearance, language, settings -->
           <v-menu offset-y :left="!$vuetify.rtl" :right="$vuetify.rtl" min-width="230">
             <template v-slot:activator="{ on, attrs }">
-              <v-btn class="gds-topbar__gear" icon color="white" v-bind="attrs" aria-label="Appearance and settings" title="Appearance and settings" v-on="on">
+              <v-btn class="gds-topbar__gear" icon color="white" v-bind="attrs" :aria-label="$t('nav.ui.appearance')" :title="$t('nav.ui.appearance')" v-on="on">
                 <v-icon>mdi-cog-outline</v-icon>
               </v-btn>
             </template>
             <v-list dense class="gds-topbar__menu">
-              <v-subheader>Theme</v-subheader>
-              <v-list-item class="gds-theme-light" @click="theme(false)">
-                <v-list-item-icon><v-icon>mdi-white-balance-sunny</v-icon></v-list-item-icon>
-                <v-list-item-title>Light</v-list-item-title>
-                <v-icon v-if="!dark" small>mdi-check</v-icon>
-              </v-list-item>
-              <v-list-item class="gds-theme-dark" @click="theme(true)">
-                <v-list-item-icon><v-icon>mdi-weather-night</v-icon></v-list-item-icon>
-                <v-list-item-title>Dark</v-list-item-title>
-                <v-icon v-if="dark" small>mdi-check</v-icon>
+              <v-subheader>{{ $t("nav.ui.theme") }}</v-subheader>
+              <v-list-item v-for="t in themes" :key="t.name" :class="'gds-theme-' + t.name" @click="theme(t.name)">
+                <v-list-item-icon><v-icon>{{ t.icon }}</v-icon></v-list-item-icon>
+                <v-list-item-title>{{ $t(t.label) }}</v-list-item-title>
+                <v-icon v-if="themeName === t.name" small>mdi-check</v-icon>
               </v-list-item>
               <v-divider />
               <v-list-item @click="changeLocale">
@@ -108,7 +103,7 @@
               </v-list-item>
               <v-list-item v-if="owner" :to="{ name: 'settings' }">
                 <v-list-item-icon><v-icon>mdi-tune</v-icon></v-list-item-icon>
-                <v-list-item-title>Settings</v-list-item-title>
+                <v-list-item-title>{{ $t("nav.item.settings") }}</v-list-item-title>
               </v-list-item>
             </v-list>
           </v-menu>
@@ -174,7 +169,7 @@ import { primaryAction } from "@/layouts/menuConfig";
 import TopTabs from "@/layouts/nav/TopTabs";
 import QuickMenu from "@/layouts/nav/QuickMenu";
 import { tabsState } from "@/layouts/nav/tabs";
-import { themeState, setDark } from "@/layouts/theme";
+import { THEMES, themeState, setTheme } from "@/layouts/theme";
 
 export default {
   name: "TopNav",
@@ -203,7 +198,8 @@ export default {
     action() {
       return primaryAction(this.roles);
     },
-    dark: () => themeState.dark,
+    themes: () => THEMES,
+    themeName: () => themeState.name,
     owner() {
       return this.roles.some((r) => r === "SUPER_ADMIN" || r === "DEVELOPER");
     },
@@ -242,8 +238,8 @@ export default {
     changeLocale() {
       toggleLocale(this);
     },
-    theme(dark) {
-      setDark(this, dark);
+    theme(name) {
+      setTheme(this, name);
     },
     onUnread(n) {
       navBadges.notifications = Number(n) || 0;
