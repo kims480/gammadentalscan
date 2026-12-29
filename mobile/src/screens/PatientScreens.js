@@ -79,8 +79,11 @@ export function PatientProfileScreen({ route, navigation }) {
     } catch (e) { notify(friendlyError(e)); } finally { setBusy(false); }
   };
   const pickImage = async (camera) => {
-    const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted && Platform.OS !== 'web') return notify(t('err.403'));
+    // The gallery uses the system photo picker, which needs no permission; only the camera asks.
+    if (camera && Platform.OS !== 'web') {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) return notify(t('err.403'));
+    }
     const res = await (camera ? ImagePicker.launchCameraAsync({ quality: 0.8 }) : ImagePicker.launchImageLibraryAsync({ quality: 0.8 }));
     if (!res.canceled && res.assets && res.assets[0]) {
       const a = res.assets[0];
@@ -117,6 +120,7 @@ export function PatientProfileScreen({ route, navigation }) {
           <Line icon="logo-whatsapp" v={p.whatsapp} />
           <Line icon="mail" v={p.email} />
           <Line icon="calendar" v={p.dob} />
+          <Line icon="account-clock" v={p.age != null && p.age !== '' ? `${p.age} ${t('req.years')}` : ''} />
           <Line icon="male-female" v={p.gender} />
           {p.referrer ? <Line icon="medkit" v={`${t('referredBy')}: ${p.referrer.name}`} /> : null}
         </View>
@@ -156,6 +160,19 @@ export function PatientProfileScreen({ route, navigation }) {
   );
 }
 
+/** Whole years from a YYYY-MM-DD date of birth, or null when empty / not a valid past date. */
+export function ageFromDob(dob) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dob || '').trim());
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (isNaN(d.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - d.getFullYear();
+  const mo = now.getMonth() - d.getMonth();
+  if (mo < 0 || (mo === 0 && now.getDate() < d.getDate())) age--;
+  return age >= 0 ? age : null;
+}
+
 export function PatientFormScreen({ route, navigation }) {
   const { t } = useI18n();
   const { can } = useAuth();
@@ -165,8 +182,10 @@ export function PatientFormScreen({ route, navigation }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const base = existing.data && existing.data.patient;
-  const form = f || (base ? { name_en: base.name_en || '', name_ar: base.name_ar || '', phone: base.telephone || '', whatsapp: base.whatsapp || '', email: base.email || '', dob: base.dob || '', gender: base.gender || 'Male' }
-    : { name_en: '', name_ar: '', phone: '', whatsapp: '', email: '', dob: '', gender: 'Male' });
+  const form = f || (base ? { name_en: base.name_en || '', name_ar: base.name_ar || '', phone: base.telephone || '', whatsapp: base.whatsapp || '', email: base.email || '', dob: base.dob || '', age: base.dob || base.age == null ? '' : String(base.age), gender: base.gender || 'Male' }
+    : { name_en: '', name_ar: '', phone: '', whatsapp: '', email: '', dob: '', age: '', gender: 'Male' });
+  // age comes from the date of birth when there is one, otherwise the typed age (same rule as the web form)
+  const dobAge = ageFromDob(form.dob);
   const set = (k) => (v) => setF({ ...form, [k]: v });
   if (id && existing.loading) return <Loading />;
 
@@ -177,9 +196,11 @@ export function PatientFormScreen({ route, navigation }) {
     setBusy(true);
     try {
       const clean = {};
-      Object.keys(form).forEach((k) => { if (String(form[k]).trim() !== '') clean[k] = String(form[k]).trim(); });
+      Object.keys(form).forEach((k) => { if (k !== 'age' && String(form[k]).trim() !== '') clean[k] = String(form[k]).trim(); });
+      const typedAge = dobAge == null && /^\d{1,3}$/.test(String(form.age).trim()) ? String(form.age).trim() : '';
+      if (typedAge) clean.age = typedAge;
       if (id && !clean.name_en) clean.name_en = ''; // the English name may be removed
-      if (id) await Patients.update(id, { ...clean, telephone: clean.phone }); else await Patients.create(clean);
+      if (id) await Patients.update(id, { ...clean, telephone: clean.phone, age: typedAge }); else await Patients.create(clean);
       notify(t('saved'));
       navigation.goBack();
     } catch (e) { setErr(friendlyError(e)); } finally { setBusy(false); }
@@ -198,6 +219,8 @@ export function PatientFormScreen({ route, navigation }) {
         <Field label={t('whatsapp')} value={form.whatsapp} onChangeText={set('whatsapp')} keyboardType="phone-pad" />
         <Field label={t('email')} value={form.email} onChangeText={set('email')} keyboardType="email-address" />
         <Field label={t('dob')} value={form.dob} onChangeText={set('dob')} />
+        <Field label={t('patient.age')} value={dobAge != null ? String(dobAge) : String(form.age)} onChangeText={(v) => setF({ ...form, age: v.replace(/\D+/g, '').slice(0, 3) })} keyboardType="number-pad" editable={dobAge == null} />
+        <P muted style={{ marginTop: -8, marginBottom: 12, marginStart: 4, fontSize: 12 }}>{dobAge != null ? t('patient.ageFromDob') : t('patient.ageTyped')}</P>
         <Text style={{ fontSize: 13, fontWeight: '600', color: C.muted, marginBottom: 6 }}>{t('gender')}</Text>
         <Row>{['Male', 'Female'].map((g) => <Chip key={g} label={t(g.toLowerCase())} active={form.gender === g} onPress={() => setF({ ...form, gender: g })} />)}</Row>
       </Card>

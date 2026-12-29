@@ -8,6 +8,7 @@ import { View, Image } from 'react-native';
 import { I18nProvider, useI18n } from './src/i18n';
 import { AuthProvider } from './src/auth/AuthContext';
 import { NotificationsProvider } from './src/hooks';
+import { BranchProvider } from './src/branch';
 import Navigation from './src/navigation';
 import { theme } from './src/theme';
 import { ThemeProvider, ThemeBoundary, useThemeMode } from './src/themeContext';
@@ -49,11 +50,13 @@ export default function App() {
         <Themed>
           <I18nProvider>
             <AuthProvider>
-              <NotificationsProvider>
-                <ThemeBoundary>
-                  <DirectionRoot><Navigation /></DirectionRoot>
-                </ThemeBoundary>
-              </NotificationsProvider>
+              <BranchProvider>
+                <NotificationsProvider>
+                  <ThemeBoundary>
+                    <DirectionRoot><Navigation /></DirectionRoot>
+                  </ThemeBoundary>
+                </NotificationsProvider>
+              </BranchProvider>
             </AuthProvider>
           </I18nProvider>
         </Themed>

@@ -55,9 +55,10 @@ export function AuthProvider({ children }) {
       can: (cap) => canRole(state.roles, cap),
       login,
       logout,
+      signOutLocal,
       refresh: loadMe,
     }),
-    [state, login, logout, loadMe]
+    [state, login, logout, signOutLocal, loadMe]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

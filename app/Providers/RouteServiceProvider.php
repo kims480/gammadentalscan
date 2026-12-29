@@ -52,6 +52,15 @@ class RouteServiceProvider extends ServiceProvider
             return Limit::perMinute(5)->by('pwreset|' . $request->ip());
         });
 
+        // password guesses: per address and per account
+        RateLimiter::for('account-deletion', function (Request $request) {
+            $who = $request->user()?->id ?: strtolower(trim((string) $request->input('email')));
+            return [
+                Limit::perMinute(5)->by('accdel|ip|' . $request->ip()),
+                Limit::perHour(10)->by('accdel|who|' . $who),
+            ];
+        });
+
         RateLimiter::for('api', function (Request $request) {
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });

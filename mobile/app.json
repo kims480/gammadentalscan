@@ -2,16 +2,11 @@
   "expo": {
     "name": "Gamma Dental Scan",
     "slug": "gamma-dental-scan",
-    "version": "1.2.1",
+    "version": "1.4.0",
     "orientation": "portrait",
     "scheme": "gammadentalscan",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#08300c"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -22,7 +17,7 @@
         "NSCameraUsageDescription": "Take photos of patients' IDs and documents to attach to their file.",
         "NSPhotoLibraryUsageDescription": "Choose images to attach to a patient's file."
       },
-      "buildNumber": "2"
+      "buildNumber": "4"
     },
     "android": {
       "package": "com.dandywaves.gammadentalscan",
@@ -31,13 +26,22 @@
         "backgroundColor": "#0f5f13"
       },
       "permissions": [
-        "CAMERA",
-        "READ_EXTERNAL_STORAGE"
+        "CAMERA"
       ],
-      "versionCode": 4
+      "versionCode": 8,
+      "blockedPermissions": [
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
+        "android.permission.READ_MEDIA_VISUAL_USER_SELECTED",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
+      "allowBackup": false
     },
     "web": {
-      "bundler": "webpack",
+      "bundler": "metro",
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
@@ -45,9 +49,20 @@
         "expo-image-picker",
         {
           "photosPermission": "Choose images to attach to a patient's file.",
-          "cameraPermission": "Take photos of patients' documents."
+          "cameraPermission": "Take photos of patients' documents.",
+          "microphonePermission": false
+        }
+      ],
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "backgroundColor": "#08300c",
+          "imageWidth": 280
         }
       ]
-    ]
+    ],
+    "newArchEnabled": true
   }
 }

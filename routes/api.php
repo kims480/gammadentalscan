@@ -76,6 +76,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/profile', 'Api\\ProfileController@show')->name('profile.show');
     Route::put('/profile', 'Api\\ProfileController@update')->name('profile.update');
     Route::put('/profile/password', 'Api\\ProfileController@password')->name('profile.password');
+    // POST, not DELETE: some hosts drop the body of a DELETE and the password travels in it
+    Route::post('/profile/delete', 'Api\\ProfileController@destroy')->middleware('throttle:account-deletion')->name('profile.delete');
     Route::post('/notifications/mark-all-read', 'Api\\NotificationsController@markAllRead');
     Route::post('/notifications/bulk', 'Api\\NotificationsController@bulk');
     Route::post('/notifications/delete-read', 'Api\\NotificationsController@deleteRead');
@@ -156,6 +158,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/integrations', 'Api\IntegrationsController@show');
     Route::put('/integrations/{group}', 'Api\IntegrationsController@update');
     Route::post('/integrations/{group}/test', 'Api\IntegrationsController@test');
+    Route::get('/admin/deleted-users', 'Api\DeletedUsersController@index');
+    Route::post('/admin/deleted-users/{id}/restore', 'Api\DeletedUsersController@restore')->whereNumber('id');
     Route::get('/admin/roles', 'Api\RolesController@index');
     Route::put('/admin/roles/{role}/members', 'Api\RolesController@member');
 
