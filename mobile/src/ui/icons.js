@@ -1,4 +1,5 @@
 import React from 'react';
+import { useI18n } from '../i18n';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
 // The screens were written with Ionicons names; Material Design uses Material Design Icons.
@@ -22,7 +23,12 @@ const MAP = {
 
 export const iconName = (n) => MAP[n] || n;
 
+// Icon fonts never mirror themselves, so arrows that mean "forward" are flipped for Arabic.
+const DIRECTIONAL = new Set(['chevron-right', 'send']);
+
 export function Ionicons({ name, size = 24, color, style }) {
-  return <MaterialCommunityIcons name={iconName(name)} size={size} color={color} style={style} />;
+  const { isRTL } = useI18n();
+  const icon = iconName(name);
+  return <MaterialCommunityIcons name={icon} size={size} color={color} style={isRTL && DIRECTIONAL.has(icon) ? [style, { transform: [{ scaleX: -1 }] }] : style} />;
 }
 export { MaterialCommunityIcons };
