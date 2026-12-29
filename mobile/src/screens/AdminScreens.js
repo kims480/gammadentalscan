@@ -5,6 +5,7 @@ import { Screen, Card, H, P, Row, Chip, SearchBox, Loading, ErrorState, Empty, A
 import { useI18n } from '../i18n';
 import { useLoad } from '../hooks';
 import { Users, api } from '../api/client';
+import { realEmail } from '../people';
 
 export function UserListScreen() {
   const { t } = useI18n();
@@ -33,7 +34,7 @@ export function UserListScreen() {
               <Avatar name={u.name} color="#3949ab" />
               <View style={{ marginStart: 12, flex: 1 }}>
                 <Text style={{ fontWeight: '800', color: C.text }} numberOfLines={1}>{u.name}</Text>
-                <P muted numberOfLines={1} style={{ fontSize: 13 }}>{u.email}</P>
+                <P muted numberOfLines={1} style={{ fontSize: 13 }}>{realEmail(u.email)}</P>
                 <Row style={{ flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
                   {(u.roles || []).map((r) => <View key={r.name} style={{ backgroundColor: C.soft, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 2 }}><Text style={{ fontSize: 11, color: C.dark, fontWeight: '700' }}>{t('role.' + r.name)}</Text></View>)}
                 </Row>

@@ -7,6 +7,7 @@ import { useLoad } from '../hooks';
 import { useAuth } from '../auth/AuthContext';
 import { friendlyError } from '../api/friendlyError';
 import { Loyalty } from '../api/client';
+import { localDate } from '../dates';
 
 const TIER = { Bronze: '#a1673a', Silver: '#78909c', Gold: '#e0a100', Platinum: '#00838f' };
 const RULES = ['doctor_request', 'patient_request', 'doctor_rating', 'patient_rating'];
@@ -16,7 +17,7 @@ function Sheet({ visible, onClose, title, children }) {
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} transparent>
       <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }}>
-        <View style={{ backgroundColor: C.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '92%', padding: 16 }}>
+        <View style={{ backgroundColor: C.sheet, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '92%', padding: 16 }}>
           <Row style={{ justifyContent: 'space-between', marginBottom: 8 }}>
             <Text style={{ fontSize: 18, fontWeight: '800', color: C.dark, flex: 1 }}>{title}</Text>
             <Button kind="ghost" title={t('close')} onPress={onClose} />
@@ -72,7 +73,7 @@ function MyRewards() {
         {(data.history || []).length === 0 ? <P muted>{t('loyalty.noHistory')}</P> : null}
         {(data.history || []).map((h, i) => (
           <Row key={i} style={{ justifyContent: 'space-between', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: C.line }}>
-            <View style={{ flex: 1 }}><Text style={{ color: C.text }} numberOfLines={2}>{h.reason}</Text><P muted style={{ fontSize: 12 }}>{String(h.created_at || '').slice(0, 10)}</P></View>
+            <View style={{ flex: 1 }}><Text style={{ color: C.text }} numberOfLines={2}>{h.reason}</Text><P muted style={{ fontSize: 12 }}>{localDate(h.created_at)}</P></View>
             <Text style={{ fontWeight: '800', color: h.amount > 0 ? '#2e7d32' : C.danger }}>{h.amount > 0 ? '+' : ''}{h.amount}</Text>
           </Row>
         ))}

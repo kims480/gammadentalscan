@@ -12,3 +12,5 @@ export const matchesPerson = (p, q) => {
   const s = clean(q).toLowerCase();
   return !s || [p.name_ar, p.name_en, p.name, p.code, p.telephone || p.phone, p.email].map(clean).join(' ').toLowerCase().includes(s);
 };
+/** Doctors without a login have a made-up address that nobody can write to. */
+export const realEmail = (v) => { const e = clean(v); return /@no-login\.invalid$/i.test(e) ? '' : e; };

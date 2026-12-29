@@ -8,10 +8,10 @@ import { useLoad, useUnread } from '../hooks';
 import { Notifications, Profile, Doctors } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
 import { moreItemsFor } from '../permissions';
-import { useThemeMode } from '../themeContext';
+import { ThemeChips } from '../ui/ThemeChips';
+import { localDateTime } from '../dates';
+import { realEmail } from '../people';
 import { ORIGIN } from '../config';
-
-const when = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
 
 export function NotificationsScreen({ navigation }) {
   const { t } = useI18n();
@@ -46,7 +46,7 @@ export function NotificationsScreen({ navigation }) {
               <View style={{ marginStart: 12, flex: 1 }}>
                 <Text style={{ fontWeight: n.read ? '600' : '800', color: C.text }}>{n.title}</Text>
                 {n.body ? <P muted style={{ fontSize: 13 }}>{n.body}</P> : null}
-                <P muted style={{ fontSize: 11, marginTop: 4 }}>{when(n.created_at)}</P>
+                <P muted style={{ fontSize: 11, marginTop: 4 }}>{localDateTime(n.created_at)}</P>
               </View>
             </Row>
           </Card>
@@ -118,7 +118,6 @@ function DeleteAccountCard() {
 export function ProfileScreen() {
   const { t, lang, setLang } = useI18n();
   const { user, role, roles, logout, refresh: refreshMe } = useAuth();
-  const { dark, setMode } = useThemeMode();
   const { data, loading, error, reload } = useLoad(() => Profile.get(), []);
   const [f, setF] = useState(null);
   const [pw, setPw] = useState({ current_password: '', password: '', password_confirmation: '' });
@@ -146,7 +145,7 @@ export function ProfileScreen() {
           <Avatar name={p.name} size={60} />
           <View style={{ marginStart: 14, flex: 1 }}>
             <Text style={{ fontSize: 19, fontWeight: '800', color: C.dark }}>{p.name}</Text>
-            <P muted>{p.email}</P>
+            {realEmail(p.email) ? <P muted>{realEmail(p.email)}</P> : null}
             <P muted style={{ fontSize: 12 }}>{t('roleLabel')}: {roles.map((r) => t('role.' + r)).join(', ') || t('role.' + role)}</P>
           </View>
         </Row>
@@ -175,7 +174,7 @@ export function ProfileScreen() {
         <P muted style={{ marginVertical: 8 }}>{t('language')}</P>
         <Row><Chip label={t('english')} active={lang === 'en'} onPress={() => setLang('en')} /><Chip label={t('arabic')} active={lang === 'ar'} onPress={() => setLang('ar')} /></Row>
         <P muted style={{ marginVertical: 8 }}>{t('theme.label')}</P>
-        <Row><Chip label={t('theme.light')} active={!dark} onPress={() => setMode('light')} /><Chip label={t('theme.dark')} active={dark} onPress={() => setMode('dark')} /></Row>
+        <ThemeChips />
       </Card>
       <Button kind="danger" icon="log-out" title={t('logout')} onPress={logout} />
       <DeleteAccountCard />
@@ -187,7 +186,6 @@ export function MoreScreen({ navigation }) {
   const { t, lang, setLang } = useI18n();
   const { roles, user, role, logout } = useAuth();
   const items = moreItemsFor(roles);
-  const { dark, setMode } = useThemeMode();
   return (
     <Screen>
       <Card>
@@ -209,10 +207,8 @@ export function MoreScreen({ navigation }) {
         </Card>
       ))}
       <Card>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Text style={{ color: C.text, fontWeight: '600' }}>{t('theme.label')}</Text>
-          <Row><Chip label={t('theme.light')} active={!dark} onPress={() => setMode('light')} /><Chip label={t('theme.dark')} active={dark} onPress={() => setMode('dark')} /></Row>
-        </Row>
+        <Text style={{ color: C.text, fontWeight: '600', marginBottom: 8 }}>{t('theme.label')}</Text>
+        <ThemeChips />
       </Card>
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>

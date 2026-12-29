@@ -11,7 +11,7 @@ Every screen, button and tab is driven by the signed-in user's roles - see `src/
 | Requests: view | all | all | all | - | - | own only | - |
 | Requests: create (payment method, scan branch) | yes | yes | yes | - | - | yes | - |
 | Requests: change status | yes | yes | yes | - | - | cancel own (dispatched/accepted) | - |
-| Requests: notes (public) | yes | yes | yes | - | - | yes | - |
+| Requests: doctor's notes always at the top, add a public note | yes | yes | yes | - | - | yes | - |
 | Requests: internal notes, edit payment method | yes | yes | yes | - | - | - | - |
 | Requests: rate a Done / Delivered request | - | - | - | - | - | own | - |
 | Requests: share / print details (plain-text Share sheet) | yes | yes | yes | - | - | own | - |
@@ -24,10 +24,12 @@ Every screen, button and tab is driven by the signed-in user's roles - see `src/
 | Scan room (call / start / complete / no show / back to queue / rescan / transfer) | yes (More) | yes (More) | yes (More) | - | yes (tab) | - | - |
 | Branch switcher (one branch or All branches) | yes | yes | main branch only | - | - | - | - |
 | Branch label (locked to own branch) | - | - | other branches | yes | yes | - | - |
+| Service packages (Services > Service packages) | yes | yes | yes | - | - | - | - |
 | Patient queue, billing, insurance, offers, services | see the web menu | | | | | | |
 | Users & roles list | yes | yes | - | - | - | - | - |
 | Messages, results storage (opens web) | yes | yes | yes | - | - | - | - |
-| Notifications, profile, language, theme | yes | yes | yes | yes | yes | yes | yes |
+| Home charts that filter each other (tap a day, status, doctor or purpose) | yes | yes | yes | - | - | own cases | - |
+| Notifications, profile, language, theme (light, dark, liquid glass) | yes | yes | yes | yes | yes | yes | yes |
 
 Radiologist tabs: Home, Scan room, Notifications, Profile (nothing else). Branch headers: owners and the main-branch admin choose
 a branch (sent as the `X-Branch` header, same as the web dashboard); other staff are locked to their branch by the server.

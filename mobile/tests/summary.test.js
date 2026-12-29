@@ -2,9 +2,10 @@
 const fs = require('fs');
 const path = require('path');
 const read = (f) => fs.readFileSync(path.join(__dirname, '../src', f), 'utf8');
+const dates = read('dates.js').replace(/^export /gm, '');
 const cfg = read('requestConfig.js').replace(/^export /gm, '');
 const sum = read('requestSummary.js').replace(/^import .*$/gm, '').replace(/^export /gm, '');
-const M = new Function(cfg + '\n' + sum + '\nreturn { buildSummary, servicesOf };')();
+const M = new Function(dates + '\n' + cfg + '\n' + sum + '\nreturn { buildSummary, servicesOf };')();
 let fail = 0;
 const check = (ok, name) => { if (!ok) { fail++; console.log('FAIL', name); } };
 const T = { appName: 'Gamma', status: 'Status', created: 'Created', 'branch.scan': 'Scan branch', patient: 'Patient', doctor: 'Doctor', 'req.payment': 'Payment', purposes: 'Purpose',

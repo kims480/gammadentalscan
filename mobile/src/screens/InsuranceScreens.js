@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useLoad } from '../hooks';
 import { Insurance } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
+import { localToday } from '../dates';
 
 // ---- helpers ----------------------------------------------------------------------------------
 const num = (v) => {
@@ -15,7 +16,7 @@ const num = (v) => {
 };
 const money = (v, cur) => num(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 }) + (cur ? ' ' + cur : '');
 const optNum = (v) => (v === '' || v == null ? null : num(v));
-const today = () => new Date().toISOString().slice(0, 10);
+const today = localToday;
 /** t() takes no parameters, so `{n}` placeholders are filled in here. */
 const tf = (t, key, vars) => t(key).replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? vars[k] : ''));
 

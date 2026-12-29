@@ -10,14 +10,14 @@ import { AuthProvider } from './src/auth/AuthContext';
 import { NotificationsProvider } from './src/hooks';
 import { BranchProvider } from './src/branch';
 import Navigation from './src/navigation';
-import { theme } from './src/theme';
+import { theme, colors } from './src/theme';
 import { ThemeProvider, ThemeBoundary, useThemeMode } from './src/themeContext';
 import { iconName } from './src/ui/icons';
 
 // Paper icons are Material Design Icons; accept the app's legacy icon names too.
 const settings = { icon: (props) => <MaterialCommunityIcons {...props} name={iconName(props.name)} /> };
 
-const TOOTH = { light: require('./assets/theme/tooth-light.webp'), dark: require('./assets/theme/tooth-dark.webp') };
+const TOOTH = { light: require('./assets/theme/tooth-light.webp'), glass: require('./assets/theme/tooth-light.webp'), dark: require('./assets/theme/tooth-dark.webp') };
 
 // Explicit layout direction for the whole app (follows the in-app language only).
 // The tooth sits fixed in the end corner of every screen, like the web dashboard's background artwork.
@@ -25,7 +25,7 @@ function DirectionRoot({ children }) {
   const { isRTL } = useI18n();
   const { mode } = useThemeMode();
   return (
-    <View style={{ flex: 1, direction: isRTL ? 'rtl' : 'ltr' }}>
+    <View style={{ flex: 1, backgroundColor: colors.background, direction: isRTL ? 'rtl' : 'ltr' }}>
       {children}
       {/* Image ignores pointerEvents on Android, so the wrapper is what lets taps reach the buttons underneath. */}
       <View pointerEvents="none" style={{ position: 'absolute', bottom: 70, end: -18 }}>

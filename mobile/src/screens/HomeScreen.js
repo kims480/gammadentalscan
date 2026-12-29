@@ -1,13 +1,14 @@
 import React from 'react';
 import { View, Text } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Screen, Card, H, P, Stat, Loading, ErrorState, Row, StatusChip, Button, C, Avatar, Fab, IconBadge, Ionicons } from '../ui';
+import { Screen, Card, H, P, Stat, Loading, ErrorState, Row, Button, C, Avatar, Fab, IconBadge } from '../ui';
 import { useI18n } from '../i18n';
 import { useAuth } from '../auth/AuthContext';
 import { useLoad } from '../hooks';
 import { Dashboard } from '../api/client';
 import { STATUS } from '../permissions';
 import { colors } from '../theme';
+import DashboardCharts, { RequestRow, PatientRow } from './DashboardCharts';
 
 const STATUS_ORDER = ['Dispatched', 'Accepted', 'Processing', 'Done', 'Delivered', 'Rejected', 'Canceled'];
 const STATUS_ID = { Dispatched: 1, Accepted: 2, Processing: 3, Done: 4, Delivered: 5, Rejected: 9, Canceled: 10 };
@@ -44,6 +45,56 @@ export default function HomeScreen({ navigation }) {
   const counts = d.counts || {};
   const canCreate = can('requests.create');
 
+  const tiles = (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+      <Stat icon="people" label={t('statPatients')} value={counts.patients ?? 0} />
+      {view === 'admin' && <Stat icon="medkit" label={t('statDoctors')} value={counts.doctors ?? 0} color="#00897b" />}
+      <Stat icon="document-text" label={t('statRequests')} value={req.total ?? 0} color="#1e88e5" />
+      <Stat icon="hourglass" label={t('statAwaiting')} value={req.awaiting_action ?? 0} color="#fb8c00" />
+      <Stat icon="calendar" label={t('statMonth')} value={(req.this_month && req.this_month.current) ?? 0} color="#43a047" />
+      <Stat icon="cube" label={t('statDelivered')} value={req.delivered ?? 0} color="#1b5e20" />
+      {view === 'admin' && can('users.view') && <Stat icon="people-circle" label={t('statUsers')} value={counts.users ?? 0} color="#3949ab" />}
+    </View>
+  );
+  // only for a server that does not send the facts behind the charts yet
+  const byStatus = d.status_counts ? (
+      <Card>
+        <H>{t('byStatus')}</H>
+        <View style={{ marginTop: 14, gap: 12 }}>
+          {STATUS_ORDER.map((k) => {
+            const n = d.status_counts[k] || 0;
+            const max = Math.max(1, ...Object.values(d.status_counts));
+            const meta = STATUS[STATUS_ID[k]];
+            return (
+              <Row key={k}>
+                <Text style={{ width: 92, color: C.muted, fontSize: 13 }}>{t('status.' + meta.key)}</Text>
+                <View style={{ flex: 1, height: 12, backgroundColor: colors.surfaceVariant, borderRadius: 6, overflow: 'hidden' }}>
+                  <View style={{ width: `${Math.max(n ? 6 : 0, (n / max) * 100)}%`, height: 12, borderRadius: 6, backgroundColor: meta.color }} />
+                </View>
+                <Text style={{ width: 32, textAlign: 'right', fontWeight: '800', color: C.text }}>{n}</Text>
+              </Row>
+            );
+          })}
+        </View>
+      </Card>
+    ) : null;
+  const recent = (
+    <View style={{ gap: 12 }}>
+      {!!(d.recent_requests || []).length && (
+        <View style={{ gap: 10 }}>
+          <H style={{ marginTop: 4 }}>{t('recentRequests')}</H>
+          {d.recent_requests.slice(0, 5).map((r) => <RequestRow key={r.id} r={r} admin={view === 'admin'} navigation={navigation} />)}
+        </View>
+      )}
+      {!!(d.recent_patients || []).length && can('patients.view') && (
+        <View style={{ gap: 10 }}>
+          <H style={{ marginTop: 4 }}>{t('recentPatients')}</H>
+          {d.recent_patients.slice(0, 4).map((p) => <PatientRow key={p.id} id={p.id} name={p.name} navigation={navigation} />)}
+        </View>
+      )}
+    </View>
+  );
+
   return (
     <View style={{ flex: 1 }}>
       <Screen onRefresh={refresh} refreshing={refreshing} bottom={canCreate ? 100 : 24}>
@@ -71,66 +122,9 @@ export default function HomeScreen({ navigation }) {
                 <Button style={{ flex: 1 }} kind="tonal" icon="add-circle" title={t('addPatient')} onPress={() => navigation.navigate('PatientForm')} />
               </Row>
             )}
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-              <Stat icon="people" label={t('statPatients')} value={counts.patients ?? 0} />
-              {view === 'admin' && <Stat icon="medkit" label={t('statDoctors')} value={counts.doctors ?? 0} color="#00897b" />}
-              <Stat icon="document-text" label={t('statRequests')} value={req.total ?? 0} color="#1e88e5" />
-              <Stat icon="hourglass" label={t('statAwaiting')} value={req.awaiting_action ?? 0} color="#fb8c00" />
-              <Stat icon="calendar" label={t('statMonth')} value={(req.this_month && req.this_month.current) ?? 0} color="#43a047" />
-              <Stat icon="cube" label={t('statDelivered')} value={req.delivered ?? 0} color="#1b5e20" />
-              {view === 'admin' && can('users.view') && <Stat icon="people-circle" label={t('statUsers')} value={counts.users ?? 0} color="#3949ab" />}
-            </View>
-
-            {d.status_counts && (
-              <Card>
-                <H>{t('byStatus')}</H>
-                <View style={{ marginTop: 14, gap: 12 }}>
-                  {STATUS_ORDER.map((k) => {
-                    const n = d.status_counts[k] || 0;
-                    const max = Math.max(1, ...Object.values(d.status_counts));
-                    const meta = STATUS[STATUS_ID[k]];
-                    return (
-                      <Row key={k}>
-                        <Text style={{ width: 92, color: C.muted, fontSize: 13 }}>{t('status.' + meta.key)}</Text>
-                        <View style={{ flex: 1, height: 12, backgroundColor: colors.surfaceVariant, borderRadius: 6, overflow: 'hidden' }}>
-                          <View style={{ width: `${Math.max(n ? 6 : 0, (n / max) * 100)}%`, height: 12, borderRadius: 6, backgroundColor: meta.color }} />
-                        </View>
-                        <Text style={{ width: 32, textAlign: 'right', fontWeight: '800', color: C.text }}>{n}</Text>
-                      </Row>
-                    );
-                  })}
-                </View>
-              </Card>
-            )}
-
-            {!!(d.recent_requests || []).length && (
-              <View style={{ gap: 10 }}>
-                <H style={{ marginTop: 4 }}>{t('recentRequests')}</H>
-                {d.recent_requests.slice(0, 5).map((r) => (
-                  <Card key={r.id} onPress={() => navigation.navigate('RequestDetail', { id: r.id })}>
-                    <Row style={{ justifyContent: 'space-between' }}>
-                      <Text style={{ color: C.primary, fontWeight: '800', fontSize: 15 }}>{r.rq_num}</Text>
-                      <StatusChip id={STATUS_ID[r.status] || 1} />
-                    </Row>
-                    <Row style={{ marginTop: 8 }}>
-                      <Ionicons name="person-outline" size={16} color={C.muted} />
-                      <P muted numberOfLines={1} style={{ marginStart: 6, flex: 1 }}>{r.patient_name}{view === 'admin' && r.doctor_name ? ' · ' + r.doctor_name : ''}</P>
-                    </Row>
-                  </Card>
-                ))}
-              </View>
-            )}
-
-            {!!(d.recent_patients || []).length && can('patients.view') && (
-              <View style={{ gap: 10 }}>
-                <H style={{ marginTop: 4 }}>{t('recentPatients')}</H>
-                {d.recent_patients.slice(0, 4).map((p) => (
-                  <Card key={p.id} onPress={() => navigation.navigate('PatientProfile', { id: p.id })}>
-                    <Row><Avatar name={p.name} size={40} /><Text style={{ marginStart: 12, fontWeight: '700', color: C.text, flex: 1 }} numberOfLines={1}>{p.name}</Text><Ionicons name="chevron-forward" size={22} color={C.muted} /></Row>
-                  </Card>
-                ))}
-              </View>
-            )}
+            {d.facts && d.facts.rows ? (
+              <DashboardCharts facts={d.facts} admin={view === 'admin'} tiles={tiles} navigation={navigation} canPatients={can('patients.view')}>{recent}</DashboardCharts>
+            ) : <>{tiles}{byStatus}{recent}</>}
           </>
         )}
       </Screen>

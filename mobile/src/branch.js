@@ -83,7 +83,7 @@ export function BranchButton() {
   const full = cur ? ((lang === 'ar' && cur.name_ar) || cur.name) : t('branch.all');
   const short = cur ? (cur.code || full) : t('branch.allShort');
   const pill = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#ffffff26', borderRadius: 100, paddingHorizontal: 10, paddingVertical: 6, maxWidth: 110 }}>
+    <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: colors.barPill, borderRadius: 100, paddingHorizontal: 10, paddingVertical: 6, maxWidth: 110 }}>
       <Ionicons name="source-branch" size={16} color={colors.onBar} />
       <Text numberOfLines={1} style={{ color: colors.onBar, fontWeight: '800', fontSize: 12, marginStart: 4 }}>{short}</Text>
       {b.canSwitch ? <Ionicons name="menu-down" size={16} color={colors.onBar} /> : null}
@@ -95,7 +95,7 @@ export function BranchButton() {
       <TouchableRipple onPress={() => setOpen(true)} borderless style={{ borderRadius: 100 }} accessibilityRole="button" accessibilityLabel={`${t('branch.title')}: ${full}`}>{pill}</TouchableRipple>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }}>
-          <View style={{ backgroundColor: C.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, maxHeight: '80%' }}>
+          <View style={{ backgroundColor: C.sheet, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 16, maxHeight: '80%' }}>
             <Text style={{ fontSize: 18, fontWeight: '800', color: C.dark, marginBottom: 8 }}>{t('branch.title')}</Text>
             <ScrollView>
               {[{ id: '', name: t('branch.all') }, ...b.active].map((x) => {

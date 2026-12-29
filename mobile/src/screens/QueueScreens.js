@@ -8,11 +8,12 @@ import { useLoad } from '../hooks';
 import { friendlyError } from '../api/friendlyError';
 import { Queue } from '../api/client';
 import { matchesPerson, patientName } from '../people';
+import { localToday } from '../dates';
 
 const STATUSES = ['waiting', 'called', 'serving', 'done', 'no_show', 'cancelled'];
 const COLOR = { waiting: '#1e88e5', called: '#fb8c00', serving: '#00897b', done: '#43a047', no_show: '#757575', cancelled: '#e53935' };
 const hhmm = (s) => (s ? String(s).replace('T', ' ').slice(11, 16) : '');
-const todayStr = () => new Date().toISOString().slice(0, 10);
+const todayStr = localToday;
 
 function StatusPill({ status }) {
   const { t } = useI18n();
@@ -30,7 +31,7 @@ function Sheet({ visible, onClose, title, children }) {
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose} transparent>
       <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' }}>
-        <View style={{ backgroundColor: C.bg, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '92%', padding: 16 }}>
+        <View style={{ backgroundColor: C.sheet, borderTopLeftRadius: 24, borderTopRightRadius: 24, maxHeight: '92%', padding: 16 }}>
           <Row style={{ justifyContent: 'space-between', marginBottom: 8 }}>
             <Text style={{ fontSize: 18, fontWeight: '800', color: C.dark, flex: 1 }}>{title}</Text>
             <Button kind="ghost" title={t('close')} onPress={onClose} />

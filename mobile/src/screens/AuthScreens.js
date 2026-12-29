@@ -3,7 +3,7 @@ import { View, Text, ScrollView, Animated, Easing, Platform, StyleSheet } from '
 import { LinearGradient } from 'expo-linear-gradient';
 import { Button as PButton } from 'react-native-paper';
 import { colors } from '../theme';
-import { Button, Field, C, notify, FadeIn, SafeAreaView, Ionicons, AnimatedLogo } from '../ui';
+import { Button, Field, C, notify, FadeIn, SafeAreaView, Ionicons, AnimatedLogo, Page } from '../ui';
 import { useThemeMode } from '../themeContext';
 import { getItem, setItem } from '../storage';
 import { useI18n } from '../i18n';
@@ -55,16 +55,16 @@ function HeroMotion() {
 
 function Shell({ children, title, subtitle }) {
   const { t, lang, setLang } = useI18n();
-  const { dark, toggle } = useThemeMode();
+  const { dark, next, toggle } = useThemeMode();
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <Page><View style={{ flex: 1, backgroundColor: C.bg }}>
       <LinearGradient colors={colors.hero} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ paddingBottom: 64, overflow: 'hidden' }}>
         <HeroMotion />
         <SafeAreaView edges={['top']}>
           <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8, paddingHorizontal: 16, paddingTop: 8 }}>
-            <PButton mode="contained-tonal" compact onPress={toggle} icon={dark ? 'white-balance-sunny' : 'weather-night'} buttonColor="#ffffff26" textColor="#fff"
-              accessibilityLabel={dark ? t('theme.light') : t('theme.dark')}>
-              {dark ? t('theme.light') : t('theme.dark')}
+            <PButton mode="contained-tonal" compact onPress={toggle} icon={{ light: 'white-balance-sunny', dark: 'weather-night', glass: 'blur' }[next]} buttonColor="#ffffff26" textColor="#fff"
+              accessibilityLabel={t('theme.' + next)}>
+              {t('theme.' + next)}
             </PButton>
             <PButton mode="contained-tonal" compact onPress={() => setLang(lang === 'ar' ? 'en' : 'ar')} icon="translate" buttonColor="#ffffff26" textColor="#fff">
               {lang === 'ar' ? t('english') : t('arabic')}
@@ -77,7 +77,7 @@ function Shell({ children, title, subtitle }) {
       </LinearGradient>
       <ScrollView keyboardShouldPersistTaps="handled" style={{ marginTop: -44 }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }}>
         <FadeIn delay={120} distance={28}>
-          <View style={{ backgroundColor: colors.card, borderRadius: 28, padding: 22, borderWidth: dark ? 1 : 0, borderColor: colors.outlineVariant, shadowColor: '#000', shadowOpacity: dark ? 0.5 : 0.16, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 6 }}>
+          <View style={{ backgroundColor: colors.solid, borderRadius: 28, padding: 22, borderWidth: dark ? 1 : 0, borderColor: colors.outlineVariant, shadowColor: '#000', shadowOpacity: dark ? 0.5 : 0.16, shadowRadius: 20, shadowOffset: { width: 0, height: 8 }, elevation: 6 }}>
             <Text style={{ fontSize: 26, fontWeight: '800', color: C.dark }}>{title}</Text>
             {subtitle ? <Text style={{ color: C.muted, marginTop: 4, marginBottom: 16, fontSize: 15 }}>{subtitle}</Text> : <View style={{ height: 14 }} />}
             {children}
@@ -85,7 +85,7 @@ function Shell({ children, title, subtitle }) {
           <Text style={{ textAlign: 'center', color: C.muted, marginTop: 18, fontSize: 12 }}>{t('tagline')}</Text>
         </FadeIn>
       </ScrollView>
-    </View>
+    </View></Page>
   );
 }
 

@@ -58,7 +58,10 @@ export const Auth = {
   me: () => api.get('/user').then((r) => r.data),
   logout: () => api.post('/logout').catch(() => null),
 };
-export const Dashboard = { get: () => api.get('/dashboard').then((r) => r.data) };
+export const Dashboard = {
+  get: () => api.get('/dashboard').then((r) => r.data),
+  requests: (ids) => api.get('/dashboard/requests', { params: { ids: ids.join(',') } }).then((r) => r.data.requests || []), // the rows behind a filtered dashboard
+};
 export const Requests = {
   list: () => api.get('/scanrequests').then((r) => r.data.requests || []),
   get: (id) => api.get('/scanrequest/' + id).then((r) => r.data),
@@ -174,6 +177,9 @@ export const Content = {
   saveService: (id, body) => (id ? api.put('/content/services/' + id, body) : api.post('/content/services', body)).then(d),
   deleteService: (id) => api.delete('/content/services/' + id).then(d),
   savePrices: (body) => api.put('/content/service-prices', body).then(d),
+  packages: () => api.get('/content/packages').then(d),
+  savePackage: (id, body) => (id ? api.put('/content/packages/' + id, body) : api.post('/content/packages', body)).then(d),
+  deletePackage: (id) => api.delete('/content/packages/' + id).then(d),
   offers: () => api.get('/content/offers').then(d),
   saveOffer: (id, body) => (id ? api.put('/content/offers/' + id, body) : api.post('/content/offers', body)).then(d),
   deleteOffer: (id) => api.delete('/content/offers/' + id).then(d),
