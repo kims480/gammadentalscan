@@ -20,7 +20,7 @@ const settings = { icon: (props) => <MaterialCommunityIcons {...props} name={ico
 const TOOTH = { light: require('./assets/theme/tooth-light.webp'), dark: require('./assets/theme/tooth-dark.webp') };
 
 // Explicit layout direction for the whole app (follows the in-app language only).
-// The tooth sits fixed in the corner of every screen, like the web dashboard's background artwork.
+// The tooth sits fixed in the end corner of every screen, like the web dashboard's background artwork.
 function DirectionRoot({ children }) {
   const { isRTL } = useI18n();
   const { mode } = useThemeMode();
@@ -28,7 +28,7 @@ function DirectionRoot({ children }) {
     <View style={{ flex: 1, direction: isRTL ? 'rtl' : 'ltr' }}>
       {children}
       <Image source={TOOTH[mode]} pointerEvents="none" resizeMode="contain"
-        style={{ position: 'absolute', bottom: 70, [isRTL ? 'left' : 'right']: -18, width: 150, height: 190, opacity: mode === 'dark' ? 0.16 : 0.11 }} />
+        style={{ position: 'absolute', bottom: 70, end: -18, width: 150, height: 190, opacity: mode === 'dark' ? 0.16 : 0.11 }} />
     </View>
   );
 }
