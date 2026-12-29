@@ -23,7 +23,12 @@ export default {
         detail: "Details",
         quickActions: "Quick actions",
         close: "Close",
-        skipToContent: "Skip to content"
+        skipToContent: "Skip to content",
+        appearance: "Appearance and settings",
+        theme: "Theme",
+        themeLight: "Light",
+        themeDark: "Dark",
+        themeGlass: "Liquid glass"
     },
     role: {
         SUPER_ADMIN: "Super admin",

@@ -23,7 +23,12 @@ export default {
         detail: "التفاصيل",
         quickActions: "إجراءات سريعة",
         close: "إغلاق",
-        skipToContent: "تخطي إلى المحتوى"
+        skipToContent: "تخطي إلى المحتوى",
+        appearance: "المظهر والإعدادات",
+        theme: "المظهر",
+        themeLight: "فاتح",
+        themeDark: "داكن",
+        themeGlass: "زجاج سائل"
     },
     role: {
         SUPER_ADMIN: "مدير عام",

@@ -29,7 +29,7 @@
       <!-- brand strip -->
       <div class="gds-sb__brand">
         <router-link :to="{ name: 'home' }" aria-label="Gamma Dental Scan" @click.native="onNavigate()">
-          <img class="gds-sb__logo" src="/landing/logo-light.svg" alt="Gamma Dental Scan" height="46" />
+          <img class="gds-sb__logo" :src="logo" alt="Gamma Dental Scan" height="46" />
         </router-link>
         <v-tooltip v-if="!desktop" bottom>
           <template v-slot:activator="{ on, attrs }">
@@ -219,6 +219,7 @@ import { navState, watchViewport } from "./navState";
 import { navBadges } from "./navBadges";
 import { saveMode, initialOpen } from "./sidebarPrefs";
 import { hoverState, cancelClose, scheduleClose, pin } from "@/layouts/sidebarHover";
+import { themeState } from "@/layouts/theme";
 import { buildMenu, resolveActive, mainRole } from "@/layouts/menuConfig";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -243,6 +244,8 @@ export default {
     };
   },
   computed: {
+    // dark lettering on clear glass, white on the solid sidebars
+    logo: () => (themeState.name === "glass" ? "/landing/logo.svg" : "/landing/logo-light.svg"),
     desktop() {
       return navState.desktop;
     },

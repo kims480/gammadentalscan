@@ -113,7 +113,8 @@ import { toggleLocale } from "@/layouts/nav/lang";
 import { onNotice } from "@/services/uploadManager";
 import { quickActions } from "@/layouts/menuConfig";
 import TabPane from "@/layouts/nav/TabPane";
-import { applyTheme } from "@/layouts/theme";
+import { applyTheme, themeState } from "@/layouts/theme";
+import { startLens } from "@/layouts/liquidGlass";
 import { tabsState, startTabs, syncTab, clearTabs } from "@/layouts/nav/tabs";
 
 // One shell for every signed-in layout (admin + doctor): header, sidebar,
@@ -136,6 +137,10 @@ export default {
     tabbed: () => tabsState.enabled && !!tabsState.active,
     openTabs: () => tabsState.list.filter((t) => t.opened),
     activeTab: () => tabsState.active,
+    // the glass edges are drawn for the bar and the sidebar that are on screen now
+    glass() {
+      return themeState.name === "glass" && (navState.desktop ? "desktop" : "small");
+    },
     fabItems() {
       return quickActions(this.roles);
     },
@@ -160,6 +165,7 @@ export default {
     $route(route) {
       syncTab(route);
     },
+    glass: "drawGlass",
   },
   created() {
     applyTheme(this);
@@ -173,13 +179,21 @@ export default {
       t[kind === "resumed" ? "info" : "success"](msg, { position: "bottom-right", duration: 6000 });
     });
   },
+  mounted() {
+    this.drawGlass();
+  },
   beforeDestroy() {
+    if (this.stopLens) this.stopLens();
     if (this.stopNotices) this.stopNotices();
     applyTheme(this, false);
     if (this.stopViewport) this.stopViewport();
     if (!this.$store.getters.isAuth) clearTabs(); // signed out
   },
   methods: {
+    drawGlass() {
+      if (this.stopLens) this.stopLens();
+      this.stopLens = this.glass === "desktop" ? startLens() : null;
+    },
     skipToContent() {
       const el = document.getElementById("page-content");
       if (el) el.focus();
