@@ -75,6 +75,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // ---- Profile + notifications (begin) ----
     Route::get('/profile', 'Api\\ProfileController@show')->name('profile.show');
     Route::put('/profile', 'Api\\ProfileController@update')->name('profile.update');
+    Route::put('/profile/theme', 'Api\\ProfileController@theme')->name('profile.theme');
     Route::put('/profile/password', 'Api\\ProfileController@password')->name('profile.password');
     // POST, not DELETE: some hosts drop the body of a DELETE and the password travels in it
     Route::post('/profile/delete', 'Api\\ProfileController@destroy')->middleware('throttle:account-deletion')->name('profile.delete');

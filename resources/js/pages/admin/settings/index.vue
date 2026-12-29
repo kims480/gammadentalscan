@@ -2,10 +2,12 @@
   <div class="gds-page">
     <gds-page-header
       title="Settings"
-      subtitle="How the dashboard behaves for everyone"
+      subtitle="Your own theme, and how the dashboard behaves for everyone"
       icon="mdi-cog-outline"
       :breadcrumbs="[{ text: 'Home', to: '/' }, { text: 'Administration' }, { text: 'Settings' }]"
     />
+
+    <theme-picker class="mb-3" />
 
     <div v-if="loading" class="gds-card pa-4"><gds-skeleton type="lines" :rows="3" /></div>
     <div v-else-if="loadError" class="gds-card pa-4">
@@ -50,6 +52,7 @@
 
 <script>
 import api from "@/services/ServicesConst";
+import ThemePicker from "@/components/ThemePicker";
 import { setEnabled } from "@/layouts/nav/tabs";
 import { errorText, toast } from "@/pages/admin/content/helpers";
 
@@ -62,6 +65,7 @@ const PROFILE_FIELDS = [
 
 export default {
   name: "AppSettings",
+  components: { ThemePicker },
   data: () => ({ loading: true, loadError: "", pageTabs: false, busy: false, profile: null, savingProfile: false, profileFields: PROFILE_FIELDS }),
   created() {
     this.load();

@@ -83,7 +83,7 @@ class LoginController extends Controller
     public function user(Request $request)
     {
         $roles = $request->user()->roles->pluck('name');
-        return response()->json(["user" => $request->user()->only('id', 'name', 'email', 'active', 'phone', 'whatsapp'), "roles" => $roles, "success" => true], HttpFoundationResponse::HTTP_ACCEPTED);
+        return response()->json(["user" => $request->user()->only('id', 'name', 'email', 'active', 'phone', 'whatsapp', 'theme'), "roles" => $roles, "success" => true], HttpFoundationResponse::HTTP_ACCEPTED);
     }
 
     public function logout(Request $request)

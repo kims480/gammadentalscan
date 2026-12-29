@@ -104,6 +104,16 @@ class ProfileController extends Controller
         return response()->json(['success' => true, 'message' => 'Profile updated', 'profile' => $this->payload($user)]);
     }
 
+    /** My dashboard theme; the names match THEMES in resources/js/layouts/theme.js. */
+    public function theme(Request $request)
+    {
+        $data = $request->validate(['theme' => 'required|in:light,dark,glass']);
+        $user = $request->user();
+        $user->theme = $data['theme'];
+        $user->save();
+        return response()->json(['success' => true, 'theme' => $user->theme]);
+    }
+
     public function password(Request $request)
     {
         $data = $request->validate([

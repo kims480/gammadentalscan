@@ -41,6 +41,8 @@
 
                 <v-alert v-if="loadError" type="error" dense text>{{ loadError }}</v-alert>
 
+                <theme-picker class="mb-4" />
+
                 <v-card elevation="2">
                     <v-tabs v-model="tab" color="green darken-2" grow>
                         <v-tab>Details</v-tab>
@@ -127,9 +129,11 @@
 
 <script>
 import api from "@/services/PlainApi";
+import ThemePicker from "@/components/ThemePicker";
 
 export default {
     name: "ProfilePage",
+    components: { ThemePicker },
     metaInfo: { title: "My Profile" },
     data() {
         return {

@@ -93,6 +93,9 @@ export default {
     }; */
         return apiClient.get("/user");
     },
+    saveTheme(theme) {
+        return apiClient.put("/profile/theme", { theme });
+    },
     async logout() {
         //
         return apiClient.post("/logout");
