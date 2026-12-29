@@ -27,10 +27,6 @@ on:
         description: 'Also build the signed APK'
         type: boolean
         default: true
-      test_apk:
-        description: 'Only build a test APK with a throwaway key'
-        type: boolean
-        default: false
 
 concurrency:
   group: mobile-${{ github.ref }}
@@ -207,43 +203,3 @@ jobs:
             printf 'Mobile app %s\n\nSHA-256: %s\n' "$VERSION" "$SHA" > "$RUNNER_TEMP/notes.md"
             gh release create "$TAG" "$APK" "$AAB" --draft --verify-tag --title "Mobile app $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           fi
-
-  test_apk:
-    name: Test APK (throwaway key)
-    if: github.event_name == 'workflow_dispatch' && inputs.test_apk
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    defaults:
-      run:
-        working-directory: mobile
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: mobile/package-lock.json
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 17
-      - run: npm ci --legacy-peer-deps
-      - run: npx expo prebuild --platform android --no-install
-      - name: Sign with a key made for this run only
-        run: |
-          PASS=$(openssl rand -hex 16); echo "::add-mask::$PASS"
-          keytool -genkeypair -keystore "$RUNNER_TEMP/test.keystore" -storetype PKCS12 -alias test -keyalg RSA -keysize 2048 -validity 365 -storepass "$PASS" -keypass "$PASS" -dname "CN=Test build"
-          GDS_STORE_FILE="$RUNNER_TEMP/test.keystore" GDS_STORE_PASSWORD="$PASS" GDS_KEY_ALIAS=test GDS_KEY_PASSWORD="$PASS" node scripts/configure-android-signing.js
-      - working-directory: mobile/android
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a
-      - run: |
-          cp android/app/build/outputs/apk/release/app-release.apk gamma-dental-scan-TEST.apk
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/aapt" dump badging gamma-dental-scan-TEST.apk | head -3
-          "$BT/apksigner" verify --print-certs gamma-dental-scan-TEST.apk | head -3
-          unzip -p gamma-dental-scan-TEST.apk assets/app.config | grep -o 'https://[a-z.-]*dandywaves.com' | sort -u
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gamma-dental-scan-test-apk
-          path: mobile/gamma-dental-scan-TEST.apk
-          retention-days: 14
