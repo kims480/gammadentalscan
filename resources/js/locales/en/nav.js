@@ -28,7 +28,11 @@ export default {
         theme: "Theme",
         themeLight: "Light",
         themeDark: "Dark",
-        themeGlass: "Liquid glass"
+        themeGlass: "Liquid glass",
+        myTheme: "My theme",
+        myThemeHint: "Only for you. It is saved on your account and follows you to every device you sign in on.",
+        themeSaved: "Theme saved.",
+        themeNotSaved: "The theme was not saved on your account. Please try again."
     },
     role: {
         SUPER_ADMIN: "Super admin",

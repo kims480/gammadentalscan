@@ -28,7 +28,11 @@ export default {
         theme: "المظهر",
         themeLight: "فاتح",
         themeDark: "داكن",
-        themeGlass: "زجاج سائل"
+        themeGlass: "زجاج سائل",
+        myTheme: "المظهر الخاص بي",
+        myThemeHint: "لك وحدك. يُحفظ في حسابك ويظهر على أي جهاز تسجّل الدخول منه.",
+        themeSaved: "تم حفظ المظهر.",
+        themeNotSaved: "لم يتم حفظ المظهر في حسابك. حاول مرة أخرى."
     },
     role: {
         SUPER_ADMIN: "مدير عام",

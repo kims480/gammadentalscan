@@ -1,6 +1,7 @@
 // import firebase from "firebase/app";
 import ServicesConst from "@/services/ServicesConst";
 import UserServices from "@/services/UserServices.js";
+import { adoptTheme } from "@/layouts/theme";
 // import { user } from "../../data/chat";
 // import { namespaced } from "./largeSidebar";
 // import "firebase/auth";
@@ -187,6 +188,7 @@ export default {
                         const permissions = JSON.stringify(resp.data.roles);
                         localStorage.setItem("user", user);
                         localStorage.setItem("permissions", permissions);
+                        adoptTheme(resp.data.user.theme);
                         rootState.isLoggedIn = true;
                         rootState.loggedInUserID = newUser.userId;
                         rootState.loggedInUser = newUser.userData;

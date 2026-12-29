@@ -30,7 +30,7 @@ export default {
   methods: {
     clearLocal() {
       try {
-        ["token", "user", "permissions", "userInfo"].forEach((k) => localStorage.removeItem(k));
+        ["token", "user", "permissions", "userInfo", "gds-theme"].forEach((k) => localStorage.removeItem(k));
       } catch (e) {
         /* storage unavailable */
       }

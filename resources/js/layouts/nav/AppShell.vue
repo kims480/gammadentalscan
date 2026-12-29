@@ -113,7 +113,7 @@ import { toggleLocale } from "@/layouts/nav/lang";
 import { onNotice } from "@/services/uploadManager";
 import { quickActions } from "@/layouts/menuConfig";
 import TabPane from "@/layouts/nav/TabPane";
-import { applyTheme, themeState } from "@/layouts/theme";
+import { applyTheme, syncTheme, themeState } from "@/layouts/theme";
 import { startLens } from "@/layouts/liquidGlass";
 import { tabsState, startTabs, syncTab, clearTabs } from "@/layouts/nav/tabs";
 
@@ -137,6 +137,7 @@ export default {
     tabbed: () => tabsState.enabled && !!tabsState.active,
     openTabs: () => tabsState.list.filter((t) => t.opened),
     activeTab: () => tabsState.active,
+    theme: () => themeState.name,
     // the glass edges are drawn for the bar and the sidebar that are on screen now
     glass() {
       return themeState.name === "glass" && (navState.desktop ? "desktop" : "small");
@@ -166,9 +167,13 @@ export default {
       syncTab(route);
     },
     glass: "drawGlass",
+    theme() {
+      applyTheme(this);
+    },
   },
   created() {
     applyTheme(this);
+    if (this.$store.getters.isAuth) syncTheme();
     this.stopViewport = watchViewport();
     startTabs(this.$router, this.$store.state.loggedInUserID);
     // an upload that had to wait for its destination says so when it starts again and when it is finished

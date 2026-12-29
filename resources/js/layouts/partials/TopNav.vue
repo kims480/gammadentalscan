@@ -170,6 +170,7 @@ import TopTabs from "@/layouts/nav/TopTabs";
 import QuickMenu from "@/layouts/nav/QuickMenu";
 import { tabsState } from "@/layouts/nav/tabs";
 import { THEMES, themeState, setTheme } from "@/layouts/theme";
+import { toast } from "@/pages/admin/content/helpers";
 
 export default {
   name: "TopNav",
@@ -239,7 +240,7 @@ export default {
       toggleLocale(this);
     },
     theme(name) {
-      setTheme(this, name);
+      setTheme(name).catch(() => toast(this, this.$t("nav.ui.themeNotSaved"), true));
     },
     onUnread(n) {
       navBadges.notifications = Number(n) || 0;
