@@ -189,7 +189,7 @@ export default function NewRequestScreen({ navigation, route }) {
                   const on = s.threeD[toothKey(q2.code, n)];
                   return (
                     <TouchableOpacity key={n} onPress={() => flip('threeD', toothKey(q2.code, n))} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={`${q2.code}${n}`}
-                      style={{ width: 38, height: 46, borderRadius: 12, borderWidth: 1.5, borderColor: on ? C.primary : C.line, backgroundColor: on ? C.primary : '#fff', alignItems: 'center', justifyContent: 'center' }}>
+                      style={{ width: 38, height: 46, borderRadius: 12, borderWidth: 1.5, borderColor: on ? C.primary : C.line, backgroundColor: on ? C.primary : C.solid, alignItems: 'center', justifyContent: 'center' }}>
                       <Text style={{ color: on ? '#fff' : C.text, fontWeight: '700' }}>{n}</Text>
                     </TouchableOpacity>
                   );

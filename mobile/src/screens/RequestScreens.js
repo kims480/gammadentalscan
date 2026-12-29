@@ -9,13 +9,15 @@ import { Requests } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
 import { STATUS, FLOW, allowedStatusChanges } from '../permissions';
 import { PURPOSES, TWO_D, PHOTOGRAPHY, PRINTING, DELIVERY } from '../requestConfig';
-import { patientName, patientOtherName } from '../people';
+import { patientName, patientOtherName, realEmail } from '../people';
+import { localDateTime } from '../dates';
+import NotesCard from './NotesCard';
 import { PriceCard, ShareCard, DicomCard, CaseDetailsCard, RateCard } from './RequestExtras';
 import TransferSheet from './TransferSheet';
 import { useBranches } from '../branch';
 import { buildSummary } from '../requestSummary';
 
-const fmt = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
+const fmt = localDateTime;
 const trueKeys = (o) => Object.keys(o || {}).filter((k) => o[k] === true || o[k] === 'true' || o[k] === 1 || o[k] === '1');
 const label = (list, k) => (list.find((i) => i.key === k) || { label: k }).label;
 
@@ -93,6 +95,7 @@ export function RequestDetailScreen({ route, navigation }) {
   const id = route.params.id;
   const { data, error, loading, refreshing, refresh, reload } = useLoad(() => Requests.get(id), [id]);
   const [busy, setBusy] = useState(false);
+  const [notesKey, setNotesKey] = useState(0); // raised after a note is added at the top, so Case details loads it too
   const { lang } = useI18n();
 
   if (loading && !data) return <Loading />;
@@ -157,6 +160,8 @@ export function RequestDetailScreen({ route, navigation }) {
         </Row>
       </Card>
 
+      <NotesCard request={{ id: r.id || id, notes: r.notes }} extras={extras} canAdd={can('requests.notes')} onSaved={() => setNotesKey((k) => k + 1)} />
+
       {options.length > 0 && (
         <Card>
           <H>{t('changeStatus')}</H>
@@ -183,11 +188,11 @@ export function RequestDetailScreen({ route, navigation }) {
           <P style={{ marginTop: 6, fontWeight: '700' }}>{r.doctor_details.name}</P>
           {r.doctor_details.code ? <P muted>{r.doctor_details.code}</P> : null}
           {r.doctor_details.phone ? <P muted>{r.doctor_details.phone}</P> : null}
-          {r.doctor_details.email && !/@no-login\.invalid$/i.test(r.doctor_details.email) ? <P muted>{r.doctor_details.email}</P> : null}
+          {realEmail(r.doctor_details.email) ? <P muted>{r.doctor_details.email}</P> : null}
         </Card>
       )}
 
-      <CaseDetailsCard requestId={r.id || id} onData={setExtras} />
+      <CaseDetailsCard requestId={r.id || id} reloadKey={notesKey} onData={setExtras} />
       {can('requests.rate') && (current === 4 || current === 5) ? <RateCard requestId={r.id || id} /> : null}
 
       <Group title={t('purposes')} items={[...trueKeys(r.purposesFinal).map((k) => label(PURPOSES, k)), ...(r.getOtherPurpose ? [r.getOtherPurpose] : [])]} />

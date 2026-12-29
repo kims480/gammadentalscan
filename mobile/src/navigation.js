@@ -9,10 +9,11 @@ import { useI18n } from './i18n';
 import { useAuth } from './auth/AuthContext';
 import { useUnread } from './hooks';
 import { tabsFor, can } from './permissions';
-import { C, Loading, IconBadge, AnimatedLogo } from './ui';
+import { C, Loading, IconBadge, AnimatedLogo, Page, withPage, EdgeTop, EdgeBottom } from './ui';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, iconName } from './ui/icons';
-import { colors } from './theme';
+import { colors, isDark, isGlass } from './theme';
 import { LoginScreen, ForgotScreen, RegisterScreen } from './screens/AuthScreens';
 import HomeScreen from './screens/HomeScreen';
 import { RequestListScreen, RequestDetailScreen } from './screens/RequestScreens';
@@ -27,18 +28,31 @@ import { InsuranceListScreen, InsuranceDetailScreen, InsuranceFormScreen, ClaimD
 import { QueueScreen } from './screens/QueueScreens';
 import { LoyaltyScreen } from './screens/LoyaltyScreens';
 import { OffersScreen, ServicesScreen } from './screens/ContentScreens';
+import { PackagesScreen } from './screens/PackagesScreen';
 import { NotificationsScreen, ProfileScreen, MoreScreen } from './screens/AccountScreens';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
 
-const makeNavTheme = () => ({ ...DefaultTheme, dark: colors.background === '#101116', colors: { ...DefaultTheme.colors, primary: C.primary, background: C.bg, card: colors.surface, text: C.text, border: 'transparent' } });
+const makeNavTheme = () => ({ ...DefaultTheme, dark: isDark(), colors: { ...DefaultTheme.colors, primary: C.primary, background: colors.background, card: colors.surface, text: C.text, border: 'transparent' } });
 
 const TAB_ICON = {
   home: ['home', 'home-outline'], requests: ['document-text', 'document-text-outline'], patients: ['people', 'people-outline'],
   notifications: ['notifications', 'notifications-outline'], scanroom: ['scan', 'scan'], billing: ['receipt', 'receipt-outline'], profile: ['person', 'person-outline'], more: ['menu', 'menu-outline'],
 };
-const TAB_SCREEN = { home: HomeScreen, requests: RequestListScreen, patients: PatientListScreen, notifications: NotificationsScreen, scanroom: ScanRoomScreen, billing: BillingListScreen, profile: ProfileScreen, more: MoreScreen };
+const TAB_SCREEN = { home: withPage(HomeScreen), requests: withPage(RequestListScreen), patients: withPage(PatientListScreen), notifications: withPage(NotificationsScreen), scanroom: withPage(ScanRoomScreen), billing: withPage(BillingListScreen), profile: withPage(ProfileScreen), more: withPage(MoreScreen) };
+const LoyaltyPage = withPage(LoyaltyScreen);
+
+/** The bar itself: full width colour, or a clear panel floating over the page colour in the glass theme. */
+function BarShell({ children }) {
+  const insets = useSafeAreaInsets();
+  if (!isGlass()) return <LinearGradient colors={colors.bar} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>{children}</LinearGradient>;
+  return (
+    <EdgeTop style={{ paddingTop: insets.top + 6, paddingHorizontal: 8, paddingBottom: 6 }}>
+      <LinearGradient colors={colors.glassFill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 22, borderWidth: 1, borderColor: colors.glassLine, overflow: 'hidden' }}>{children}</LinearGradient>
+    </EdgeTop>
+  );
+}
 
 /** Material 3 top app bar: logo on Home, titles elsewhere, back arrow on pushed screens. */
 function TopBar({ navigation, route, options, back }) {
@@ -47,17 +61,26 @@ function TopBar({ navigation, route, options, back }) {
   // the branch switcher / label sits in the bar of the main tabs and of the branch-aware screens
   const branchBar = !!TAB_SCREEN[route.name] || route.name === 'Queue' || route.name === 'ScanRoom';
   return (
-    <LinearGradient colors={colors.bar} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
-      <Appbar.Header mode="center-aligned" elevated={false} style={{ backgroundColor: 'transparent' }} statusBarHeight={undefined}>
+    <BarShell>
+      <Appbar.Header mode="center-aligned" elevated={false} style={{ backgroundColor: 'transparent' }} statusBarHeight={isGlass() ? 0 : undefined}>
         {back ? <Appbar.BackAction onPress={navigation.goBack} color={on} /> : branchBar ? <View style={{ width: 88 }} /> : null}
         {logo ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <AnimatedLogo width={112} tone="light" />
+            <AnimatedLogo width={112} tone={isGlass() ? 'dark' : 'light'} />
           </View>
         ) : <Appbar.Content title={options.title || route.name} titleStyle={{ fontWeight: '800', color: on, fontSize: 20 }} />}
         {branchBar ? <View style={{ width: 88, alignItems: 'flex-end', paddingEnd: 8 }}><BranchButton /></View> : back ? <View style={{ width: 48 }} /> : null}
       </Appbar.Header>
-    </LinearGradient>
+    </BarShell>
+  );
+}
+
+function TabShell({ children, bottom }) {
+  if (!isGlass()) return children;
+  return (
+    <EdgeBottom style={{ paddingHorizontal: 8, paddingTop: 4, paddingBottom: bottom + 8 }}>
+      <LinearGradient colors={colors.glassFill} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ borderRadius: 26, borderWidth: 1, borderColor: colors.glassLine, overflow: 'hidden' }}>{children}</LinearGradient>
+    </EdgeBottom>
   );
 }
 
@@ -70,11 +93,11 @@ function Tabs() {
   return (
     <Tab.Navigator
       screenOptions={{ header: (p) => <TopBar {...p} />, lazy: true }}
-      tabBar={({ navigation, state, descriptors, insets }) => (
+      tabBar={({ navigation, state, descriptors, insets }) => <TabShell bottom={insets.bottom}>{(
         <BottomNavigation.Bar
           navigationState={state}
-          safeAreaInsets={insets}
-          style={{ backgroundColor: colors.elevation.level2 }}
+          safeAreaInsets={isGlass() ? { ...insets, bottom: 0 } : insets}
+          style={{ backgroundColor: isGlass() ? 'transparent' : colors.elevation.level2 }}
           activeIndicatorStyle={{ backgroundColor: colors.secondaryContainer }}
           onTabPress={({ route, preventDefault }) => {
             const e = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
@@ -88,7 +111,7 @@ function Tabs() {
           getBadge={({ route }) => (route.name === 'notifications' && unread > 0 ? unread : false)}
           getLabelText={({ route }) => descriptors[route.key].options.tabBarLabel}
         />
-      )}
+      )}</TabShell>}
     >
       {tabs.map((name) => (
         <Tab.Screen key={name} name={name} component={TAB_SCREEN[name]}
@@ -114,7 +137,7 @@ export default function Navigation() {
   const { selected: branchKey } = useBranches();
   if (booting) return <Loading />;
   // Every screen is also guarded, so a deep link or stale navigation state cannot show a forbidden view.
-  const g = (cap, Comp) => (props) => <Guard ok={can(roles, cap)}><Comp {...props} /></Guard>;
+  const g = (cap, Comp) => (props) => <Page><Guard ok={can(roles, cap)}><Comp {...props} /></Guard></Page>;
   return (
     // changing the branch starts the screens afresh (every list is limited by the branch), like the web reload
     <NavigationContainer key={'branch-' + branchKey} theme={makeNavTheme()}>
@@ -144,10 +167,11 @@ export default function Navigation() {
           <Stack.Screen name="InsuranceForm" component={g('billing.manage', InsuranceFormScreen)} options={{ title: t('title.insurance') }} />
           <Stack.Screen name="ClaimDetail" component={g('billing', ClaimDetailScreen)} options={{ title: t('title.insurance') }} />
           <Stack.Screen name="Queue" component={g('queue', QueueScreen)} options={{ title: t('title.queue') }} />
-          <Stack.Screen name="Loyalty" component={LoyaltyScreen} options={{ title: t('title.loyalty') }} />
+          <Stack.Screen name="Loyalty" component={LoyaltyPage} options={{ title: t('title.loyalty') }} />
           <Stack.Screen name="Offers" component={g('content', OffersScreen)} options={{ title: t('title.offers') }} />
           <Stack.Screen name="Services" component={g('content', ServicesScreen)} options={{ title: t('title.services') }} />
-          <Stack.Screen name="Profile" component={ProfileScreen} options={{ title: t('profile.title') }} />
+          <Stack.Screen name="Packages" component={g('content', PackagesScreen)} options={{ title: t('pkg.title') }} />
+          <Stack.Screen name="Profile" component={TAB_SCREEN.profile} options={{ title: t('profile.title') }} />
         </Stack.Navigator>
       )}
     </NavigationContainer>

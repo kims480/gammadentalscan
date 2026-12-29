@@ -1,5 +1,6 @@
 // Plain-text summary of a request for the platform Share sheet ("print / share request details").
 // Never contains prices, payments totals or internal notes.
+import { localDateTime } from './dates';
 import { PURPOSES, TWO_D, PHOTOGRAPHY, PRINTING, DELIVERY } from './requestConfig';
 
 const trueKeys = (o) => Object.keys(o || {}).filter((k) => o[k] === true || o[k] === 'true' || o[k] === 1 || o[k] === '1');
@@ -31,7 +32,7 @@ export function buildSummary(r, opts) {
   const out = [
     `${t('appName')} - ${r.rqNum}`,
     line('status', opts.statusText),
-    line('created', String(r.created_at || '').replace('T', ' ').slice(0, 16)),
+    line('created', localDateTime(r.created_at)),
     line('branch.scan', opts.branch),
     line('patient', patient + (opts.age != null ? ` (${opts.age} ${t('req.years')})` : '')),
     line('doctor', r.doctor_details && r.doctor_details.name),

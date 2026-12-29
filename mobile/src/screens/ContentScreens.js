@@ -8,28 +8,30 @@ import { useI18n } from '../i18n';
 import { useLoad } from '../hooks';
 import { Content } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
+import { colors } from '../theme';
+import { localToday } from '../dates';
 
 const fill = (s, vars) => String(s).replace(/\{(\w+)\}/g, (_, k) => (vars && vars[k] != null ? vars[k] : ''));
-const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const today = localToday;
 const day = (v) => String(v || '').slice(0, 10);
 const AUDIENCES = ['all', 'doctors', 'patients', 'selected'];
 
-function Sheet({ visible, title, onClose, children, footer }) {
+export function Sheet({ visible, title, onClose, children, footer }) {
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.bg }}>
-        <Row style={{ justifyContent: 'space-between', padding: 16, paddingTop: 40, backgroundColor: C.dark }}>
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: C.sheet }}>
+        <Row style={{ justifyContent: 'space-between', padding: 16, paddingTop: 40, backgroundColor: colors.sheetBar }}>
           <Text style={{ color: '#fff', fontSize: 18, fontWeight: '800', flex: 1 }}>{title}</Text>
           <Ionicons name="close" size={26} color="#fff" onPress={onClose} accessibilityLabel="close" />
         </Row>
         <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 24 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
-        <View style={{ padding: 12, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line }}>{footer}</View>
+        <View style={{ padding: 12, backgroundColor: C.solid, borderTopWidth: 1, borderTopColor: C.line }}>{footer}</View>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
-function SwitchRow({ label, value, onValueChange }) {
+export function SwitchRow({ label, value, onValueChange }) {
   return (
     <Row style={{ justifyContent: 'space-between', marginBottom: 12 }}>
       <Text style={{ color: C.text, flex: 1, fontSize: 15 }}>{label}</Text>
@@ -144,7 +146,7 @@ export function OffersScreen() {
 
 const blankService = () => ({ name: '', name_ar: '', category: '', description: '', description_ar: '', price: '', sort: '0', available: true, on_website: true, show_price: true });
 
-export function ServicesScreen() {
+export function ServicesScreen({ navigation }) {
   const { t } = useI18n();
   const { data, error, loading, refreshing, refresh, reload } = useLoad(() => Content.services(), []);
   const [q, setQ] = useState('');
@@ -182,6 +184,7 @@ export function ServicesScreen() {
     <View style={{ flex: 1, backgroundColor: C.bg }}>
       <View style={{ padding: 12, paddingBottom: 4 }}>
         <SearchBox value={q} onChangeText={setQ} placeholder={t('search')} />
+        <Button style={{ marginTop: 8 }} kind="tonal" icon="cube" title={t('pkg.open')} onPress={() => navigation.navigate('Packages')} />
         {categories.length > 0 && (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
             <Chip label={t('all')} active={!cat} onPress={() => setCat('')} />

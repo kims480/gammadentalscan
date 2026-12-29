@@ -9,6 +9,8 @@ import { useI18n } from '../i18n';
 import { useAuth } from '../auth/AuthContext';
 import { Pricing, Share, Dicom, RequestExtras } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
+import { localDate, localDateTime } from '../dates';
+import { realEmail } from '../people';
 import { buildPayload, totalSelected, PAYMENT_METHODS } from '../requestConfig';
 
 const fill = (s, vars) => String(s).replace(/\{(\w+)\}/g, (_, k) => (vars && vars[k] != null ? vars[k] : ''));
@@ -27,15 +29,22 @@ function Check({ label, on, onPress }) {
 
 /** Lines, subtotal, offer and total of a price object returned by the pricing API. */
 export function PriceBreakdown({ price }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   if (!price) return null;
   const lines = price.lines || [];
   return (
     <View style={{ marginTop: 8 }}>
       {lines.length === 0 ? <P muted>{t('pricing.none')}</P> : lines.map((l, i) => (
-        <Row key={l.code + i} style={{ justifyContent: 'space-between', paddingVertical: 3 }}>
-          <Text style={{ flex: 1, color: C.text }} numberOfLines={l.includes && l.includes.length ? 5 : 2}>{l.label}{l.qty > 1 ? ` × ${l.qty}` : ''}{l.includes && l.includes.length ? <Text style={{ color: C.muted, fontSize: 12 }}>{'\n' + l.includes.join(' + ')}</Text> : null}</Text>
-          <Text style={{ color: C.text, fontWeight: '600', marginStart: 8 }}>{money(l.amount, price.currency)}</Text>
+        <Row key={l.code + i} style={{ justifyContent: 'space-between', alignItems: 'flex-start', paddingVertical: 3 }}>
+          {l.package ? <Ionicons name="cube" size={16} color={C.primary} style={{ marginEnd: 6, marginTop: 2 }} /> : null}
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: C.text, fontWeight: l.package ? '700' : '400' }} numberOfLines={2}>{(lang === 'ar' && l.label_ar) || l.label}{l.qty > 1 ? ` × ${l.qty}` : ''}</Text>
+            {l.includes && l.includes.length ? <Text style={{ color: C.muted, fontSize: 12 }}>{t('pkg.package')}: {l.includes.join(' + ')}</Text> : null}
+          </View>
+          <View style={{ alignItems: 'flex-end', marginStart: 8 }}>
+            <Text style={{ color: C.text, fontWeight: '600' }}>{money(l.amount, price.currency)}</Text>
+            {l.package && l.separately > l.amount ? <Text style={{ color: C.muted, fontSize: 12, textDecorationLine: 'line-through' }}>{money(l.separately, price.currency)}</Text> : null}
+          </View>
         </Row>
       ))}
       {lines.length > 0 && (
@@ -132,7 +141,7 @@ export function PriceCard({ requestId, navigation }) {
       </Row>
       <PriceBreakdown price={p} />
       <P muted style={{ fontSize: 12, marginTop: 6 }}>
-        {state.saved ? fill(t('pricing.savedBy'), { d: String(p.saved_at || '').slice(0, 10), n: p.saved_by || '' }) : t('pricing.fromList')}
+        {state.saved ? fill(t('pricing.savedBy'), { d: localDate(p.saved_at), n: p.saved_by || '' }) : t('pricing.fromList')}
       </P>
       {state.can_save ? (
         <View style={{ gap: 8, marginTop: 10 }}>
@@ -166,9 +175,9 @@ export function ShareCard({ requestId, results }) {
   useEffect(() => {
     if (!open || info) return;
     Share.info({ request_id: requestId }).then((r) => {
-      setInfo(r);
+      setInfo({ ...r, people: (r.people || []).map((p) => ({ ...p, email: realEmail(p.email) })) });
       const first = (r.people || [])[0];
-      if (first) { setEmail(first.email || ''); setPhone(first.whatsapp || first.phone || ''); }
+      if (first) { setEmail(realEmail(first.email)); setPhone(first.whatsapp || first.phone || ''); }
     }).catch((e) => setErr(friendlyError(e)));
   }, [open, info, requestId]);
 
@@ -274,14 +283,12 @@ export function DicomCard({ requestId }) {
   );
 }
 
-const when = (v) => (v ? String(v).replace('T', ' ').slice(0, 16) : '');
-
 /**
  * Payment method, patient age and the notes tied to the request process (GET /scanrequest/{id}/extras).
  * The server only returns internal notes to staff, so a doctor never receives them.
  * onData(extras) lets the request screen reuse the payload (e.g. for the share summary).
  */
-export function CaseDetailsCard({ requestId, onData }) {
+export function CaseDetailsCard({ requestId, reloadKey, onData }) {
   const { t } = useI18n();
   const [d, setD] = useState(null);
   const [error, setError] = useState('');
@@ -289,7 +296,7 @@ export function CaseDetailsCard({ requestId, onData }) {
   const [internal, setInternal] = useState(false);
   const [busy, setBusy] = useState(false);
   const load = React.useCallback(() => RequestExtras.get(requestId).then((r) => { setD(r); setError(''); if (onData) onData(r); }).catch((e) => setError(friendlyError(e))), [requestId]); // eslint-disable-line
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, reloadKey]);
   if (error && !d) return <Card><H>{t('req.caseDetails')}</H><P muted style={{ marginTop: 6 }}>{error}</P></Card>;
   if (!d) return null;
 
@@ -336,7 +343,7 @@ export function CaseDetailsCard({ requestId, onData }) {
             <Text style={{ fontWeight: '700', color: n.is_internal ? '#5d4037' : C.dark }}>{n.author ? n.author.name : '—'}</Text>
             {n.status_text ? <Text style={{ fontSize: 11, fontWeight: '800', color: C.primary }}>{n.status_text}</Text> : null}
             {n.is_internal ? <Text style={{ fontSize: 11, fontWeight: '800', color: '#e65100' }}>{t('req.internal')}</Text> : null}
-            <Text style={{ fontSize: 11, color: n.is_internal ? '#5d4037' : C.muted, flex: 1 }}>{when(n.created_at)}</Text>
+            <Text style={{ fontSize: 11, color: n.is_internal ? '#5d4037' : C.muted, flex: 1 }}>{localDateTime(n.created_at)}</Text>
             {n.mine || can.edit_payment ? <TouchableRipple onPress={() => remove(n)} accessibilityLabel={t('delete')} style={{ padding: 4 }}><Ionicons name="trash" size={20} color={C.danger} /></TouchableRipple> : null}
           </Row>
           <Text style={{ color: n.is_internal ? '#3e2723' : C.text, marginTop: 4 }}>{n.body}</Text>

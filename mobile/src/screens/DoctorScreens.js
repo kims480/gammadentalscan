@@ -11,10 +11,11 @@ import { useAuth } from '../auth/AuthContext';
 import { useLoad } from '../hooks';
 import { Doctors } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
+import { localDate } from '../dates';
+import { realEmail } from '../people';
 
-const isPlaceholderEmail = (e) => /@no-login\.invalid$/i.test(String(e || ''));
 const digits = (s) => String(s || '').replace(/\D+/g, '');
-const fmtDate = (v) => (v ? String(v).replace('T', ' ').slice(0, 10) : '');
+const fmtDate = localDate;
 const mainClinic = (d) => { const c = d.clinics || []; return c.find((x) => x.is_primary) || c[0] || null; };
 
 function ActivePill({ on }) {
@@ -97,7 +98,7 @@ export function DoctorDetailScreen({ route, navigation }) {
   const st = data.stats || {};
   const clinics = det.clinics || [];
   const kw = String(det.keywords || '').split(/[,\n;]+/).map((x) => x.trim()).filter(Boolean);
-  const email = isPlaceholderEmail(u.email) ? '' : u.email;
+  const email = realEmail(u.email);
   const call = (n) => Linking.openURL('tel:' + n).catch(() => notify(t('err.generic')));
   const wa = (n) => Linking.openURL('https://wa.me/' + digits(n)).catch(() => notify(t('err.generic')));
   const by = st.requests_by_status || {};
@@ -186,7 +187,7 @@ export function DoctorDetailScreen({ route, navigation }) {
 const blankClinic = () => ({ id: null, name: '', address: '', phone: '', notes: '', is_primary: false });
 const fromDoctor = (d) => ({
   name: d.name || '', name_ar: d.name_ar || '', phone: d.phone || '', whatsapp: d.whatsapp || '', phone2: d.phone2 || '',
-  email: isPlaceholderEmail(d.email) ? '' : (d.email || ''), address: d.address || '', notes: d.notes || '', keywords: d.keywords || '',
+  email: realEmail(d.email), address: d.address || '', notes: d.notes || '', keywords: d.keywords || '',
   active: d.active !== false, clinics: (d.clinics || []).map((c) => ({ id: c.id, name: c.name || '', address: c.address || '', phone: c.phone || '', notes: c.notes || '', is_primary: !!c.is_primary })),
 });
 

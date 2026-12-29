@@ -2,7 +2,7 @@
   "expo": {
     "name": "Gamma Dental Scan",
     "slug": "gamma-dental-scan",
-    "version": "1.4.0",
+    "version": "1.5.0",
     "orientation": "portrait",
     "scheme": "gammadentalscan",
     "userInterfaceStyle": "light",
@@ -17,7 +17,7 @@
         "NSCameraUsageDescription": "Take photos of patients' IDs and documents to attach to their file.",
         "NSPhotoLibraryUsageDescription": "Choose images to attach to a patient's file."
       },
-      "buildNumber": "4"
+      "buildNumber": "5"
     },
     "android": {
       "package": "com.dandywaves.gammadentalscan",
@@ -28,7 +28,7 @@
       "permissions": [
         "CAMERA"
       ],
-      "versionCode": 8,
+      "versionCode": 9,
       "blockedPermissions": [
         "android.permission.READ_MEDIA_IMAGES",
         "android.permission.READ_MEDIA_VIDEO",
