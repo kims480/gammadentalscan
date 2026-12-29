@@ -199,13 +199,14 @@ export default {
       return "/scanrequest/" + encodeURIComponent(this.requestId) + tail;
     },
     fmt(s) {
-      const x = new Date(String(s).replace(" ", "T"));
+      const x = new Date(String(s).replace(" ", "T") + "Z"); // the server keeps UTC
       return isNaN(x)
         ? ""
         : x.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
     },
     apply(data) {
       this.d = data;
+      this.$emit("notes", data.notes || []);
       this.fb = {
         rating: data.feedback ? data.feedback.rating : 0,
         comment: data.feedback && data.feedback.comment ? data.feedback.comment : ""
