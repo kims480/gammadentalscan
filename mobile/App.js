@@ -27,8 +27,10 @@ function DirectionRoot({ children }) {
   return (
     <View style={{ flex: 1, direction: isRTL ? 'rtl' : 'ltr' }}>
       {children}
-      <Image source={TOOTH[mode]} pointerEvents="none" resizeMode="contain"
-        style={{ position: 'absolute', bottom: 70, end: -18, width: 150, height: 190, opacity: mode === 'dark' ? 0.16 : 0.11 }} />
+      {/* Image ignores pointerEvents on Android, so the wrapper is what lets taps reach the buttons underneath. */}
+      <View pointerEvents="none" style={{ position: 'absolute', bottom: 70, end: -18 }}>
+        <Image source={TOOTH[mode]} resizeMode="contain" style={{ width: 150, height: 190, opacity: mode === 'dark' ? 0.16 : 0.11 }} />
+      </View>
     </View>
   );
 }
