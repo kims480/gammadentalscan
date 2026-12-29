@@ -22,6 +22,10 @@ Route::get('/testmail', 'Myweb\\HomeController@testmail')->name('dental.scan');
 
 Auth::routes();
 
+// Delete an account without the app (this address is given to Google Play)
+Route::get('/account-deletion', 'AccountDeletionController@show')->name('account.deletion');
+Route::post('/account-deletion', 'AccountDeletionController@destroy')->middleware('throttle:account-deletion');
+
 // Route::middleware('auth:sanctum')->get('/app/{any?}', 'AppController@index')->where('any', '^(?!api\/)[\/\w\.\,-]*'); //middleware('auth')->
 
 Route::middleware('auth:sanctum')->get('/user', function (Request $request) {

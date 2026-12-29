@@ -122,4 +122,19 @@ class ProfileController extends Controller
         $user->save();
         return response()->json(['success' => true, 'message' => 'Password changed']);
     }
+
+    /** Delete my own account (see AccountDeletion for what goes, when, and what stays). */
+    public function destroy(Request $request, \App\Services\AccountDeletion $deletion)
+    {
+        $data = $request->validate(['current_password' => 'required|string']);
+        $user = $request->user();
+        if (!Hash::check($data['current_password'], $user->password)) {
+            return response()->json([
+                'message' => 'The given data was invalid.',
+                'errors' => ['current_password' => ['The current password is incorrect']],
+            ], 422);
+        }
+        $deletion->delete($user);
+        return response()->json(['success' => true, 'message' => 'Account deleted']);
+    }
 }

@@ -5,7 +5,7 @@ import { Screen, Card, H, P, Row, Button, Field, Chip, Avatar, Loading, ErrorSta
 import { useI18n } from '../i18n';
 import { useAuth } from '../auth/AuthContext';
 import { useLoad, useUnread } from '../hooks';
-import { Notifications, Profile } from '../api/client';
+import { Notifications, Profile, Doctors } from '../api/client';
 import { friendlyError } from '../api/friendlyError';
 import { moreItemsFor } from '../permissions';
 import { useThemeMode } from '../themeContext';
@@ -55,9 +55,70 @@ export function NotificationsScreen({ navigation }) {
   );
 }
 
+/** A doctor's own contact details, address and clinics (GET /doctors/me), read-only. */
+function DoctorInfoCard() {
+  const { t } = useI18n();
+  const { data } = useLoad(() => Doctors.me().catch(() => null), []);
+  if (!data) return null;
+  const clinics = data.clinics || [];
+  const rows = [['phone2', t('doc.phone2'), data.phone2], ['address', t('doc.address'), data.address], ['notes', t('doc.notes'), data.notes], ['keywords', t('doc.keywords'), data.keywords]].filter((x) => x[2]);
+  if (!rows.length && !clinics.length) return null;
+  return (
+    <Card>
+      <H>{t('doc.myInfo')}</H>
+      {rows.map(([k, label, v]) => <View key={k} style={{ marginTop: 8 }}><P muted style={{ fontSize: 12 }}>{label}</P><P>{v}</P></View>)}
+      {clinics.length ? <Text style={{ color: C.muted, fontWeight: '700', marginTop: 12 }}>{t('doc.clinics')}</Text> : null}
+      {clinics.map((c, i) => (
+        <View key={c.id || i} style={{ marginTop: 8 }}>
+          <Text style={{ fontWeight: '700', color: C.text }}>{c.name || t('doc.clinic')}{c.is_primary ? ` · ${t('doc.mainClinic')}` : ''}</Text>
+          {c.address ? <P muted style={{ fontSize: 13 }}>{c.address}</P> : null}
+          {c.phone ? <P muted style={{ fontSize: 13 }}>{c.phone}</P> : null}
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+/** Google Play: an account must be deletable from inside the app. Closed until asked for, then needs the password. */
+function DeleteAccountCard() {
+  const { t } = useI18n();
+  const { signOutLocal } = useAuth();
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await Profile.remove(password);
+      notify(t('del.done'));
+      await signOutLocal();
+    } catch (e) { setBusy(false); notify(friendlyError(e)); }
+  };
+  return (
+    <Card style={{ marginTop: 16 }}>
+      <H>{t('del.title')}</H>
+      {open ? (
+        <View style={{ marginTop: 8 }}>
+          <P>{t('del.removed')}</P>
+          <P muted style={{ marginVertical: 8 }}>{t('del.kept')}</P>
+          <Field label={t('currentPassword')} value={password} onChangeText={setPassword} secure />
+          <Button kind="danger" icon="trash" title={t('del.go')} disabled={!password} loading={busy} onPress={() => confirm(t('del.confirm'), remove, t)} />
+          <Button kind="outline" title={t('cancel')} disabled={busy} onPress={() => { setOpen(false); setPassword(''); }} style={{ marginTop: 8 }} />
+        </View>
+      ) : (
+        <View style={{ marginTop: 8 }}>
+          <P muted style={{ marginBottom: 10 }}>{t('del.hint')}</P>
+          <Button kind="outline" icon="trash" title={t('del.title')} onPress={() => setOpen(true)} />
+        </View>
+      )}
+    </Card>
+  );
+}
+
 export function ProfileScreen() {
   const { t, lang, setLang } = useI18n();
   const { user, role, roles, logout, refresh: refreshMe } = useAuth();
+  const { dark, setMode } = useThemeMode();
   const { data, loading, error, reload } = useLoad(() => Profile.get(), []);
   const [f, setF] = useState(null);
   const [pw, setPw] = useState({ current_password: '', password: '', password_confirmation: '' });
@@ -108,12 +169,16 @@ export function ProfileScreen() {
           <Button kind="outline" title={t('changePassword')} onPress={changePw} loading={busyPw} />
         </View>
       </Card>
+      {roles.includes('DOCTOR') ? <DoctorInfoCard /> : null}
       <Card>
         <H>{t('preferences')}</H>
         <P muted style={{ marginVertical: 8 }}>{t('language')}</P>
         <Row><Chip label={t('english')} active={lang === 'en'} onPress={() => setLang('en')} /><Chip label={t('arabic')} active={lang === 'ar'} onPress={() => setLang('ar')} /></Row>
+        <P muted style={{ marginVertical: 8 }}>{t('theme.label')}</P>
+        <Row><Chip label={t('theme.light')} active={!dark} onPress={() => setMode('light')} /><Chip label={t('theme.dark')} active={dark} onPress={() => setMode('dark')} /></Row>
       </Card>
       <Button kind="danger" icon="log-out" title={t('logout')} onPress={logout} />
+      <DeleteAccountCard />
     </Screen>
   );
 }

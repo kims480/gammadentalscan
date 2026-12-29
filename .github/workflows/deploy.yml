@@ -3,6 +3,8 @@ name: Deploy to Hostinger (SSH)
 on:
   push:
     branches: [master, upgrade/laravel-12]
+    # a change that only touches the mobile app must not redeploy the website
+    paths-ignore: ['mobile/**']
   workflow_dispatch:
 
 concurrency:

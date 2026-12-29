@@ -142,7 +142,7 @@ class ScanRequests extends Model
 
     public function user()
     {
-        return $this->belongsTo('App\Models\User', 'refered_by', 'id');
+        return $this->belongsTo('App\Models\User', 'refered_by', 'id')->withTrashed(); // a deleted account keeps its name on records
     }
     public function patient()
     {

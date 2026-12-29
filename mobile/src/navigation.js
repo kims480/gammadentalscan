@@ -18,7 +18,10 @@ import HomeScreen from './screens/HomeScreen';
 import { RequestListScreen, RequestDetailScreen } from './screens/RequestScreens';
 import NewRequestScreen from './screens/NewRequestScreen';
 import { PatientListScreen, PatientProfileScreen, PatientFormScreen } from './screens/PatientScreens';
-import { DoctorListScreen, DoctorDetailScreen, UserListScreen, MessagesScreen } from './screens/AdminScreens';
+import { UserListScreen, MessagesScreen } from './screens/AdminScreens';
+import { DoctorListScreen, DoctorDetailScreen, DoctorFormScreen } from './screens/DoctorScreens';
+import ScanRoomScreen from './screens/ScanRoomScreen';
+import { BranchButton, useBranches } from './branch';
 import { BillingListScreen, BillingDetailScreen } from './screens/BillingScreens';
 import { InsuranceListScreen, InsuranceDetailScreen, InsuranceFormScreen, ClaimDetailScreen } from './screens/InsuranceScreens';
 import { QueueScreen } from './screens/QueueScreens';
@@ -33,24 +36,26 @@ const makeNavTheme = () => ({ ...DefaultTheme, dark: colors.background === '#101
 
 const TAB_ICON = {
   home: ['home', 'home-outline'], requests: ['document-text', 'document-text-outline'], patients: ['people', 'people-outline'],
-  notifications: ['notifications', 'notifications-outline'], billing: ['receipt', 'receipt-outline'], profile: ['person', 'person-outline'], more: ['menu', 'menu-outline'],
+  notifications: ['notifications', 'notifications-outline'], scanroom: ['scan', 'scan'], billing: ['receipt', 'receipt-outline'], profile: ['person', 'person-outline'], more: ['menu', 'menu-outline'],
 };
-const TAB_SCREEN = { home: HomeScreen, requests: RequestListScreen, patients: PatientListScreen, notifications: NotificationsScreen, billing: BillingListScreen, profile: ProfileScreen, more: MoreScreen };
+const TAB_SCREEN = { home: HomeScreen, requests: RequestListScreen, patients: PatientListScreen, notifications: NotificationsScreen, scanroom: ScanRoomScreen, billing: BillingListScreen, profile: ProfileScreen, more: MoreScreen };
 
 /** Material 3 top app bar: logo on Home, titles elsewhere, back arrow on pushed screens. */
 function TopBar({ navigation, route, options, back }) {
   const logo = route.name === 'home';
   const on = colors.onBar;
+  // the branch switcher / label sits in the bar of the main tabs and of the branch-aware screens
+  const branchBar = !!TAB_SCREEN[route.name] || route.name === 'Queue' || route.name === 'ScanRoom';
   return (
     <LinearGradient colors={colors.bar} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
       <Appbar.Header mode="center-aligned" elevated={false} style={{ backgroundColor: 'transparent' }} statusBarHeight={undefined}>
-        {back ? <Appbar.BackAction onPress={navigation.goBack} color={on} /> : null}
+        {back ? <Appbar.BackAction onPress={navigation.goBack} color={on} /> : branchBar ? <View style={{ width: 88 }} /> : null}
         {logo ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
             <AnimatedLogo width={112} tone="light" />
           </View>
         ) : <Appbar.Content title={options.title || route.name} titleStyle={{ fontWeight: '800', color: on, fontSize: 20 }} />}
-        {back ? <View style={{ width: 48 }} /> : null}
+        {branchBar ? <View style={{ width: 88, alignItems: 'flex-end', paddingEnd: 8 }}><BranchButton /></View> : back ? <View style={{ width: 48 }} /> : null}
       </Appbar.Header>
     </LinearGradient>
   );
@@ -106,11 +111,13 @@ function Guard({ ok, children }) {
 export default function Navigation() {
   const { t } = useI18n();
   const { booting, user, roles } = useAuth();
+  const { selected: branchKey } = useBranches();
   if (booting) return <Loading />;
   // Every screen is also guarded, so a deep link or stale navigation state cannot show a forbidden view.
   const g = (cap, Comp) => (props) => <Guard ok={can(roles, cap)}><Comp {...props} /></Guard>;
   return (
-    <NavigationContainer theme={makeNavTheme()}>
+    // changing the branch starts the screens afresh (every list is limited by the branch), like the web reload
+    <NavigationContainer key={'branch-' + branchKey} theme={makeNavTheme()}>
       {!user ? (
         <Stack.Navigator screenOptions={{ headerShown: false, animation: 'fade_from_bottom' }}>
           <Stack.Screen name="Login" component={LoginScreen} />
@@ -126,6 +133,8 @@ export default function Navigation() {
           <Stack.Screen name="PatientForm" component={g('patients.edit', PatientFormScreen)} options={{ title: t('addPatient') }} />
           <Stack.Screen name="Doctors" component={g('doctors.view', DoctorListScreen)} options={{ title: t('doctors.title') }} />
           <Stack.Screen name="DoctorDetail" component={g('doctors.view', DoctorDetailScreen)} options={{ title: t('doctors.title') }} />
+          <Stack.Screen name="DoctorForm" component={g('doctors.manage', DoctorFormScreen)} options={{ title: t('doc.new') }} />
+          <Stack.Screen name="ScanRoom" component={g('scanroom', ScanRoomScreen)} options={{ title: t('title.scanroom') }} />
           <Stack.Screen name="Users" component={g('users.view', UserListScreen)} options={{ title: t('users.title') }} />
           <Stack.Screen name="Messages" component={g('messages', MessagesScreen)} options={{ title: t('more.messages') }} />
           <Stack.Screen name="Billing" component={g('billing', BillingListScreen)} options={{ title: t('title.billing') }} />
