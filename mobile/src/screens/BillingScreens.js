@@ -296,6 +296,7 @@ export function BillingDetailScreen({ route }) {
               <Text style={{ color: C.text, fontWeight: '700', flex: 1 }}>{l.label}</Text>
               <Text style={{ color: C.text, fontWeight: '800', marginStart: 10 }}>{fmt(l.amount)}</Text>
             </Row>
+            {(l.includes || []).length ? <Text style={{ color: C.muted, fontSize: 12 }}>{l.includes.join(' + ')}</Text> : null}
             <Text style={{ color: C.muted, fontSize: 12 }}>
               {[l.code, `${t('billing.qty')} ${l.qty} × ${fmt(l.rate)}`, num(l.discount) > 0 ? `${t('billing.discount')} ${fmt(l.discount)}` : null, insured && !l.covered ? t('billing.notCovered') : null].filter(Boolean).join(' · ')}
             </Text>

@@ -34,6 +34,7 @@ Route::post('/sync/files/destinations', ['App\\Http\\Controllers\\Api\\SyncContr
 Route::middleware('auth:sanctum')->group(function () {
     // ---- Dashboard (begin) ----
     Route::get('/dashboard', ['App\\Http\\Controllers\\Api\\DashboardController', 'index']);
+    Route::get('/dashboard/requests', ['App\\Http\\Controllers\\Api\\DashboardController', 'rows']);
     // ---- Dashboard (end) ----
     Route::get('/user',   ['App\\Http\\Controllers\\Api\\Auth\\LoginController', 'user']); // this not work without middleware
     Route::post('/logout',   ['App\\Http\\Controllers\\Api\\Auth\\LoginController', 'logout']);
@@ -169,6 +170,10 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/content/services/{id}', 'Api\ContentController@deleteService');
     Route::put('/content/service-prices', 'Api\ContentController@savePrices');
     Route::put('/content/currency', 'Api\ContentController@saveCurrency');
+    Route::get('/content/packages', 'Api\ContentController@packages');
+    Route::post('/content/packages', 'Api\ContentController@savePackage');
+    Route::put('/content/packages/{id}', 'Api\ContentController@savePackage')->whereNumber('id');
+    Route::delete('/content/packages/{id}', 'Api\ContentController@deletePackage')->whereNumber('id');
     Route::get('/content/offers', 'Api\ContentController@offers');
     Route::post('/content/offers', 'Api\ContentController@saveOffer');
     Route::put('/content/offers/{id}', 'Api\ContentController@saveOffer');

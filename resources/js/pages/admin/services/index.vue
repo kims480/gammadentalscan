@@ -3,7 +3,8 @@
     <gds-page-header title="Services" subtitle="Scan services, prices and what the website shows" icon="mdi-tooth-outline"
       :breadcrumbs="[{ text: 'Home', to: '/' }, { text: 'Administration' }, { text: 'Services' }]">
       <template #primary>
-        <v-btn color="primary" depressed @click="edit()"><v-icon left>mdi-plus</v-icon>Add service</v-btn>
+        <v-btn v-if="tab === 0" color="primary" depressed @click="edit()"><v-icon left>mdi-plus</v-icon>Add service</v-btn>
+        <v-btn v-else color="primary" depressed @click="$refs.packages.edit()"><v-icon left>mdi-plus</v-icon>Add package</v-btn>
       </template>
       <template #actions>
         <v-text-field v-model="currency" label="Currency" dense outlined hide-details style="max-width: 130px" @change="saveCurrency"></v-text-field>
@@ -11,7 +12,13 @@
       </template>
     </gds-page-header>
 
-    <div class="gds-card">
+    <v-tabs v-model="tab" color="green darken-2" background-color="transparent" class="mb-3">
+      <v-tab><v-icon left small>mdi-tooth-outline</v-icon>Services</v-tab>
+      <v-tab><v-icon left small>mdi-package-variant-closed</v-icon>Packages</v-tab>
+    </v-tabs>
+
+    <service-packages v-if="tab === 1" ref="packages"></service-packages>
+    <div v-else class="gds-card">
       <div class="d-flex flex-wrap align-center pa-3" style="gap: 10px">
         <v-text-field v-model="search" prepend-inner-icon="mdi-magnify" label="Search services" dense outlined hide-details clearable style="max-width: 260px"></v-text-field>
         <v-select v-model="category" :items="categories" label="Category" dense outlined hide-details clearable style="max-width: 240px"></v-select>
@@ -71,14 +78,17 @@
 
 <script>
 import api from "@/services/ServicesConst";
+import ServicePackages from "./packages.vue";
 import { confirmThen, errorText, toast } from "@/pages/admin/content/helpers";
 
 const blank = () => ({ name: "", name_ar: "", category: "", description: "", description_ar: "", price: null, sort: 0, available: true, on_website: true, show_price: true });
 
 export default {
   name: "AdminServices",
+  components: { ServicePackages },
   data() {
     return {
+      tab: this.$route.query.tab === "packages" ? 1 : 0,
       search: "", category: null, bulkPrice: "", bulkBusy: false,
       loading: true, services: [], currency: "EGP", dialog: false, busy: false, error: "", form: blank(),
       headers: [

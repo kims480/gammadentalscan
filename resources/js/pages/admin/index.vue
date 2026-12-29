@@ -69,6 +69,16 @@
         </template>
 
         <template v-if="data && view !== 'user'">
+            <div v-if="facts" class="dash2-filters" aria-live="polite">
+                <span v-if="!chips.length" class="dash2-filters__hint"><v-icon x-small>mdi-gesture-tap</v-icon> Click any chart to filter the whole dashboard. Ctrl + click adds more.</span>
+                <template v-else>
+                    <span class="dash2-filters__hint"><b>{{ hits.length }}</b> of {{ inPeriod.length }} requests</span>
+                    <v-chip v-for="c in chips" :key="c.dim + c.value" x-small close dark color="green darken-2" :close-label="'Remove ' + c.label" @click:close="pick(c.dim, c.value, { ctrlKey: true })">{{ c.label }}</v-chip>
+                    <v-btn x-small text color="green darken-2" @click="clearFilter">Clear all</v-btn>
+                </template>
+                <span v-if="facts.truncated" class="dash2-filters__hint">Only the newest 20,000 requests are counted.</span>
+            </div>
+
             <div class="dash2-kpis">
                 <kpi-card v-for="k in kpis" :key="k.label" v-bind="k" />
             </div>
@@ -77,37 +87,37 @@
                 <section class="dash2-card dash2-trend">
                     <header>
                         <h2>{{ view === "admin" ? "Requests" : "My requests" }}</h2>
-                        <small>{{ range === "daily" ? "last 30 days" : "last 12 months" }}</small>
+                        <small>{{ periodText }}</small>
                         <v-spacer></v-spacer>
                         <v-btn-toggle v-model="range" mandatory dense color="green darken-2">
                             <v-btn x-small value="daily" title="Last 30 days">30 days</v-btn>
                             <v-btn x-small value="monthly" title="Last 12 months">12 months</v-btn>
                         </v-btn-toggle>
                     </header>
-                    <div class="dash2-body"><column3-d :items="trendItems" label="Requests over time" /></div>
+                    <div class="dash2-body"><column3-d :items="trendItems" :active="filter.time" label="Requests over time" @pick="(k, e) => pick('time', k, e)" /></div>
                 </section>
 
                 <section class="dash2-card dash2-status">
-                    <header><h2>By status</h2></header>
-                    <div class="dash2-body"><donut3-d :items="statusItems" /></div>
+                    <header><h2>By status</h2><small>{{ periodText }}</small></header>
+                    <div class="dash2-body"><donut3-d :items="statusItems" :active="filter.status" @pick="(k, e) => pick('status', k, e)" /></div>
                 </section>
 
                 <section v-if="view === 'admin'" class="dash2-card dash2-doctors">
-                    <header><h2>Top doctors</h2></header>
+                    <header><h2>Top doctors</h2><small>{{ periodText }}</small></header>
                     <div class="dash2-body">
-                        <div v-if="!topDoctors.length" class="dash2-empty">No doctor activity yet.</div>
-                        <bars3-d v-else :items="doctorItems" />
+                        <div v-if="!doctorItems.length" class="dash2-empty">No doctor activity here.</div>
+                        <bars3-d v-else :items="doctorItems" :active="filter.doctor" @pick="(k, e) => pick('doctor', k, e)" />
                     </div>
                 </section>
 
                 <section class="dash2-card dash2-recent">
                     <header>
-                        <h2>{{ view === "admin" ? "Recent requests" : "Recent cases" }}</h2>
+                        <h2>{{ filtered ? "Matching requests" : view === "admin" ? "Recent requests" : "Recent cases" }}</h2>
                         <v-spacer></v-spacer>
                         <v-btn x-small text color="green darken-2" :to="listRoute">View all</v-btn>
                     </header>
                     <div class="dash2-body dash2-scroll">
-                        <div v-if="!recent.length" class="dash2-empty">No requests yet.</div>
+                        <div v-if="!recent.length" class="dash2-empty">{{ filtered ? "No requests match." : "No requests yet." }}</div>
                         <router-link v-for="r in recent" :key="r.id" :to="requestLink(r)" class="dash2-row" :title="'Open ' + r.rq_num + ' - ' + r.patient_name">
                             <i :style="{ background: meta(r.status).hex }"></i>
                             <span class="dash2-row__main">
@@ -120,21 +130,21 @@
                 </section>
 
                 <section v-if="view === 'admin'" class="dash2-card dash2-purposes">
-                    <header><h2>Top purposes</h2><small>12 months</small></header>
+                    <header><h2>Top purposes</h2><small>{{ periodText }}</small></header>
                     <div class="dash2-body">
-                        <div v-if="!purposes.length" class="dash2-empty">No purpose data yet.</div>
-                        <bars3-d v-else :items="purposeItems" />
+                        <div v-if="!purposeItems.length" class="dash2-empty">No purpose data here.</div>
+                        <bars3-d v-else :items="purposeItems" :active="filter.purpose" @pick="(k, e) => pick('purpose', k, e)" />
                     </div>
                 </section>
 
                 <section class="dash2-card dash2-patients">
                     <header>
-                        <h2>{{ view === "admin" ? "New patients" : "My patients" }}</h2>
+                        <h2>{{ filtered ? "Their patients" : view === "admin" ? "New patients" : "My patients" }}</h2>
                         <v-spacer></v-spacer>
                         <v-btn x-small text color="green darken-2" :to="patientsRoute">All</v-btn>
                     </header>
                     <div class="dash2-body dash2-scroll">
-                        <div v-if="!patients.length" class="dash2-empty">No patients yet.</div>
+                        <div v-if="!patients.length" class="dash2-empty">{{ filtered ? "No patients match." : "No patients yet." }}</div>
                         <router-link v-for="p in patients" :key="p.id" :to="patientLink(p)" class="dash2-row">
                             <em>{{ initial(p.name) }}</em>
                             <span class="dash2-row__main">
@@ -176,6 +186,7 @@ import Column3D from "@/components/dashboard/Column3D.vue";
 import Donut3D from "@/components/dashboard/Donut3D.vue";
 import Bars3D from "@/components/dashboard/Bars3D.vue";
 import { STATUS_ORDER, statusMeta } from "@/components/dashboard/statusMeta";
+import { countBy, emptyFilter, isFiltered, matching, timeKeys, toggle, top } from "@/utils/crossfilter";
 
 export default {
     name: "DashboardHome",
@@ -186,6 +197,8 @@ export default {
             error: "",
             refreshing: false,
             range: "daily",
+            filter: emptyFilter(),
+            matched: [], // the newest requests behind the current filter
             timer: null,
             lastLoad: 0,
             updatedAt: "",
@@ -225,9 +238,6 @@ export default {
         today() {
             return new Date().toLocaleDateString(undefined, { weekday: "long", year: "numeric", month: "long", day: "numeric" });
         },
-        statusCounts() {
-            return (this.data && this.data.status_counts) || {};
-        },
         reqs() {
             return (this.data && this.data.requests) || {};
         },
@@ -235,25 +245,62 @@ export default {
             return (this.data && this.data.counts) || {};
         },
         recent() {
-            return (this.data && this.data.recent_requests) || [];
+            return this.filtered ? this.matched.slice(0, 20) : (this.data && this.data.recent_requests) || [];
         },
         patients() {
-            return (this.data && this.data.recent_patients) || [];
+            if (!this.filtered) return (this.data && this.data.recent_patients) || [];
+            const seen = {};
+            return this.matched
+                .filter(r => r.patient_id && !seen[r.patient_id] && (seen[r.patient_id] = true))
+                .map(r => ({ id: r.patient_id, code: r.patient_code, name: r.patient_name, created_at: r.created_at }));
         },
         attention() {
             return (this.data && this.data.needs_attention) || [];
         },
-        topDoctors() {
-            return (this.data && this.data.top_doctors) || [];
+        facts() {
+            return (this.data && this.data.facts) || null;
         },
-        purposes() {
-            return (this.data && this.data.purposes) || [];
+        monthly() {
+            return this.range === "monthly";
+        },
+        periodText() {
+            return this.monthly ? "last 12 months" : "last 30 days";
+        },
+        times() {
+            return this.facts ? timeKeys(this.facts.today, this.monthly) : [];
+        },
+        // every chart shows the same period, so their numbers belong together
+        inPeriod() {
+            if (!this.facts) return [];
+            const from = this.times[0];
+            return this.facts.rows.filter(r => r[1] >= from);
+        },
+        filtered() {
+            return isFiltered(this.filter);
+        },
+        hits() {
+            return matching(this.inPeriod, this.filter, this.monthly);
+        },
+        hitIds() {
+            return this.filtered ? this.hits.slice(0, 20).map(r => r[0]).join(",") : "";
+        },
+        chips() {
+            const f = this.facts;
+            if (!f) return [];
+            const name = {
+                time: v => v,
+                status: v => f.statuses[v],
+                doctor: v => (f.doctors[v] || {}).name,
+                purpose: v => (f.purposes[v] || {}).label
+            };
+            return Object.keys(name).reduce((all, dim) => all.concat(this.filter[dim].map(value => ({ dim, value, label: name[dim](value) }))), []);
         },
         isDoctorView() {
             return this.view === "doctor";
         },
         listRoute() {
-            return this.isDoctorView ? "/dentist/cases-list" : "/admin/requests/list";
+            const one = this.filter.status.length === 1 && this.facts ? this.facts.statuses[this.filter.status[0]] : undefined;
+            return { path: this.isDoctorView ? "/dentist/cases-list" : "/admin/requests/list", query: one ? { status: one } : {} };
         },
         patientsRoute() {
             return this.isDoctorView ? "/dentist/patients" : "/admin/patients";
@@ -280,7 +327,24 @@ export default {
             a.push({ label: "Notifications", icon: "mdi-bell-outline", to: "/admin/notification" });
             return a;
         },
+        /** The tiles of a filtered dashboard count the matching requests of the period. */
+        filteredKpis() {
+            const by = countBy(this.hits, "status");
+            const status = (...names) => names.reduce((n, s) => n + (by[this.facts.statuses.indexOf(s)] || 0), 0);
+            const distinct = i => new Set(this.hits.map(r => r[i]).filter(v => v >= 0)).size;
+            const admin = this.view === "admin";
+            const k = [
+                { label: admin ? "Patients" : "My patients", value: distinct(4), icon: "mdi-account-multiple-outline", color: "green darken-2" },
+                { label: admin ? "Requests" : "My cases", value: this.hits.length, icon: "mdi-clipboard-text-outline", color: "blue darken-1" },
+                { label: "Awaiting action", value: status("Dispatched"), icon: "mdi-timer-sand", color: "orange darken-2" },
+                { label: "In progress", value: status("Accepted", "Processing"), icon: "mdi-progress-clock", color: "teal" },
+                { label: "Ready / delivered", value: status("Done", "Delivered"), icon: "mdi-check-all", color: "green darken-4" }
+            ];
+            if (admin) k.splice(1, 0, { label: "Doctors", value: distinct(3), icon: "mdi-doctor", color: "teal" });
+            return k.map(x => Object.assign(x, { hint: "filtered" }));
+        },
         kpis() {
+            if (this.filtered) return this.filteredKpis;
             const r = this.reqs;
             const c = this.counts;
             const month = r.this_month || {};
@@ -306,26 +370,22 @@ export default {
                 { label: "This month", value: month.current || 0, icon: "mdi-calendar-month-outline", color: "green", changePct: pct }
             ];
         },
-        chartPoints() {
-            const s = (this.data && this.data.series) || {};
-            return this.range === "daily" ? s.daily || [] : s.monthly || [];
-        },
         trendItems() {
-            return this.chartPoints.map(p => ({ label: this.range === "daily" ? p.date.slice(5) : p.month.slice(2), value: p.count }));
+            const n = this.countsFor("time");
+            return this.times.map(t => ({ key: t, label: this.monthly ? t.slice(2) : t.slice(5), value: n[t] || 0 }));
         },
         statusItems() {
-            return this.statusOrder.map(s => ({
-                label: s,
-                value: this.statusCounts[s] || 0,
-                color: statusMeta(s).hex,
-                to: this.isDoctorView ? { path: "/dentist/cases-list", query: { status: s } } : undefined
-            }));
+            const n = this.countsFor("status");
+            const names = (this.facts && this.facts.statuses) || [];
+            return this.statusOrder.map(s => ({ key: names.indexOf(s), label: s, value: n[names.indexOf(s)] || 0, color: statusMeta(s).hex }));
         },
         doctorItems() {
-            return this.topDoctors.slice(0, 6).map(d => ({ label: d.name, value: d.count }));
+            const n = this.countsFor("doctor");
+            return top(n, this.filter.doctor, 6).map(k => ({ key: k, label: this.facts.doctors[k].name, value: n[k] || 0 }));
         },
         purposeItems() {
-            return this.purposes.slice(0, 7).map(d => ({ label: d.label, value: d.count }));
+            const n = this.countsFor("purpose");
+            return top(n, this.filter.purpose, 7).map(k => ({ key: k, label: this.facts.purposes[k].label, value: n[k] || 0 }));
         },
         notes() {
             return (this.data && this.data.notifications && this.data.notifications.latest) || [];
@@ -333,6 +393,12 @@ export default {
         unread() {
             return (this.data && this.data.notifications && this.data.notifications.unread_count) || 0;
         }
+    },
+    watch: {
+        range() {
+            this.filter = Object.assign({}, this.filter, { time: [] }); // a day is not a month
+        },
+        hitIds: "loadMatched"
     },
     created() {
         this.load();
@@ -349,6 +415,37 @@ export default {
         meta(s) {
             return statusMeta(s);
         },
+        countsFor(dim) {
+            return countBy(matching(this.inPeriod, this.filter, this.monthly, dim), dim, this.monthly);
+        },
+        pick(dim, value, e) {
+            const add = !!(e && (e.ctrlKey || e.metaKey || e.shiftKey));
+            this.filter = Object.assign({}, this.filter, { [dim]: toggle(this.filter[dim], value, add) });
+        },
+        clearFilter() {
+            this.filter = emptyFilter();
+        },
+        loadMatched() {
+            const ids = this.hitIds;
+            if (!ids) {
+                this.matched = [];
+                return;
+            }
+            api.get("/dashboard/requests", { params: { ids } })
+                .then(res => {
+                    // ignore an answer that arrives after the filter moved on
+                    if (ids === this.hitIds) this.matched = res.data.requests;
+                })
+                .catch(() => {
+                    if (ids === this.hitIds) this.matched = [];
+                });
+        },
+        /** Doctors and purposes are numbered per answer: after a refresh the chosen ones may have another number. */
+        keepFilter(before, after) {
+            if (!before || !after || !this.filtered) return;
+            const move = (dim, list, id) => this.filter[dim].map(i => after[list].findIndex(x => x[id] === before[list][i][id])).filter(i => i >= 0);
+            this.filter = Object.assign({}, this.filter, { doctor: move("doctor", "doctors", "id"), purpose: move("purpose", "purposes", "key") });
+        },
         onVisible() {
             if (!document.hidden && Date.now() - this.lastLoad > 60000) this.load(false, true);
         },
@@ -357,6 +454,7 @@ export default {
             return api
                 .get("/dashboard")
                 .then(res => {
+                    this.keepFilter(this.facts, res.data.facts);
                     this.data = res.data;
                     this.error = "";
                     this.lastLoad = Date.now();
@@ -447,6 +545,17 @@ export default {
 }
 .dash2-quick.v-btn {
     color: #1e5b34 !important;
+}
+.dash2-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    min-height: 22px;
+}
+.dash2-filters__hint {
+    font-size: 12px;
+    color: var(--gds-muted);
 }
 .dash2-kpis {
     display: grid;

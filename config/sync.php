@@ -75,6 +75,7 @@ return [
         'branch_transfers' => ['fks' => ['scan_request_id' => 'scan_requests', 'queue_token_id' => 'queue_tokens', 'from_branch_id' => 'branches', 'to_branch_id' => 'branches', 'created_by' => 'users']],
         'ratings' => ['fks' => ['request_id' => 'scan_requests', 'user_id' => 'users', 'patient_id' => 'patients']],
         'services' => ['fks' => []],
+        'service_packages' => ['fks' => ['created_by' => 'users']],
         'offers' => ['fks' => ['created_by' => 'users']],
         'rewards' => ['fks' => []],
         'dicom_instances' => ['fks' => ['request_id' => 'scan_requests', 'uploaded_by' => 'users']],

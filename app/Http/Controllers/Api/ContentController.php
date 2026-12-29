@@ -7,6 +7,7 @@ use App\Models\AppSetting;
 use App\Models\Notifications;
 use App\Models\Offer;
 use App\Models\Patient;
+use App\Models\ServicePackage;
 use App\Models\Services;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -67,6 +68,79 @@ class ContentController extends Controller
     {
         Services::findOrFail($id)->delete();
         return response()->json(['success' => true, 'message' => 'Service deleted.']);
+    }
+
+    /* ---------------------------------------------------------------- packages */
+
+    public function packages()
+    {
+        return response()->json([
+            'success' => true,
+            'currency' => AppSetting::read('currency', 'EGP'),
+            'packages' => ServicePackage::orderByDesc('active')->orderBy('name')->get(),
+            // only services that are on the request form can be recognised in a request
+            'services' => Services::whereNotNull('code')->where('code', '!=', 'cbct.tooth')->where('available', true)
+                ->orderBy('sort')->orderBy('name')->get(['id', 'code', 'name', 'name_ar', 'category', 'price']),
+        ]);
+    }
+
+    public function savePackage(Request $request, $id = null)
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:150',
+            'name_ar' => 'nullable|string|max:150',
+            'price' => 'required|numeric|min:0|max:9999999',
+            'active' => 'boolean',
+            'allow_offers' => 'boolean',
+            'items' => 'required|array|min:1|max:60',
+            'items.*.code' => 'required|string|max:60|distinct',
+            'items.*.min' => 'nullable|integer|min:1|max:32',
+            'items.*.max' => 'nullable|integer|min:1|max:32',
+        ]);
+        $any = ServicePackage::ANY_TEETH;
+        $items = [];
+        foreach ($data['items'] as $i) {
+            if ($i['code'] !== $any) {
+                $items[] = ['code' => $i['code']];
+                continue;
+            }
+            $min = (int) ($i['min'] ?? 1);
+            $max = isset($i['max']) ? (int) $i['max'] : null;
+            abort_if($max && $max < $min, 422, 'The highest number of teeth is lower than the lowest.');
+            $items[] = ['code' => $any, 'min' => $min, 'max' => $max];
+        }
+        usort($items, fn ($a, $b) => strcmp($a['code'], $b['code']));
+        $codes = array_column($items, 'code');
+
+        $unknown = array_diff($codes, [$any], Services::whereIn('code', $codes)->pluck('code')->all());
+        abort_if($unknown, 422, 'These services no longer exist: ' . implode(', ', $unknown) . '.');
+        abort_if(count($items) === 1 && ($codes[0] !== $any || $items[0]['min'] < 2), 422, 'A package needs at least two services.');
+        $this->refuseOverlap($codes);
+        foreach (ServicePackage::where('id', '!=', (int) $id)->get() as $other) {
+            abort_if($other->items == $items, 422, 'The package "' . $other->name . '" already has exactly these services.');
+        }
+
+        $package = $id ? ServicePackage::findOrFail($id) : new ServicePackage(['created_by' => Auth::user()->id]);
+        $package->fill(['items' => $items] + $data)->save();
+        return response()->json(['success' => true, 'message' => 'Package saved.', 'package' => $package], $id ? 200 : 201);
+    }
+
+    /** Combinations that no request can contain, so the package would never be found. */
+    private function refuseOverlap(array $codes): void
+    {
+        $tmj = array_filter($codes, fn ($c) => strpos($c, 'tmj.') === 0);
+        abort_if(count($tmj) > 1, 422, 'Choose one TMJ view only. "Both" already covers right and left.');
+        $cbct = array_filter($codes, fn ($c) => strpos($c, 'cbct.') === 0);
+        abort_if(in_array('cbct.full', $codes, true) && count($cbct) > 1, 422, 'Full mouth already includes every tooth and quadrant.');
+        foreach (['UR', 'UL', 'LR', 'LL'] as $q) {
+            abort_if(in_array("cbct.$q", $codes, true) && preg_grep("/^cbct\.tooth\.$q/", $codes), 422, 'A quadrant already includes its own teeth.');
+        }
+    }
+
+    public function deletePackage($id)
+    {
+        ServicePackage::findOrFail($id)->delete();
+        return response()->json(['success' => true, 'message' => 'Package deleted.']);
     }
 
     public function saveCurrency(Request $request)

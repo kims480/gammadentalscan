@@ -139,7 +139,7 @@
               <table class="bill-table">
                 <tr class="bill-table__head"><td>Service</td><td>Price</td><td>Discount</td><td>Amount</td></tr>
                 <tr v-for="(l, i) in bill.figures.lines" :key="i">
-                  <td>{{ l.label }}<span v-if="l.qty > 1"> × {{ l.qty }}</span></td><td>{{ money(l.gross) }}</td><td>{{ l.discount ? money(l.discount) : "—" }}</td><td>{{ money(l.amount) }}</td>
+                  <td>{{ l.label }}<span v-if="l.qty > 1"> × {{ l.qty }}</span><div v-if="(l.includes || []).length" class="gds-caption">{{ l.includes.join(" + ") }}</div></td><td>{{ money(l.gross) }}</td><td>{{ l.discount ? money(l.discount) : "—" }}</td><td>{{ money(l.amount) }}</td>
                 </tr>
               </table>
               <div class="bill-sums">

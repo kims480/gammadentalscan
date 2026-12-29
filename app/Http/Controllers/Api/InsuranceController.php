@@ -108,7 +108,7 @@ class InsuranceController extends Controller
             'success' => true,
             'currency' => AppSetting::read('currency', 'EGP'),
             'can_manage' => Auth::user()->hasAnyRole(['SUPER_ADMIN', 'DEVELOPER', 'ADMIN']),
-            'categories' => Services::whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->pluck('category'),
+            'categories' => Services::whereNotNull('category')->where('category', '!=', '')->distinct()->orderBy('category')->pluck('category')->push(\App\Services\Pricing::PACKAGES),
             'insurers' => Insurer::orderBy('name')->get()->map(fn ($i) => $i->toArray() + ['figures' => $this->figures($i)]),
         ]);
     }
