@@ -84,6 +84,10 @@ class DashboardController extends Controller
             return $c;
         }, []);
 
+        $out['facts'] = $this->safe('facts', function () use ($scope) {
+            return $this->facts($scope);
+        }, null);
+
         if ($view === 'admin') {
             $out['top_doctors'] = $this->safe('top_doctors', function () {
                 return $this->topDoctors();
@@ -103,7 +107,79 @@ class DashboardController extends Controller
         return response()->json($out);
     }
 
+    /** The rows behind a filtered dashboard: GET /api/dashboard/requests?ids=1,2 (a doctor only gets their own). */
+    public function rows(Request $request)
+    {
+        $user = $request->user();
+        $admin = $user->hasAnyRole(self::ADMIN_ROLES);
+        abort_unless($admin || $user->hasRole('DOCTOR'), 403, 'Not allowed.');
+        $ids = array_slice(array_filter(array_map('intval', explode(',', (string) $request->query('ids')))), 0, 30);
+        $rows = $this->requestListQuery($admin ? null : $user->id)->whereIn('scan_requests.id', $ids)->orderByDesc('scan_requests.id')->get()
+            ->unique('id')->map(function ($r) {
+                return $this->mapRequestRow($r);
+            })->values();
+        return response()->json(['success' => true, 'requests' => $rows]);
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    /**
+     * One small row per request of the last 12 months, so the page can filter every chart by every other one at once.
+     * rows: [request id, day, status label index, doctor index, patient index, [purpose indexes]]
+     */
+    private function facts($scope)
+    {
+        $tz = config('app.clinic_timezone') ?: config('app.timezone');
+        $today = Carbon::now($tz);
+        $from = $today->copy()->startOfMonth()->subMonthsNoOverflow(11);
+        $limit = 20000;
+        $raw = $this->reqs($scope)->where('scan_requests.created_at', '>=', $from->copy()->setTimezone(config('app.timezone')))
+            ->orderByDesc('scan_requests.id')->limit($limit)
+            ->get(['scan_requests.id', 'scan_requests.created_at', 'scan_requests.status', 'scan_requests.refered_by', 'scan_requests.patient_id', 'scan_requests.purpose']);
+        $index = ['doctors' => [], 'patients' => [], 'purposes' => []];
+        $at = function (string $list, $key) use (&$index) {
+            return $index[$list][$key] ?? ($index[$list][$key] = count($index[$list]));
+        };
+        $statuses = array_values(self::STATUS);
+        $rows = [];
+        foreach ($raw as $r) {
+            $purposes = [];
+            foreach ($this->tickedPurposes($r->purpose) as $k) $purposes[] = $at('purposes', $k);
+            $status = array_search(self::STATUS[(int) $r->status] ?? null, $statuses, true);
+            $rows[] = [
+                (int) $r->id, Carbon::parse($r->created_at)->setTimezone($tz)->toDateString(), $status === false ? -1 : $status,
+                $r->refered_by ? $at('doctors', (int) $r->refered_by) : -1, $r->patient_id ? $at('patients', $r->patient_id) : -1, $purposes,
+            ];
+        }
+        $users = array_keys($index['doctors']);
+        $names = User::withTrashed()->whereIn('id', $users)->pluck('name', 'id');
+        $codes = PublicCode::doctorCodes($users);
+        return [
+            'today' => $today->toDateString(),
+            'statuses' => $statuses,
+            'doctors' => array_map(function ($id) use ($names, $codes) {
+                return ['id' => $id, 'code' => $codes[$id] ?? null, 'name' => $names[$id] ?? ('#' . $id)];
+            }, $users),
+            'purposes' => array_map(function ($k) {
+                return ['key' => (string) $k, 'label' => $this->purposeLabel($k)];
+            }, array_keys($index['purposes'])),
+            'rows' => $rows,
+            'truncated' => count($rows) === $limit,
+        ];
+    }
+
+    private function tickedPurposes($json): array
+    {
+        $arr = is_string($json) ? json_decode($json, true) : $json;
+        return is_array($arr) ? array_keys(array_filter($arr, function ($v) {
+            return $v === true || $v === 1 || $v === '1' || $v === 'true';
+        })) : [];
+    }
+
+    private function purposeLabel($k): string
+    {
+        return trim(preg_replace('/(?<=[a-z])(?=[A-Z0-9])/', ' ', str_replace(['_', '-'], ' ', (string) $k)));
+    }
 
     private function safe($name, \Closure $fn, $fallback)
     {
@@ -300,19 +376,12 @@ class DashboardController extends Controller
             ->orderByDesc('scan_requests.id')->limit(5000)->pluck('scan_requests.purpose');
         $counts = [];
         foreach ($raw as $json) {
-            $arr = is_string($json) ? json_decode($json, true) : $json;
-            if (!is_array($arr)) continue;
-            foreach ($arr as $k => $v) {
-                if ($v === true || $v === 1 || $v === '1' || $v === 'true') {
-                    $counts[$k] = ($counts[$k] ?? 0) + 1;
-                }
-            }
+            foreach ($this->tickedPurposes($json) as $k) $counts[$k] = ($counts[$k] ?? 0) + 1;
         }
         arsort($counts);
         $out = [];
         foreach (array_slice($counts, 0, 8, true) as $k => $c) {
-            $label = trim(preg_replace('/(?<=[a-z])(?=[A-Z0-9])/', ' ', str_replace(['_', '-'], ' ', (string) $k)));
-            $out[] = ['key' => (string) $k, 'label' => $label, 'count' => $c];
+            $out[] = ['key' => (string) $k, 'label' => $this->purposeLabel($k), 'count' => $c];
         }
         return $out;
     }

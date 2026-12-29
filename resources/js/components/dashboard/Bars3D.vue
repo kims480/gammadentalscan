@@ -1,9 +1,11 @@
 <template>
   <ul class="b3d">
-    <li v-for="(it, i) in items" :key="it.label" class="b3d__row" :title="it.label + ': ' + it.value">
+    <li v-for="it in items" :key="it.key" class="b3d__row d-pick" :class="{ 'is-dim': active.length && active.indexOf(it.key) < 0, 'is-on': active.indexOf(it.key) > -1 }"
+      :title="it.label + ': ' + it.value" role="button" tabindex="0" :aria-pressed="String(active.indexOf(it.key) > -1)"
+      @click="$emit('pick', it.key, $event)" @keydown.enter.prevent="$emit('pick', it.key, $event)" @keydown.space.prevent="$emit('pick', it.key, $event)">
       <span class="b3d__name">{{ it.label }}</span>
       <span class="b3d__track">
-        <span class="b3d__bar" :class="'b3d__bar--' + (i % 5)" :style="{ width: width(it) }"></span>
+        <span class="b3d__bar" :class="'b3d__bar--' + (it.key % 5)" :style="{ width: width(it) }"></span>
       </span>
       <b class="b3d__value">{{ it.value }}</b>
     </li>
@@ -11,20 +13,42 @@
 </template>
 
 <script>
-/** Horizontal 3D bars: items = [{ label, value }]. */
+/** Horizontal 3D bars: items = [{ key, label, value }]; a click emits "pick" with the key. */
 export default {
   name: "Bars3D",
-  props: { items: { type: Array, default: () => [] } },
+  props: {
+    items: { type: Array, default: () => [] },
+    /** keys of the chosen entries; the others are dimmed */
+    active: { type: Array, default: () => [] },
+  },
   methods: {
     width(it) {
       const max = Math.max(1, ...this.items.map((x) => x.value));
-      return Math.max(4, (it.value / max) * 100) + "%";
+      return (it.value ? Math.max(4, (it.value / max) * 100) : 0) + "%";
     },
   },
 };
 </script>
 
 <style lang="scss">
+// shared by the three charts
+.d-pick {
+  cursor: pointer;
+  transition: opacity 0.2s;
+  &.is-dim {
+    opacity: 0.3;
+  }
+  &.is-dim:hover {
+    opacity: 0.7;
+  }
+  &.is-on {
+    font-weight: 700;
+  }
+  &:focus-visible {
+    outline: 2px solid #2e9160;
+    outline-offset: 1px;
+  }
+}
 .b3d {
   list-style: none;
   margin: 0;
@@ -64,6 +88,7 @@ export default {
   display: block;
   height: 13px;
   margin-top: 5px;
+  transition: width 0.3s;
   border-radius: 1px;
   background: linear-gradient(180deg, var(--top) -40%, var(--face) 70%);
   &::before {

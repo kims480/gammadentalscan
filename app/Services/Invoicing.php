@@ -40,7 +40,9 @@ class Invoicing
     public static function compute(array $price, ?Bill $bill, float $vat): array
     {
         $source = $price['lines'] ?? [];
-        $gross = array_sum(array_column($source, 'amount'));
+        // packages that offers do not touch stay out of the offer's share
+        $offered = array_keys(array_filter($source = array_values($source), fn ($l) => empty($l['no_offer'])));
+        $gross = array_sum(array_map(fn ($i) => $source[$i]['amount'], $offered));
         $offer = (float) ($price['offer']['amount'] ?? 0);
         $insured = $bill && $bill->mode === 'insurance';
         $rules = $insured ? ($bill->rules ?: []) : [];
@@ -50,9 +52,9 @@ class Invoicing
 
         $lines = [];
         $offerLeft = $offer;
-        foreach (array_values($source) as $i => $l) {
+        foreach ($source as $i => $l) {
             // the offer is spread over the lines; the last one takes the rounding difference
-            $part = $i === count($source) - 1 ? $offerLeft : ($gross > 0 ? self::round3($offer * $l['amount'] / $gross) : 0);
+            $part = !in_array($i, $offered, true) ? 0 : ($i === end($offered) ? $offerLeft : ($gross > 0 ? self::round3($offer * $l['amount'] / $gross) : 0));
             $offerLeft = self::round3($offerLeft - $part);
             $after = $l['amount'] - $part;
             $after -= self::round3($after * $contract / 100);
@@ -66,7 +68,9 @@ class Invoicing
                 'rate' => self::round3($l['unit']), 'gross' => self::round3($l['amount']),
                 'discount' => self::round3($l['amount'] - $taxable), 'taxable' => $taxable,
                 'vat' => $vat, 'tax' => $tax, 'amount' => self::round3($taxable + $tax),
-                'covered' => $insured && !in_array($l['category'], $excluded, true),
+                // a package with one excluded service in it is not covered as a whole
+                'covered' => $insured && !array_intersect(array_merge([$l['category']], $l['categories'] ?? []), $excluded),
+                'includes' => $l['includes'] ?? [],
             ];
         }
 

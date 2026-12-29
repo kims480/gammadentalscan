@@ -81,7 +81,7 @@ export function printInvoice(bill) {
     const insured = bill.mode === "insurance";
 
     const rows = f.lines
-        .map((l, i) => `<tr><td class="c">${i + 1}</td><td>${esc(l.code)}</td><td>${esc(l.label)}</td><td class="c">${l.qty}</td>
+        .map((l, i) => `<tr><td class="c">${i + 1}</td><td>${esc(l.code)}</td><td>${esc(l.label)}${(l.includes || []).length ? `<br><small>${esc(l.includes.join(" + "))}</small>` : ""}</td><td class="c">${l.qty}</td>
 <td class="r">${n(l.rate)}</td><td class="r">${n(l.discount)}</td><td class="r">${n(l.taxable)}</td><td class="c">${Number(l.vat)}</td>
 <td class="c">${esc(bill.profile.vat_code)}</td><td class="r">${n(l.tax)}</td><td class="r">${n(l.amount)}</td></tr>`)
         .join("");

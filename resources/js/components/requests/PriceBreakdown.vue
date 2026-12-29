@@ -3,8 +3,12 @@
     <div v-if="!price.lines.length" class="pbd__empty">Nothing priced is selected yet.</div>
     <template v-else>
       <div v-for="(l, i) in price.lines" :key="i" class="pbd__line">
-        <span>{{ l.label }}<small v-if="l.qty > 1"> &times; {{ l.qty }}</small></span>
-        <span>{{ money(l.amount) }}</span>
+        <span>
+          <v-icon v-if="l.package" x-small color="green darken-2">mdi-package-variant-closed</v-icon>
+          {{ l.label }}<small v-if="l.qty > 1"> &times; {{ l.qty }}</small>
+          <small v-if="l.package" class="pbd__in">Package: {{ l.includes.join(" + ") }}</small>
+        </span>
+        <span><small v-if="l.package && l.separately > l.amount"><s>{{ money(l.separately) }}</s></small> {{ money(l.amount) }}</span>
       </div>
       <div class="pbd__line pbd__sub"><span>Subtotal</span><span>{{ money(price.subtotal) }}</span></div>
       <div v-if="price.offer" class="pbd__line pbd__offer">
@@ -51,6 +55,9 @@ export default {
 }
 .pbd__line small {
   color: var(--gds-muted);
+}
+.pbd__in {
+  display: block;
 }
 .pbd__sub {
   border-top: 1px dashed #d5e2da;

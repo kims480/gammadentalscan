@@ -2,22 +2,23 @@
   <div class="d3d">
     <div ref="box" class="d3d__chart">
       <svg v-if="w > 0 && h > 0" :width="w" :height="h" role="img" :aria-label="'Total ' + total">
-        <path v-for="(s, i) in innerWalls" :key="'i' + i" :d="s.d" :fill="s.color" style="filter: brightness(0.62)" />
-        <path v-for="(s, i) in outerWalls" :key="'o' + i" :d="s.d" :fill="s.color" style="filter: brightness(0.74)" />
-        <path v-for="(s, i) in tops" :key="'t' + i" :d="s.d" :fill="s.color" stroke="#fff" stroke-width="1">
+        <path v-for="(s, i) in innerWalls" :key="'i' + i" :d="s.d" :fill="s.color" :class="{ 'is-dim': dim(s) }" class="d-pick" style="filter: brightness(0.62)" @click="pick(s, $event)" />
+        <path v-for="(s, i) in outerWalls" :key="'o' + i" :d="s.d" :fill="s.color" :class="{ 'is-dim': dim(s) }" class="d-pick" style="filter: brightness(0.74)" @click="pick(s, $event)" />
+        <path v-for="(s, i) in tops" :key="'t' + i" :d="s.d" :fill="s.color" stroke="#fff" stroke-width="1" :class="{ 'is-dim': dim(s) }" class="d-pick" @click="pick(s, $event)">
           <title>{{ s.label }}: {{ s.value }}</title>
         </path>
-        <text :x="cx" :y="cy + 2" text-anchor="middle" class="d3d__total">{{ total }}</text>
-        <text :x="cx" :y="cy + 16" text-anchor="middle" class="d3d__caption">total</text>
+        <text :x="cx" :y="cy + 2" text-anchor="middle" class="d3d__total">{{ shown }}</text>
+        <text :x="cx" :y="cy + 16" text-anchor="middle" class="d3d__caption">{{ active.length ? "of " + total : "total" }}</text>
       </svg>
     </div>
     <ul class="d3d__legend">
       <li v-for="s in items" :key="s.label" :class="{ 'is-zero': !s.value }">
-        <component :is="s.to ? 'router-link' : 'span'" :to="s.to" class="d3d__item">
+        <span class="d3d__item d-pick" :class="{ 'is-dim': dim(s), 'is-on': active.indexOf(s.key) > -1 }" role="button" tabindex="0" :aria-pressed="String(active.indexOf(s.key) > -1)"
+          @click="pick(s, $event)" @keydown.enter.prevent="pick(s, $event)" @keydown.space.prevent="pick(s, $event)">
           <i :style="{ background: s.color }"></i>
           <span class="d3d__name">{{ s.label }}</span>
           <b>{{ s.value }}</b>
-        </component>
+        </span>
       </li>
     </ul>
   </div>
@@ -28,12 +29,19 @@ import autoSize from "./autoSize";
 
 const TAU = Math.PI * 2;
 
-/** Tilted, extruded donut: items = [{ label, value, color, to? }]. */
+/** Tilted, extruded donut: items = [{ key, label, value, color }]; a click emits "pick" with the key. */
 export default {
   name: "Donut3D",
   mixins: [autoSize],
-  props: { items: { type: Array, default: () => [] } },
+  props: {
+    items: { type: Array, default: () => [] },
+    /** keys of the chosen entries; the others are dimmed */
+    active: { type: Array, default: () => [] },
+  },
   computed: {
+    shown() {
+      return this.items.reduce((a, i) => a + (!this.active.length || this.active.indexOf(i.key) > -1 ? i.value || 0 : 0), 0);
+    },
     total() {
       return this.items.reduce((a, i) => a + (i.value || 0), 0);
     },
@@ -85,6 +93,12 @@ export default {
     },
   },
   methods: {
+    dim(s) {
+      return this.active.length > 0 && this.active.indexOf(s.key) < 0;
+    },
+    pick(s, e) {
+      if (s.key !== undefined) this.$emit("pick", s.key, e);
+    },
     front(s) {
       const mid = (((s.a + s.b) / 2) % TAU + TAU) % TAU;
       return mid < Math.PI;
@@ -157,7 +171,7 @@ export default {
   color: #33473b !important;
   text-decoration: none !important;
 }
-a.d3d__item:hover {
+.d3d__item:hover {
   background: #eef5f0;
 }
 .d3d__item i {

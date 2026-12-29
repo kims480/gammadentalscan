@@ -34,7 +34,7 @@ export function PriceBreakdown({ price }) {
     <View style={{ marginTop: 8 }}>
       {lines.length === 0 ? <P muted>{t('pricing.none')}</P> : lines.map((l, i) => (
         <Row key={l.code + i} style={{ justifyContent: 'space-between', paddingVertical: 3 }}>
-          <Text style={{ flex: 1, color: C.text }} numberOfLines={2}>{l.label}{l.qty > 1 ? ` × ${l.qty}` : ''}</Text>
+          <Text style={{ flex: 1, color: C.text }} numberOfLines={l.includes && l.includes.length ? 5 : 2}>{l.label}{l.qty > 1 ? ` × ${l.qty}` : ''}{l.includes && l.includes.length ? <Text style={{ color: C.muted, fontSize: 12 }}>{'\n' + l.includes.join(' + ')}</Text> : null}</Text>
           <Text style={{ color: C.text, fontWeight: '600', marginStart: 8 }}>{money(l.amount, price.currency)}</Text>
         </Row>
       ))}
