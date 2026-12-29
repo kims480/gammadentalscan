@@ -148,6 +148,30 @@
         <status-stepper :status="req.status" :history="history" />
       </section>
 
+      <!-- Always shown, above everything else, so nobody has to look for it (or wonder whether there is one) -->
+      <section class="gdv-card gdv-notes" aria-label="Doctor's notes">
+        <header class="gdv-card__head">
+          <v-icon color="amber darken-3" class="mr-2">mdi-note-text-outline</v-icon>
+          <h2 class="gdv-card__title">Doctor's notes</h2>
+          <v-spacer></v-spacer>
+          <v-btn v-if="!noteOpen" text small color="green darken-2" class="no-print" @click="noteOpen = true">
+            <v-icon left small>mdi-plus</v-icon>Add note
+          </v-btn>
+        </header>
+        <div class="gdv-card__body">
+          <div v-if="!doctorNotes.length" class="grey--text text--darken-1 body-2">No notes were written on this request.</div>
+          <div v-for="n in doctorNotes" :key="n.id" class="gdv-notes__item">
+            <div dir="auto">{{ n.body }}</div>
+            <small v-if="n.meta" class="grey--text text--darken-1">{{ n.meta }}</small>
+          </div>
+          <div v-if="noteOpen" class="no-print mt-3">
+            <v-textarea v-model="noteText" label="Doctor's note" rows="2" auto-grow outlined dense autofocus dir="auto" counter="5000" maxlength="5000" :error-messages="noteError"></v-textarea>
+            <v-btn small depressed color="green darken-2" dark :loading="noteSaving" @click="saveNote">Save note</v-btn>
+            <v-btn small text :disabled="noteSaving" @click="noteOpen = false">Cancel</v-btn>
+          </div>
+        </div>
+      </section>
+
       <div class="gdv-grid">
         <!-- Side column: people + delivery -->
         <aside class="gdv-aside">
@@ -219,14 +243,14 @@
                     <div v-if="doctorCode" class="gdv-person__code" dir="ltr">{{ doctorCode }}</div>
                   </div>
                 </div>
-                <ul class="gdv-contact" v-if="doctorDetails && (doctorDetails.phone || doctorDetails.email) && isAdmin">
+                <ul class="gdv-contact" v-if="doctorDetails && (doctorDetails.phone || doctorEmail) && isAdmin">
                   <li v-if="doctorDetails.phone">
                     <v-icon x-small>mdi-phone</v-icon>
                     <a :href="'tel:' + doctorDetails.phone" dir="ltr">{{ doctorDetails.phone }}</a>
                   </li>
-                  <li v-if="doctorDetails.email">
+                  <li v-if="doctorEmail">
                     <v-icon x-small>mdi-email-outline</v-icon>
-                    <a :href="'mailto:' + doctorDetails.email" dir="ltr">{{ doctorDetails.email }}</a>
+                    <a :href="'mailto:' + doctorEmail" dir="ltr">{{ doctorEmail }}</a>
                   </li>
                 </ul>
               </div>
@@ -262,16 +286,6 @@
 
         <!-- Main column -->
         <div class="gdv-main">
-          <section v-if="doctorNotes.length" class="gdv-card gdv-notes" aria-label="Doctor's notes">
-            <header class="gdv-card__head">
-              <v-icon color="amber darken-3" class="mr-2">mdi-note-text-outline</v-icon>
-              <h2 class="gdv-card__title">Doctor's notes</h2>
-            </header>
-            <div class="gdv-card__body">
-              <div v-for="n in doctorNotes" :key="n.id" class="gdv-notes__item" dir="auto">{{ n.body }}</div>
-            </div>
-          </section>
-
           <section class="gdv-card" aria-label="Requested services">
             <header class="gdv-card__head">
               <v-icon color="green darken-2" class="mr-2">mdi-clipboard-text-outline</v-icon>
@@ -345,7 +359,9 @@
           <!-- notes tied to the process, payment method, patient age (feedback = the rating card below, print = header) -->
           <request-extras
             v-if="req.id"
+            ref="extras"
             :key="'extras-' + req.id"
+            @notes="noteRows = $event"
             :request-id="req.id"
             :show-feedback="false"
             :show-print="false"
@@ -430,6 +446,7 @@ import {
   apiError,
   buildPrintHtml,
 } from "./viewModel";
+import { myApiClient as api } from "@/services/ServicesConst";
 import { nameInitials, patientName, patientOtherName, requestLabel } from "@/utils/people";
 import { setTabTitle } from "@/layouts/nav/tabs";
 
@@ -471,6 +488,11 @@ export default {
       updating: null,
       copied: false,
       copyTimer: null,
+      noteRows: null, // the notes as Case details has them, so both places always agree
+      noteOpen: false,
+      noteText: "",
+      noteSaving: false,
+      noteError: "",
     };
   },
   computed: {
@@ -562,12 +584,20 @@ export default {
       const p = this.patientDetails || (this.req && this.req.patient);
       return (p && p.code) || "";
     },
+    // doctors without a login have a made-up address that nobody can write to
+    doctorEmail() {
+      const e = String((this.doctorDetails && this.doctorDetails.email) || "");
+      return /@no-login\.invalid$/i.test(e) ? "" : e;
+    },
     doctorCode() {
       return (this.doctorDetails && this.doctorDetails.code) || "";
     },
-    // written with the request; the notes added later are listed under Case details
+    // everything the doctor may read; internal notes stay under Case details
     doctorNotes() {
-      return ((this.req && this.req.notes) || []).filter((n) => n.with_request);
+      if (!this.noteRows) return (this.req && this.req.notes) || [];
+      return this.noteRows
+        .filter((n) => !n.is_internal)
+        .map((n) => ({ id: n.id, body: n.body, meta: [n.author && n.author.name, n.created_at && formatDateTime(n.created_at.replace(" ", "T") + "Z")].filter(Boolean).join(" · ") }));
     },
     title() {
       return this.req ? requestLabel(this.req.rqNum, this.patient.main) : "";
@@ -734,6 +764,26 @@ export default {
     if (this.copyTimer) clearTimeout(this.copyTimer);
   },
   methods: {
+    saveNote() {
+      const body = this.noteText.trim();
+      if (!body) {
+        this.noteError = "Write the note first.";
+        return;
+      }
+      this.noteSaving = true;
+      this.noteError = "";
+      api
+        .post("/scanrequest/" + this.req.id + "/notes", { body, is_internal: false })
+        .then(() => {
+          this.noteText = "";
+          this.noteOpen = false;
+          return this.$refs.extras && this.$refs.extras.load();
+        })
+        .catch((e) => {
+          this.noteError = (e.response && e.response.data && e.response.data.message) || "Could not save the note. Please try again.";
+        })
+        .finally(() => (this.noteSaving = false));
+    },
     onTransferred(d) {
       this.$emit("transferred", d);
       this.$store.dispatch("notifications/pushSuccessNotify", d.message);
@@ -760,6 +810,7 @@ export default {
             };
             return;
           }
+          if (!this.req || this.req.id !== item.id) this.noteRows = null;
           this.req = item;
           this.error = null;
           this.viewer = res.viewer || { roles: [] };
